@@ -227,8 +227,8 @@
           <div id="downloads-linux" class="platform-panel" role="tabpanel" data-panel="linux" aria-labelledby="tab-linux" hidden>
             <p class="maintainers">Package maintainers: none yet</p>
             <h3>Introduction</h3>
-            <p>There is no Linux package, install script, or systemd unit. Library folders are still checked as Windows paths, so Magarr cannot keep a library on Linux yet.</p>
-            <div class="note note-warn">Do not point a Linux checkout at a download folder and expect imports to land. That path check has to change first, and then it has to be tested on Linux.</div>
+            <p>There is no Linux package, install script, or systemd unit. Source now builds library paths with the host path style, so a Linux absolute root is no longer rejected by the Windows-only check. That change has not been run on a Linux machine yet.</p>
+            <div class="note note-warn">Do not treat a Linux checkout as supported. Imports, Poppler, systemd, and a package still have to be proven on Linux before this tab can offer install steps.</div>
             <p>A later package would install under <code>/opt/Magarr</code>, keep configuration in <code>/var/lib/magarr</code>, and start with systemd, the same shape Sonarr uses. That package does not exist.</p>
           </div>
 
@@ -250,7 +250,7 @@
             <p class="maintainers">Package maintainers: none yet</p>
             <h3>Introduction</h3>
             <p>There is no Magarr image, and no linuxserver.io or hotio image either. The *Arr projects do not publish an official image themselves. Their Docker installs are third-party.</p>
-            <div class="note note-warn">A container needs the Linux library-path work first, then a Node 24 image with Poppler. Publishing an image before that would start a server that cannot store a library.</div>
+            <div class="note note-warn">A container still needs a proven Linux run with Poppler and a Node 24 image. The Windows-only library path check is gone in source, but no Magarr container has been tested. Publishing an image before that would start a server nobody has verified.</div>
             <p>When an image exists, the useful layout is one shared volume: library and downloads as folders inside it, so moves stay on one filesystem. That compose file is not written yet.</p>
           </div>
 

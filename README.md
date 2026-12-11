@@ -10,6 +10,7 @@ Status: Personal beta accepted on 3 December 2026 with the user's explicit accep
 - [MyAnonamouse results and runnable pilot](docs/mam-pilot-results.md)
 - [Metadata contract and implementation gates](docs/metadata-contract.md)
 - [Windows setup and internal source bundle](docs/windows-setup.md)
+- [Marketing site publish notes](docs/website.md)
 - [Telegram channels, web settings and download controls](docs/telegram.md)
 - [Pilot catalogue](data/pilot-catalogue.json)
 - [Pinned upstream source manifest](assessment/upstream-manifest.json)

@@ -2,6 +2,8 @@
 
 Windows-first personal magazine automation pilot, designed for a later public release.
 
+Website: https://magarr.media/. Source: https://github.com/oceanmasterza/magarr.
+
 Status: Personal beta accepted on 3 December 2026 with the user's explicit acceptance of the documented limitations. The running app is at http://127.0.0.1:8787/. It has 219 catalogue issues and eight verified acquisitions across five publications. See [personal-beta release notes](docs/personal-beta-release.md) and [completion gates and outstanding checks](docs/beta-checklist.md). Public release is not approved.
 
 - [Feasibility assessment](docs/feasibility-assessment.md)

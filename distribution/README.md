@@ -2,7 +2,7 @@
 
 Magazine collection management for Windows, with a web interface, Prowlarr torrent and Usenet searches, direct Newznab searches, SABnzbd and qBittorrent downloads, and optional Telegram channel indexing.
 
-Source and future release downloads: https://github.com/oceanmasterza/magarr. Marketing pages live in site/ and are uploaded to the domains.co.za web host. No custom domain is attached yet, and signed updates are not set up.
+Source and future release downloads: https://github.com/oceanmasterza/magarr. Marketing site: https://magarr.media/ (static files from site/, published over FTPS to the domains.co.za host). Signed updates are not set up.
 
 This source candidate is under active beta development. Full magazine-relevant Sonarr/Radarr parity and the public Windows installer are not yet release-approved.
 

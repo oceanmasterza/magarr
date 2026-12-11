@@ -14,3 +14,4 @@ output/
 .magarr-installer/
 
 node_modules/
+deploy.local.json

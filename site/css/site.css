@@ -76,12 +76,14 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 0.92em; backg
 .ps-side b.on { background: #7b3ff2; }
 .ps-main { padding: 14px; }
 .ps-posters { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-.ps-poster { aspect-ratio: 2/3; border-radius: 2px; padding: 8px; display: flex; flex-direction: column; justify-content: flex-end; color: #fff; font-size: 11px; font-weight: 700; line-height: 1.2; }
-.ps-poster span { font-weight: 400; font-size: 10px; opacity: 0.85; }
-.ps-poster.a { background: linear-gradient(160deg, #7b3ff2, #2a1b4a); }
-.ps-poster.b { background: linear-gradient(160deg, #3d8bfd, #16324f); }
-.ps-poster.c { background: linear-gradient(160deg, #2f9e8f, #14332e); }
-.ps-poster.d { background: linear-gradient(160deg, #d4a017, #4a3a10); }
+.ps-poster { aspect-ratio: 2/3; border-radius: 2px; padding: 8px; display: flex; flex-direction: column; justify-content: flex-end; color: #fff; font-size: 11px; font-weight: 700; line-height: 1.2; background-size: cover; background-position: center; position: relative; overflow: hidden; text-shadow: 0 1px 2px rgba(0,0,0,0.65); }
+.ps-poster::after { content: ""; position: absolute; inset: auto 0 0 0; height: 48%; background: linear-gradient(180deg, transparent, rgba(0,0,0,0.72)); pointer-events: none; }
+.ps-poster > * { position: relative; z-index: 1; }
+.ps-poster span { font-weight: 400; font-size: 10px; opacity: 0.9; }
+.ps-poster.a { background-image: url("../img/cover-sample-weekly.jpg"); background-color: #2a1b4a; }
+.ps-poster.b { background-image: url("../img/cover-field-journal.jpg"); background-color: #16324f; }
+.ps-poster.c { background-image: url("../img/cover-city-review.jpg"); background-color: #14332e; }
+.ps-poster.d { background-image: url("../img/cover-north-notes.jpg"); background-color: #4a3a10; }
 .ps-table { width: 100%; border-collapse: collapse; font-size: 11px; color: #d0d0d0; }
 .ps-table th { text-align: left; font-weight: 400; color: #9a9a9a; padding: 4px 6px 8px; border-bottom: 1px solid #444; }
 .ps-table td { padding: 7px 6px; border-bottom: 1px solid #333; }

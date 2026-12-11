@@ -1,0 +1,8 @@
+{
+  "host": "server.example.domains.co.za",
+  "port": 21,
+  "username": "magarr@example.co.za",
+  "password": "",
+  "remotePath": "/",
+  "publicUrl": "https://example.co.za/"
+}

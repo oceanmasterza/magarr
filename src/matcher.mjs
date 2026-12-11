@@ -140,7 +140,7 @@ export function safeSegment(value) {
 }
 
 export function validateNamingTemplate(template){
-  if(typeof template!=='string'||template.length>300||!template||path.win32.isAbsolute(template)||/[<>:"|?*\x00-\x1f]/.test(template))throw new Error('Invalid naming template');
+  if(typeof template!=='string'||template.length>300||!template||path.win32.isAbsolute(template)||path.posix.isAbsolute(template)||/[<>:"|?*\x00-\x1f]/.test(template))throw new Error('Invalid naming template');
   const segments=template.split(/[\\/]/);if(segments.length>8||segments.some(s=>!s||s==='.'||s==='..'))throw new Error('Invalid naming template segments');
   const tokens=['Publication','Edition','Year','Issue','Number'];
   const stripped=template.replace(/\{([^{}]+)\}/g,(_,token)=>{if(!tokens.includes(token))throw new Error('Invalid naming template token');return '';});
@@ -148,7 +148,7 @@ export function validateNamingTemplate(template){
 }
 export function previewPath(root, publication, issue, extension = 'pdf', template = null) {
   if (!/^[a-z0-9]{1,8}$/i.test(extension)) throw new Error('Invalid extension');
-  if (!path.win32.isAbsolute(root)) throw new Error('Library root must be absolute');
+  if (!path.isAbsolute(root)) throw new Error('Library root must be absolute');
   const year = issue.coverDate?.match(/^\d{4}/)?.[0] || 'Undated';
   const suffix = createHash('sha256').update(issue.id).digest('hex').slice(0,12);
   let segments = [safeSegment(publication), safeSegment(issue.edition || 'Edition unverified'), year,
@@ -157,8 +157,8 @@ export function previewPath(root, publication, issue, extension = 'pdf', templat
     segments=template.split(/[\\/]/).map(segment=>safeSegment(segment.replace(/\{([^{}]+)\}/g,(_,key)=>safeSegment(values[key]))));
     segments[segments.length-1]+=` - ${suffix}.${extension}`;
   }
-  const full = path.win32.resolve(root, ...segments);
-  const relative = path.win32.relative(root, full);
-  if (relative === '..' || relative.startsWith('..\\') || path.win32.isAbsolute(relative) || full.length > 240) throw new Error('Unsafe or overlong library path');
+  const full = path.resolve(root, ...segments);
+  const relative = path.relative(root, full);
+  if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative) || full.length > 240) throw new Error('Unsafe or overlong library path');
   return full;
 }

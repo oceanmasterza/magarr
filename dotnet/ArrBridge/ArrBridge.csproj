@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <SonarrCore>../../runtime/sonarr-spike/src/NzbDrone.Core</SonarrCore>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(SonarrCore)/Indexers/XElementExtensions.cs" Link="Upstream/XElementExtensions.cs" />
+    <ProjectReference Include="../../runtime/sonarr-spike/src/NzbDrone.Common/Sonarr.Common.csproj" />
+    <Compile Include="$(SonarrCore)/Indexers/RssParser.cs;$(SonarrCore)/Indexers/IProcessIndexerResponse.cs;$(SonarrCore)/Indexers/IndexerRequest.cs;$(SonarrCore)/Indexers/IndexerResponse.cs;$(SonarrCore)/Indexers/RssEnclosure.cs;$(SonarrCore)/Indexers/XmlCleaner.cs;$(SonarrCore)/Indexers/DownloadProtocol.cs;$(SonarrCore)/Indexers/Exceptions/*.cs;$(SonarrCore)/Indexers/Newznab/NewznabRssParser.cs;$(SonarrCore)/Indexers/Newznab/NewznabException.cs;$(SonarrCore)/Parser/Model/ReleaseInfo.cs;$(SonarrCore)/Parser/Model/IndexerFlags.cs;$(SonarrCore)/Languages/Language.cs;$(SonarrCore)/Datastore/IEmbeddedDocument.cs;$(SonarrCore)/Download/Pending/PendingReleaseReason.cs" Link="Upstream/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>
+

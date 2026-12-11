@@ -1,0 +1,108 @@
+{
+  "checkedAt": "2026-12-03T22:27:56.622Z",
+  "results": [
+    {
+      "title": "National Geographic",
+      "status": 200,
+      "candidates": [
+        {
+          "id": "Q157118",
+          "label": "National Geographic",
+          "description": "American television channel"
+        },
+        {
+          "id": "Q5973845",
+          "label": "National Geographic",
+          "description": "monthly geography, history, nature, and science magazine"
+        },
+        {
+          "id": "Q167186",
+          "label": "National Geographic Society",
+          "description": "American non-profit scientific and educational institution"
+        }
+      ]
+    },
+    {
+      "title": "New Scientist",
+      "status": 200,
+      "candidates": [
+        {
+          "id": "Q525592",
+          "label": "New Scientist",
+          "description": "science magazine"
+        },
+        {
+          "id": "Q27718185",
+          "label": "New scientist and science journal",
+          "description": "journal"
+        },
+        {
+          "id": "Q77143515",
+          "label": "New Scientist, The Lancet, and tobacco",
+          "description": "scientific article published on August 15, 1998"
+        }
+      ]
+    },
+    {
+      "title": "The Economist",
+      "status": 200,
+      "candidates": [
+        {
+          "id": "Q180089",
+          "label": "The Economist",
+          "description": "British weekly news and international affairs publication (founded 1843)"
+        },
+        {
+          "id": "Q100293480",
+          "label": "The Economist",
+          "description": "newspaper published in Clay Center, Kansas"
+        },
+        {
+          "id": "Q1049439",
+          "label": "The Economist",
+          "description": "episode of Lost (S4 E3)"
+        }
+      ]
+    },
+    {
+      "title": "BBC History",
+      "status": 200,
+      "candidates": [
+        {
+          "id": "Q3631715",
+          "label": "BBC History",
+          "description": "British magazine"
+        },
+        {
+          "id": "Q125470840",
+          "label": "BBC History",
+          "description": "magazine from Hungary"
+        },
+        {
+          "id": "Q104830939",
+          "label": "BBC History Revealed"
+        }
+      ]
+    },
+    {
+      "title": "PC Gamer",
+      "status": 200,
+      "candidates": [
+        {
+          "id": "Q2283786",
+          "label": "PC Gamer",
+          "description": "British-American video game magazine"
+        },
+        {
+          "id": "Q10565897",
+          "label": "PC Gamer"
+        },
+        {
+          "id": "Q111354159",
+          "label": "PC Gamer Game of the Year",
+          "description": "most prestigious category in the PC Gamer Game of the Year Awards"
+        }
+      ]
+    }
+  ]
+}

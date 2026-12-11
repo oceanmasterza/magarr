@@ -1,0 +1,45 @@
+{
+  "checkedAt": "2026-12-03T22:29:12.334Z",
+  "url": "https://en.wikipedia.org/w/rest.php/v1/search/page?q=BBC%20History&limit=3",
+  "status": 200,
+  "body": {
+    "pages": [
+      {
+        "id": 63579289,
+        "key": "History_Extra",
+        "title": "History Extra",
+        "excerpt": "locations in <span class=\"searchmatch\">history</span>. The magazine was launched as <span class=\"searchmatch\">BBC</span> <span class=\"searchmatch\">History</span> in May 2000 by <span class=\"searchmatch\">BBC</span> Magazines, with Greg Neale, an experienced journalist and <span class=\"searchmatch\">history</span> graduate",
+        "matched_title": null,
+        "anchor": null,
+        "description": "British history magazine",
+        "thumbnail": null
+      },
+      {
+        "id": 19344654,
+        "key": "BBC",
+        "title": "BBC",
+        "excerpt": "in <span class=\"searchmatch\">history</span>. Other magazines that support <span class=\"searchmatch\">BBC</span> programming include <span class=\"searchmatch\">BBC</span> Top Gear, <span class=\"searchmatch\">BBC</span> Good Food, <span class=\"searchmatch\">BBC</span> Sky at Night, <span class=\"searchmatch\">BBC</span> <span class=\"searchmatch\">History</span>, <span class=\"searchmatch\">BBC</span> Wildlife and <span class=\"searchmatch\">BBC</span> Music",
+        "matched_title": null,
+        "anchor": null,
+        "description": "British public service broadcaster",
+        "thumbnail": null
+      },
+      {
+        "id": 212157,
+        "key": "BBC_One",
+        "title": "BBC One",
+        "excerpt": "<span class=\"searchmatch\">BBC</span> One is a British ongoing free-to-air public broadcast television channel owned and operated by the <span class=\"searchmatch\">BBC</span> since 1936. It is the corporation&#039;s oldest and",
+        "matched_title": null,
+        "anchor": null,
+        "description": "British television network",
+        "thumbnail": {
+          "mimetype": "image/svg+xml",
+          "width": 60,
+          "height": 39,
+          "duration": null,
+          "url": "//thumb.wikimedia.org/wikipedia/commons/thumb/8/8b/BBC_One_logo_2021.svg/60px-BBC_One_logo_2021.svg.png?utm_source=en.wikipedia.org&utm_campaign=rest&utm_content=thumbnail"
+        }
+      }
+    ]
+  }
+}

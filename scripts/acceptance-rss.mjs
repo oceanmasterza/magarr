@@ -1,0 +1,11 @@
+import {readFile,writeFile} from 'node:fs/promises';
+import {SearchService} from '../src/search.mjs';
+import {ProwlarrClient} from '../src/clients.mjs';
+import {loadConnections} from '../src/connections.mjs';
+const root=process.cwd(),settings=JSON.parse(await readFile('runtime/settings.json','utf8')),token=(await readFile('runtime/api-token','utf8')).trim(),base='http://127.0.0.1:'+settings.port+(settings.urlBase||'');
+const get=async route=>{const response=await fetch(base+'/api/v1/'+route,{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(15000)});if(!response.ok)throw Error('Live read failed');return response.json();};
+const [publications,editions,issues,profiles]=await Promise.all(['publications','editions','issues','profiles'].map(get));
+const connections=await loadConnections(root),client=new ProwlarrClient(await connections.prowlarr()),tracker=(await client.indexers()).find(item=>/anonamouse/i.test(item.name));if(!tracker)throw Error('MyAnonamouse is not enabled');
+const search=new SearchService({metadata:{list:kind=>({publication:publications,edition:editions,issue:issues})[kind].items},profiles:{list:()=>profiles.items},client,indexerId:tracker.id,category:tracker.category});
+const result=await search.rss({}),report={checkedAt:new Date().toISOString(),scope:'One read-only MyAnonamouse recent-release request; no RSS settings changed or downloads submitted',results:result.items.length,eligible:result.items.filter(item=>item.eligible).length,limited:result.limited,partialFailure:result.partialFailure};
+await writeFile('assessment/private/rss-acceptance.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));

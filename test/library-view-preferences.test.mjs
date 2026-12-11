@@ -1,0 +1,4 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {libraryViewPreferences,saveLibraryViewPreferences} from '../web/display-preferences.mjs';
+test('library presentation survives navigation and reload; invalid preferences recover',()=>{const map=new Map(),storage={getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)};saveLibraryViewPreferences(storage,{mode:'Table',sort:'Issue count',descending:true,tagId:'science'});assert.deepEqual(libraryViewPreferences(storage),{mode:'Table',sort:'Issue count',descending:true,tagId:'science'});map.set('magarr-library-view','{broken');assert.equal(libraryViewPreferences(storage).mode,'Posters');map.set('magarr-library-view',JSON.stringify({mode:'script',sort:'bad',descending:'true',tagId:42}));assert.deepEqual(libraryViewPreferences(storage),{mode:'Posters',sort:'Title',descending:false,tagId:''});assert.doesNotThrow(()=>saveLibraryViewPreferences({setItem(){throw Error('blocked');}},{mode:'Table'}));});

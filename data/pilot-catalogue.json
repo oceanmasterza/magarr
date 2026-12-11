@@ -1,0 +1,308 @@
+{
+  "schemaVersion": "pilot-candidates/0.1",
+  "assessmentDate": "2026-12-02",
+  "timezone": "Africa/Johannesburg",
+  "status": "discovery-assessed-not-download-verified",
+  "scope": "Windows personal pilot; SABnzbd and qBittorrent; later public release",
+  "availabilityMeaning": "Relevant release listings observed; payload availability, identity and quality are unverified. Counts include noise and duplicates.",
+  "candidates": [
+    {
+      "id": "pilot-new-scientist",
+      "title": "New Scientist",
+      "language": "en",
+      "editions": [
+        "English; exact edition to confirm"
+      ],
+      "phase": "first-slice",
+      "testCases": [
+        "weekly-date",
+        "duplicate-release",
+        "edition-unknown"
+      ],
+      "torrentListingObserved": true,
+      "usenetListingObserved": true,
+      "payloadVerified": false,
+      "myAnonamouse": {
+        "checkedOn": "2026-12-02",
+        "query": "New Scientist",
+        "category": 7010,
+        "returnedRows": 100,
+        "capped": true,
+        "reportedSeededRows": 100,
+        "vipLabelledRows": 23,
+        "acquisitionVerified": false
+      }
+    },
+    {
+      "id": "pilot-pc-gamer",
+      "title": "PC Gamer",
+      "language": "en",
+      "editions": [
+        "US",
+        "UK"
+      ],
+      "phase": "first-slice-US-then-UK",
+      "testCases": [
+        "regional-edition",
+        "issue-number-vs-month",
+        "annual",
+        "supplement"
+      ],
+      "torrentListingObserved": true,
+      "usenetListingObserved": true,
+      "editionCoverageNote": "US examples confirmed in the capped Usenet sample; UK Usenet coverage needs a targeted query.",
+      "payloadVerified": false,
+      "publisherSource": "https://www.pcgamer.com/about-pc-gamer/",
+      "myAnonamouse": {
+        "checkedOn": "2026-12-02",
+        "query": "PC Gamer",
+        "category": 7010,
+        "returnedRows": 100,
+        "capped": true,
+        "reportedSeededRows": 98,
+        "vipLabelledRows": 46,
+        "acquisitionVerified": false
+      }
+    },
+    {
+      "id": "pilot-science-focus",
+      "title": "BBC Science Focus",
+      "language": "en",
+      "editions": [
+        "UK"
+      ],
+      "phase": "first-slice",
+      "testCases": [
+        "numbered-issue",
+        "seasonal-label",
+        "annual-pack"
+      ],
+      "torrentListingObserved": true,
+      "usenetListingObserved": true,
+      "payloadVerified": false,
+      "publisherSource": "https://www.sciencefocus.com/magazine",
+      "myAnonamouse": {
+        "checkedOn": "2026-12-02",
+        "query": "BBC Science Focus",
+        "category": 7010,
+        "returnedRows": 93,
+        "capped": false,
+        "reportedSeededRows": 82,
+        "vipLabelledRows": 47,
+        "acquisitionVerified": false
+      }
+    },
+    {
+      "id": "pilot-digital-camera",
+      "title": "Digital Camera",
+      "candidateAliases": [
+        "Digital Camera World"
+      ],
+      "aliasStatus": "verify-against-publisher-or-masthead",
+      "language": "en",
+      "editions": [
+        "UK"
+      ],
+      "phase": "expanded",
+      "testCases": [
+        "title-alias",
+        "number-date-reconciliation"
+      ],
+      "torrentListingObserved": true,
+      "usenetListingObserved": true,
+      "payloadVerified": false,
+      "myAnonamouse": {
+        "checkedOn": "2026-12-02",
+        "query": "Digital Camera",
+        "category": 7010,
+        "returnedRows": 100,
+        "capped": true,
+        "reportedSeededRows": 98,
+        "vipLabelledRows": 31,
+        "acquisitionVerified": false
+      }
+    },
+    {
+      "id": "pilot-economist",
+      "title": "The Economist",
+      "language": "en",
+      "editions": [
+        "UK",
+        "US"
+      ],
+      "phase": "expanded",
+      "testCases": [
+        "weekly-date-range",
+        "regional-edition",
+        "audio-negative",
+        "book-negative"
+      ],
+      "torrentListingObserved": true,
+      "usenetListingObserved": true,
+      "payloadVerified": false,
+      "myAnonamouse": {
+        "checkedOn": "2026-12-02",
+        "query": "The Economist",
+        "category": 7010,
+        "returnedRows": 100,
+        "capped": true,
+        "reportedSeededRows": 100,
+        "vipLabelledRows": 78,
+        "acquisitionVerified": false
+      }
+    },
+    {
+      "id": "pilot-good-food",
+      "title": "Good Food",
+      "candidateAliases": [
+        "BBC Good Food"
+      ],
+      "aliasStatus": "title-history-dates-to-verify",
+      "language": "en",
+      "editions": [
+        "UK",
+        "Middle East"
+      ],
+      "phase": "expanded",
+      "testCases": [
+        "legacy-title",
+        "regional-edition",
+        "combined-months"
+      ],
+      "torrentListingObserved": true,
+      "usenetListingObserved": true,
+      "payloadVerified": false,
+      "myAnonamouse": {
+        "checkedOn": "2026-12-02",
+        "query": "Good Food",
+        "category": 7010,
+        "returnedRows": 100,
+        "capped": true,
+        "reportedSeededRows": 85,
+        "vipLabelledRows": 41,
+        "acquisitionVerified": false
+      }
+    },
+    {
+      "id": "pilot-bbc-history",
+      "title": "BBC History Magazine",
+      "language": "en",
+      "editions": [
+        "UK"
+      ],
+      "phase": "expanded",
+      "testCases": [
+        "holiday-issue",
+        "pack",
+        "spin-off-negative",
+        "foreign-language-negative",
+        "TV-negative"
+      ],
+      "torrentListingObserved": true,
+      "usenetListingObserved": true,
+      "payloadVerified": false,
+      "publisherSource": "https://www.historyextra.com/magazine/",
+      "myAnonamouse": {
+        "checkedOn": "2026-12-02",
+        "query": "BBC History",
+        "category": 7010,
+        "returnedRows": 100,
+        "capped": true,
+        "reportedSeededRows": 77,
+        "vipLabelledRows": 10,
+        "acquisitionVerified": false
+      }
+    },
+    {
+      "id": "pilot-magpi",
+      "title": "Raspberry Pi Official Magazine",
+      "historicalTitles": [
+        "The MagPi"
+      ],
+      "language": "en",
+      "editions": [
+        "English"
+      ],
+      "phase": "first-slice-historical-control",
+      "testCases": [
+        "rename",
+        "numbered-issue",
+        "reference-PDF",
+        "fuzzy-title-negative"
+      ],
+      "torrentListingObserved": true,
+      "usenetListingObserved": true,
+      "listingScope": "Historical MagPi issues; current renamed issues not searched",
+      "payloadVerified": false,
+      "publisherSource": "https://www.raspberrypi.com/news/introducing-raspberry-pi-official-magazine/",
+      "referenceSource": "https://magazine.raspberrypi.com/about",
+      "myAnonamouse": {
+        "checkedOn": "2026-12-02",
+        "query": "MagPi",
+        "category": 7010,
+        "returnedRows": 87,
+        "capped": false,
+        "reportedSeededRows": 87,
+        "vipLabelledRows": 3,
+        "acquisitionVerified": false
+      }
+    },
+    {
+      "id": "pilot-linux-format",
+      "title": "Linux Format",
+      "language": "en",
+      "editions": [
+        "UK"
+      ],
+      "phase": "historical-backfile",
+      "publicationStatus": "not-verified-no-future-issue-prediction",
+      "testCases": [
+        "numbered-issue",
+        "annual-vs-regular",
+        "backfile"
+      ],
+      "torrentListingObserved": true,
+      "usenetListingObserved": true,
+      "payloadVerified": false,
+      "myAnonamouse": {
+        "checkedOn": "2026-12-02",
+        "query": "Linux Format",
+        "category": 7010,
+        "returnedRows": 100,
+        "capped": true,
+        "reportedSeededRows": 100,
+        "vipLabelledRows": 31,
+        "acquisitionVerified": false
+      }
+    },
+    {
+      "id": "pilot-national-geographic",
+      "title": "National Geographic",
+      "language": "en",
+      "editions": [
+        "US"
+      ],
+      "phase": "conditional-expanded",
+      "testCases": [
+        "language-collision",
+        "spin-off-negative",
+        "TV-negative"
+      ],
+      "torrentListingObserved": true,
+      "usenetListingObserved": null,
+      "availabilityNote": "General Newznab query returned foreign editions and spin-offs; targeted US-English search required.",
+      "payloadVerified": false,
+      "publisherSource": "https://www.nationalgeographic.com/magazine",
+      "myAnonamouse": {
+        "checkedOn": "2026-12-02",
+        "query": "National Geographic",
+        "category": 7010,
+        "returnedRows": 100,
+        "capped": true,
+        "reportedSeededRows": 100,
+        "vipLabelledRows": 66,
+        "acquisitionVerified": false
+      }
+    }
+  ]
+}

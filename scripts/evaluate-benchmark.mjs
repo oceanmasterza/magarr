@@ -1,0 +1,12 @@
+import {readFile,writeFile} from 'node:fs/promises';
+import {scoreBenchmark} from '../src/benchmark.mjs';
+import {resolveRelease} from '../src/matcher.mjs';
+import {createHash} from 'node:crypto';
+const [input,catalogueFile,output]=process.argv.slice(2);if(!input||!catalogueFile||!output)throw new Error('Expected dataset, frozen catalogue and report filenames');
+const datasetText=await readFile(input,'utf8'),catalogueText=await readFile(catalogueFile,'utf8');
+const dataset=JSON.parse(datasetText),catalogue=JSON.parse(catalogueText),digest=value=>createHash('sha256').update(value).digest('hex');
+if(dataset.schemaVersion!==1||!['development','held-out'].includes(dataset.split))throw new Error('Invalid benchmark dataset');
+if(dataset.split==='held-out'&&(!dataset.heldOut||!dataset.frozenAt||!dataset.labelledBy||!dataset.holdoutEvidence))throw new Error('Missing held-out provenance');
+const result=scoreBenchmark(dataset.cases,release=>resolveRelease(release,catalogue.issues));
+const report={split:dataset.split,heldOut:dataset.heldOut===true,datasetSha256:digest(datasetText),catalogueSha256:digest(catalogueText),matcherSha256:digest(await readFile(new URL('../src/matcher.mjs',import.meta.url))),scorerSha256:digest(await readFile(new URL('../src/benchmark.mjs',import.meta.url))),scope:'Release-to-catalogue identity only; not payload verification or download availability',...result,measurementReady:dataset.split==='held-out'&&dataset.heldOut===true&&result.complete&&result.total>=100&&result.total<=150&&result.expectedMatches>0};
+await writeFile(output,JSON.stringify(report,null,2),{flag:'wx'});const {rows,...summary}=report;console.log(JSON.stringify(summary));

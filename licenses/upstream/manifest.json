@@ -1,0 +1,270 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-12-02T16:19:56.099Z",
+  "redistributionApproved": false,
+  "repositories": [
+    {
+      "repo": "anth12/diacritical-dotnet",
+      "commit": "476b8303a8e1dd110d2627e5bddd5b8a60111513",
+      "packages": [
+        "Diacritical.Net/1.0.5"
+      ],
+      "files": [
+        {
+          "sourcePath": "LICENSE",
+          "gitBlob": "72f41b24e8d395fcd780c3d2f586395607b5e699",
+          "file": "licenses/upstream/72f41b24e8d395fcd780c3d2f586395607b5e699.txt",
+          "sha256": "37a63283859430fc752bd0431f5ddf14431884522ef95a75f97e2db3b497bf9b",
+          "sourceUrl": "https://github.com/anth12/diacritical-dotnet/blob/476b8303a8e1dd110d2627e5bddd5b8a60111513/LICENSE"
+        }
+      ]
+    },
+    {
+      "repo": "dadhi/DryIoc",
+      "commit": "8ab5c24f3de23a76bd2823cd84e1902f182c817c",
+      "packages": [
+        "DryIoc.dll/5.4.3"
+      ],
+      "files": [
+        {
+          "sourcePath": "LICENSE.txt",
+          "gitBlob": "c30c630e27e99feaafe3c40dd7e0f1550249274b",
+          "file": "licenses/upstream/c30c630e27e99feaafe3c40dd7e0f1550249274b.txt",
+          "sha256": "65441d6109f52747d57bd022ee5f0de8f0362f4506f1a5b94c17cc3f578bac49",
+          "sourceUrl": "https://github.com/dadhi/DryIoc/blob/8ab5c24f3de23a76bd2823cd84e1902f182c817c/LICENSE.txt"
+        }
+      ]
+    },
+    {
+      "repo": "jsakamoto/ipaddressrange",
+      "commit": "db32a5642023b27c26af6ebd3b678271724a2fc5",
+      "tag": "v.6.3.0",
+      "basis": "Official upstream version tag; package does not declare a repository commit",
+      "packages": [
+        "IPAddressRange/6.3.0"
+      ],
+      "files": [
+        {
+          "sourcePath": "LICENSE",
+          "gitBlob": "be2cc4dfb609fb6c38f6365ec345bded3350dd63",
+          "file": "licenses/upstream/be2cc4dfb609fb6c38f6365ec345bded3350dd63.txt",
+          "sha256": "af175b9d96ee93c21a036152e1b905b0b95304d4ae8c2c921c7609100ba8df7e",
+          "sourceUrl": "https://github.com/jsakamoto/ipaddressrange/blob/db32a5642023b27c26af6ebd3b678271724a2fc5/LICENSE"
+        }
+      ]
+    },
+    {
+      "repo": "dotnet/dotnet",
+      "commit": "8e0f8ed2312954727f8919d7d1c2f78b483b4ee7",
+      "packages": [
+        "Microsoft.Extensions.Configuration/10.0.15",
+        "Microsoft.Extensions.Configuration.Abstractions/10.0.15",
+        "Microsoft.Extensions.Configuration.Binder/10.0.15",
+        "Microsoft.Extensions.Configuration.CommandLine/10.0.15",
+        "Microsoft.Extensions.Configuration.EnvironmentVariables/10.0.15",
+        "Microsoft.Extensions.Configuration.FileExtensions/10.0.15",
+        "Microsoft.Extensions.Configuration.Json/10.0.15",
+        "Microsoft.Extensions.Configuration.UserSecrets/10.0.15",
+        "Microsoft.Extensions.DependencyInjection/10.0.15",
+        "Microsoft.Extensions.DependencyInjection.Abstractions/10.0.15",
+        "Microsoft.Extensions.Diagnostics/10.0.15",
+        "Microsoft.Extensions.Diagnostics.Abstractions/10.0.15",
+        "Microsoft.Extensions.FileProviders.Abstractions/10.0.15",
+        "Microsoft.Extensions.FileProviders.Physical/10.0.15",
+        "Microsoft.Extensions.FileSystemGlobbing/10.0.15",
+        "Microsoft.Extensions.Hosting/10.0.15",
+        "Microsoft.Extensions.Hosting.Abstractions/10.0.15",
+        "Microsoft.Extensions.Hosting.WindowsServices/10.0.15",
+        "Microsoft.Extensions.Logging/10.0.15",
+        "Microsoft.Extensions.Logging.Abstractions/10.0.15",
+        "Microsoft.Extensions.Logging.Configuration/10.0.15",
+        "Microsoft.Extensions.Logging.Console/10.0.15",
+        "Microsoft.Extensions.Logging.Debug/10.0.15",
+        "Microsoft.Extensions.Logging.EventLog/10.0.15",
+        "Microsoft.Extensions.Logging.EventSource/10.0.15",
+        "Microsoft.Extensions.Options/10.0.15",
+        "Microsoft.Extensions.Options.ConfigurationExtensions/10.0.15",
+        "Microsoft.Extensions.Primitives/10.0.15",
+        "System.Diagnostics.EventLog/10.0.15",
+        "System.ServiceProcess.ServiceController/10.0.15"
+      ],
+      "files": [
+        {
+          "sourcePath": "LICENSE.TXT",
+          "gitBlob": "a616ed188dfce68ee308f674350ad242d8588c2b",
+          "file": "licenses/upstream/a616ed188dfce68ee308f674350ad242d8588c2b.txt",
+          "sha256": "ae48df11a335dc1a615f4f938b69cba73bcf4485c4f97af49b38efb0f216353b",
+          "sourceUrl": "https://github.com/dotnet/dotnet/blob/8e0f8ed2312954727f8919d7d1c2f78b483b4ee7/LICENSE.TXT"
+        },
+        {
+          "sourcePath": "THIRD-PARTY-NOTICES.txt",
+          "gitBlob": "02c60e8b2197a2f911484bfc703b545d56cbc9c6",
+          "file": "licenses/upstream/02c60e8b2197a2f911484bfc703b545d56cbc9c6.txt",
+          "sha256": "5a90be9000b5c2f928dead74be4e86952420d1160fa38f6f2d34526eeee49ff6",
+          "sourceUrl": "https://github.com/dotnet/dotnet/blob/8e0f8ed2312954727f8919d7d1c2f78b483b4ee7/THIRD-PARTY-NOTICES.txt"
+        }
+      ]
+    },
+    {
+      "repo": "JamesNK/Newtonsoft.Json",
+      "commit": "4e13299d4b0ec96bd4df9954ef646bd2d1b5bf2a",
+      "packages": [
+        "Newtonsoft.Json/13.0.4"
+      ],
+      "files": [
+        {
+          "sourcePath": "LICENSE.md",
+          "gitBlob": "dfaadbe4938e4994f3975c73701c9f9c7735a60b",
+          "file": "licenses/upstream/dfaadbe4938e4994f3975c73701c9f9c7735a60b.txt",
+          "sha256": "d7f83bbea3264a8e23d7739e44d9db1a4994b357274df6f00876eb2e623827ad",
+          "sourceUrl": "https://github.com/JamesNK/Newtonsoft.Json/blob/4e13299d4b0ec96bd4df9954ef646bd2d1b5bf2a/LICENSE.md"
+        }
+      ]
+    },
+    {
+      "repo": "NLog/NLog",
+      "commit": "afa9a2046639736a54530be3ee34c32e8bc94ea6",
+      "packages": [
+        "NLog/5.5.1"
+      ],
+      "files": [
+        {
+          "sourcePath": "LICENSE.txt",
+          "gitBlob": "a156fdde84abd24bf19a32ad63d15e0679c0ba4d",
+          "file": "licenses/upstream/a156fdde84abd24bf19a32ad63d15e0679c0ba4d.txt",
+          "sha256": "0bf6ba2a9fc4e8b4b2fccbd712a9bf118989a60b8a1767551c23150f4154b08c",
+          "sourceUrl": "https://github.com/NLog/NLog/blob/afa9a2046639736a54530be3ee34c32e8bc94ea6/LICENSE.txt"
+        }
+      ]
+    },
+    {
+      "repo": "NLog/NLog.Extensions.Logging",
+      "commit": "5caec9dd9186024b333b5ea4d1c37388ef9c309a",
+      "packages": [
+        "NLog.Extensions.Logging/5.5.0"
+      ],
+      "files": [
+        {
+          "sourcePath": "LICENSE",
+          "gitBlob": "52b86c7ba8361ad95e80f5801b97a9c75444f19e",
+          "file": "licenses/upstream/52b86c7ba8361ad95e80f5801b97a9c75444f19e.txt",
+          "sha256": "c25be2e28dcb98f726ecb89d86093897a16451405d975559f89692585398959f",
+          "sourceUrl": "https://github.com/NLog/NLog.Extensions.Logging/blob/5caec9dd9186024b333b5ea4d1c37388ef9c309a/LICENSE"
+        }
+      ]
+    },
+    {
+      "repo": "paulem/nlog-layouts-clef",
+      "commit": "4b3216c0af97815ababf6490636092cf85ec6d3f",
+      "packages": [
+        "NLog.Layouts.ClefJsonLayout/1.0.5"
+      ],
+      "files": [
+        {
+          "sourcePath": "LICENSE",
+          "gitBlob": "9c8f3ea0871e0bfe81da0fa6e7c1d7d156dc380e",
+          "file": "licenses/upstream/9c8f3ea0871e0bfe81da0fa6e7c1d7d156dc380e.txt",
+          "sha256": "c5accbbd8546e94c34aed24afe689a617627d18eed5a6c48277e48db57c23851",
+          "sourceUrl": "https://github.com/paulem/nlog-layouts-clef/blob/4b3216c0af97815ababf6490636092cf85ec6d3f/LICENSE"
+        }
+      ]
+    },
+    {
+      "repo": "luigiberrettini/NLog.Targets.Syslog",
+      "commit": "8187976cd29cb1baef5447163b1b305681576fad",
+      "packages": [
+        "NLog.Targets.Syslog/7.0.0"
+      ],
+      "files": [
+        {
+          "sourcePath": "LICENSE",
+          "gitBlob": "e5125596ae86031681ea487d51e37024036f10d4",
+          "file": "licenses/upstream/e5125596ae86031681ea487d51e37024036f10d4.txt",
+          "sha256": "7ea19e26f3ca0fa0f32274fdcf7cc817215ae9dbb710a182b393d83b01c7cada",
+          "sourceUrl": "https://github.com/luigiberrettini/NLog.Targets.Syslog/blob/8187976cd29cb1baef5447163b1b305681576fad/LICENSE"
+        }
+      ]
+    },
+    {
+      "repo": "Polly-Contrib/Polly.Contrib.WaitAndRetry",
+      "commit": "7596d2dacf22d88bbd814bc49c28424fb6e921e9",
+      "packages": [
+        "Polly.Contrib.WaitAndRetry/1.1.1"
+      ],
+      "files": [
+        {
+          "sourcePath": "LICENSE.txt",
+          "gitBlob": "6c30045cea5608ff71f67eb213644e5e5d64a01c",
+          "file": "licenses/upstream/6c30045cea5608ff71f67eb213644e5e5d64a01c.txt",
+          "sha256": "175f324dd37b002cc6b87701850604cc8fb8e319eadfa618edd1e0efa6da43c7",
+          "sourceUrl": "https://github.com/Polly-Contrib/Polly.Contrib.WaitAndRetry/blob/7596d2dacf22d88bbd814bc49c28424fb6e921e9/LICENSE.txt"
+        }
+      ]
+    },
+    {
+      "repo": "getsentry/sentry-dotnet",
+      "commit": "a257eba21627fd3b5fb2b07479bf3fdef536593c",
+      "packages": [
+        "Sentry/5.16.3"
+      ],
+      "files": [
+        {
+          "sourcePath": "LICENSE",
+          "gitBlob": "3b3d6e5e2711df9df362a61d5dcc29b0bc905e6a",
+          "file": "licenses/upstream/3b3d6e5e2711df9df362a61d5dcc29b0bc905e6a.txt",
+          "sha256": "b1152cc6eae51c7e295212386c390b68de684acc77f2008f2f0680278c267dc3",
+          "sourceUrl": "https://github.com/getsentry/sentry-dotnet/blob/a257eba21627fd3b5fb2b07479bf3fdef536593c/LICENSE"
+        }
+      ]
+    },
+    {
+      "repo": "icsharpcode/SharpZipLib",
+      "commit": "33f64eb0f28cdd2b084cb822fcc224c7c5aba553",
+      "packages": [
+        "SharpZipLib/1.4.2"
+      ],
+      "files": [
+        {
+          "sourcePath": "LICENSE.txt",
+          "gitBlob": "f4597ac929a3206971bb0f8549cf937916082266",
+          "file": "licenses/upstream/f4597ac929a3206971bb0f8549cf937916082266.txt",
+          "sha256": "d7fbbc16f871bf24fa5624c7eaf945054b778985f32676dcacba41fddca61133",
+          "sourceUrl": "https://github.com/icsharpcode/SharpZipLib/blob/33f64eb0f28cdd2b084cb822fcc224c7c5aba553/LICENSE.txt"
+        }
+      ]
+    },
+    {
+      "repo": "dotnet/runtime",
+      "commit": "cf258a14b70ad9069470a108f13765e0e5988f51",
+      "packages": [
+        "System.IO.FileSystem.AccessControl/5.0.0"
+      ],
+      "files": [
+        {
+          "sourcePath": "LICENSE.TXT",
+          "gitBlob": "984713a49622a96da110443c15477613bc12656b",
+          "file": "licenses/upstream/984713a49622a96da110443c15477613bc12656b.txt",
+          "sha256": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+          "sourceUrl": "https://github.com/dotnet/runtime/blob/cf258a14b70ad9069470a108f13765e0e5988f51/LICENSE.TXT"
+        },
+        {
+          "sourcePath": "THIRD-PARTY-NOTICES.TXT",
+          "gitBlob": "111dcf586ab5f2592b8a887e75576d9ccdec47dc",
+          "file": "licenses/upstream/111dcf586ab5f2592b8a887e75576d9ccdec47dc.txt",
+          "sha256": "723c221df67cb638f983d38e01c30a8975a8c184d2351bb874b5b1e05e01d4fc",
+          "sourceUrl": "https://github.com/dotnet/runtime/blob/cf258a14b70ad9069470a108f13765e0e5988f51/THIRD-PARTY-NOTICES.TXT"
+        }
+      ]
+    }
+  ],
+  "unresolved": [
+    {
+      "package": "SourceGear.sqlite3/3.53.4",
+      "reason": "No pinned GitHub repository in package metadata"
+    },
+    {
+      "package": "System.Data.SQLite/2.0.4",
+      "reason": "No pinned GitHub repository in package metadata"
+    }
+  ]
+}

@@ -1,0 +1,298 @@
+{
+  "schemaVersion": 1,
+  "assessedAt": "2026-12-03T21:24:09.859Z",
+  "scope": "Bounded source audit, not full parity certification or visual/live acceptance. Local source changed concurrently; pointers are snapshot hints.",
+  "sources": [
+    {
+      "key": "Lidarr",
+      "repo": "Lidarr/Lidarr",
+      "commit": "fddd87f9a2eef3d5abfc6173d62cae15e41926ba",
+      "archived": false,
+      "inspectedFiles": [
+        {
+          "path": "frontend/src/Artist/Details/ArtistDetails.js",
+          "url": "https://github.com/Lidarr/Lidarr/blob/fddd87f9a2eef3d5abfc6173d62cae15e41926ba/frontend/src/Artist/Details/ArtistDetails.js",
+          "sha256": "30ea5cda784431c7cfc2c7e5606dab97c9ee57c154e4a4d14a46df766c5da0af"
+        },
+        {
+          "path": "frontend/src/Search/Artist/AddNewArtistModalContent.js",
+          "url": "https://github.com/Lidarr/Lidarr/blob/fddd87f9a2eef3d5abfc6173d62cae15e41926ba/frontend/src/Search/Artist/AddNewArtistModalContent.js",
+          "sha256": "44b54e09c9693a000b6e4692d65277d5d6f2aafd8c0f6c7e00e8ec7aa868f7f2"
+        }
+      ]
+    },
+    {
+      "key": "morpheus65535",
+      "repo": "morpheus65535/bazarr",
+      "commit": "bfe4593b04caa16eb4a09c2a233777b0bd7723b6",
+      "archived": false,
+      "inspectedFiles": [
+        {
+          "path": "frontend/src/pages/Settings/Languages/Profiles.tsx",
+          "url": "https://github.com/morpheus65535/bazarr/blob/bfe4593b04caa16eb4a09c2a233777b0bd7723b6/frontend/src/pages/Settings/Languages/Profiles.tsx",
+          "sha256": "96b3711788ec7483a37b2e633173bc2b2115a3a7495a709031e2980d196ef333"
+        },
+        {
+          "path": "frontend/src/pages/Settings/Providers/Protection.tsx",
+          "url": "https://github.com/morpheus65535/bazarr/blob/bfe4593b04caa16eb4a09c2a233777b0bd7723b6/frontend/src/pages/Settings/Providers/Protection.tsx",
+          "sha256": "f0535a663e39f4f6feb32e7e94628ffdb21924505bdc4e3b16b97f392fc6a555"
+        }
+      ]
+    },
+    {
+      "key": "Prowlarr",
+      "repo": "Prowlarr/Prowlarr",
+      "commit": "a5cc0a70c5560b4ff1b5c4857dcab765fb8b27c2",
+      "archived": false,
+      "inspectedFiles": [
+        {
+          "path": "frontend/src/Search/SearchIndex.js",
+          "url": "https://github.com/Prowlarr/Prowlarr/blob/a5cc0a70c5560b4ff1b5c4857dcab765fb8b27c2/frontend/src/Search/SearchIndex.js",
+          "sha256": "464608ba74724ba618912dd076ec9d26df68762a0f705a6745a655e2f319cc76"
+        },
+        {
+          "path": "frontend/src/Settings/Indexers/IndexerSettings.js",
+          "url": "https://github.com/Prowlarr/Prowlarr/blob/a5cc0a70c5560b4ff1b5c4857dcab765fb8b27c2/frontend/src/Settings/Indexers/IndexerSettings.js",
+          "sha256": "2fee0f996f52dc36c671226c5ae934c96e7b37b72645d941c1f176409f0dabb7"
+        }
+      ]
+    },
+    {
+      "key": "Radarr",
+      "repo": "Radarr/Radarr",
+      "commit": "33b361f3b2dffe73535387a6798c43c20e48147e",
+      "archived": false,
+      "inspectedFiles": [
+        {
+          "path": "frontend/src/AddMovie/AddNewMovie/AddNewMovieModalContent.js",
+          "url": "https://github.com/Radarr/Radarr/blob/33b361f3b2dffe73535387a6798c43c20e48147e/frontend/src/AddMovie/AddNewMovie/AddNewMovieModalContent.js",
+          "sha256": "7ccf0daf049e8fa6c531a8241b9a21ecaefa35dcf59fb7d4283ea70293febfa4"
+        },
+        {
+          "path": "frontend/src/Settings/MediaManagement/MediaManagement.tsx",
+          "url": "https://github.com/Radarr/Radarr/blob/33b361f3b2dffe73535387a6798c43c20e48147e/frontend/src/Settings/MediaManagement/MediaManagement.tsx",
+          "sha256": "9937c51d83dec9b181913a11cc2bce4b4948113bab9a134721911f9ea46dcbe7"
+        }
+      ]
+    },
+    {
+      "key": "Readarr",
+      "repo": "Readarr/Readarr",
+      "commit": "0b79d3000d4e5f8425f499970b0190e2c421fceb",
+      "archived": true,
+      "inspectedFiles": [
+        {
+          "path": "frontend/src/Author/Details/AuthorDetails.js",
+          "url": "https://github.com/Readarr/Readarr/blob/0b79d3000d4e5f8425f499970b0190e2c421fceb/frontend/src/Author/Details/AuthorDetails.js",
+          "sha256": "7c7b6041f3505e46206b1bee8c3df4584d2d739af0fc70d09f53e29312a31d8a"
+        },
+        {
+          "path": "frontend/src/Search/Book/AddNewBookModalContent.js",
+          "url": "https://github.com/Readarr/Readarr/blob/0b79d3000d4e5f8425f499970b0190e2c421fceb/frontend/src/Search/Book/AddNewBookModalContent.js",
+          "sha256": "2562304e3e81e379dd3c2299f800f33a97b10e98c65818a2d6bcbba38499eb83"
+        }
+      ]
+    },
+    {
+      "key": "Sonarr",
+      "repo": "Sonarr/Sonarr",
+      "commit": "03f822c78293981e6e1459fbce59d11476b2107f",
+      "archived": false,
+      "inspectedFiles": [
+        {
+          "path": "frontend/src/Activity/Queue/QueueRow.tsx",
+          "url": "https://github.com/Sonarr/Sonarr/blob/03f822c78293981e6e1459fbce59d11476b2107f/frontend/src/Activity/Queue/QueueRow.tsx",
+          "sha256": "db1bffdff1cc0b74f1ad92c46f9e26e8e6768d38b35a62c2fbdc8c399a29862e"
+        },
+        {
+          "path": "frontend/src/AddSeries/AddNewSeries/AddNewSeriesModalContent.tsx",
+          "url": "https://github.com/Sonarr/Sonarr/blob/03f822c78293981e6e1459fbce59d11476b2107f/frontend/src/AddSeries/AddNewSeries/AddNewSeriesModalContent.tsx",
+          "sha256": "d5823961b18608ea0c9c6f9015325e18100dab7e377fa4cd30c26b0eb6b6b768"
+        },
+        {
+          "path": "frontend/src/Calendar/Options/CalendarOptionsModalContent.tsx",
+          "url": "https://github.com/Sonarr/Sonarr/blob/03f822c78293981e6e1459fbce59d11476b2107f/frontend/src/Calendar/Options/CalendarOptionsModalContent.tsx",
+          "sha256": "77b86c0d9e106ee77b8d637922246f26327da74267985ca2070e51c77158d4f0"
+        },
+        {
+          "path": "frontend/src/Components/Page/Header/SeriesSearchInput.tsx",
+          "url": "https://github.com/Sonarr/Sonarr/blob/03f822c78293981e6e1459fbce59d11476b2107f/frontend/src/Components/Page/Header/SeriesSearchInput.tsx",
+          "sha256": "66842a4822ef0cb21172b9ef377284588f25641b2fe379bbac32507bd6abf451"
+        },
+        {
+          "path": "frontend/src/Series/Details/SeriesDetails.tsx",
+          "url": "https://github.com/Sonarr/Sonarr/blob/03f822c78293981e6e1459fbce59d11476b2107f/frontend/src/Series/Details/SeriesDetails.tsx",
+          "sha256": "ab23ec686fd344e750c8ed22e1ead957946c7510af41159e8dbe5e2884bce1f2"
+        },
+        {
+          "path": "frontend/src/Series/Edit/EditSeriesModalContent.tsx",
+          "url": "https://github.com/Sonarr/Sonarr/blob/03f822c78293981e6e1459fbce59d11476b2107f/frontend/src/Series/Edit/EditSeriesModalContent.tsx",
+          "sha256": "b2acedcc933c6ede88478b197691c9446b505c26b22d2bff828efbf9df9a7d36"
+        }
+      ]
+    }
+  ],
+  "workflows": [
+    {
+      "id": "search-add",
+      "status": "partial",
+      "priority": "P1",
+      "upstream": "https://github.com/Sonarr/Sonarr/blob/03f822c78293981e6e1459fbce59d11476b2107f/frontend/src/Components/Page/Header/SeriesSearchInput.tsx",
+      "local": "web/app.js:269,316,472",
+      "evidence": "Top search now discovers external titles. Normal Add New still opens manual metadata entry. Upstream header offers Add New linking /add/new?term=, alongside local results.",
+      "next": "Connect Add New to title discovery with explicit manual fallback."
+    },
+    {
+      "id": "add-options",
+      "status": "missing",
+      "priority": "P1",
+      "upstream": "https://github.com/Sonarr/Sonarr/blob/03f822c78293981e6e1459fbce59d11476b2107f/frontend/src/AddSeries/AddNewSeries/AddNewSeriesModalContent.tsx",
+      "local": "web/app.js:472-480",
+      "evidence": "Upstream add offers root folder, tags, monitor mode, quality profile, search missing/cutoff. Magarr add only records identity and edition, initially unmonitored.",
+      "next": "Add validated acquisition choices and explicit search-on-add after known issue identity exists."
+    },
+    {
+      "id": "latest-issue-metadata",
+      "status": "partial",
+      "priority": "P1",
+      "upstream": "https://github.com/Sonarr/Sonarr/blob/03f822c78293981e6e1459fbce59d11476b2107f/frontend/src/Series/Details/SeriesDetails.tsx",
+      "local": "src/publisher-refresh.mjs; src/metadata-coverage.mjs; web/app.js:337",
+      "evidence": "Only Raspberry Pi has automatic publisher issue refresh. Title discovery is not authoritative issue discovery. Coverage panel now honestly distinguishes latest catalogued issue.",
+      "next": "Add source adapters with freshness, edition identity and coverage evidence; never claim all magazine latest issues."
+    },
+    {
+      "id": "detail-toolbar",
+      "status": "partial",
+      "priority": "P1",
+      "upstream": "https://github.com/Sonarr/Sonarr/blob/03f822c78293981e6e1459fbce59d11476b2107f/frontend/src/Series/Details/SeriesDetails.tsx",
+      "local": "web/app.js:335-340",
+      "evidence": "Upstream Refresh and Scan, Search Monitored, Preview Rename, scoped History, monitoring toggle and Collapse All are not equivalent to Magarr global redirects and Expand All.",
+      "next": "Wire scoped safe actions to existing backend capabilities, explicitly disable unavailable publisher refresh."
+    },
+    {
+      "id": "issue-actions",
+      "status": "partial",
+      "priority": "P1",
+      "upstream": "https://github.com/Lidarr/Lidarr/blob/fddd87f9a2eef3d5abfc6173d62cae15e41926ba/frontend/src/Artist/Details/ArtistDetails.js",
+      "local": "web/app.js:339",
+      "evidence": "Issue rows currently offer Search only; no inline monitoring, file details/quality, scoped manual import or automatic-versus-interactive search distinction.",
+      "next": "Add issue detail/actions retaining originals and explicit eligibility explanations."
+    },
+    {
+      "id": "monitoring",
+      "status": "partial",
+      "priority": "P1",
+      "upstream": "https://github.com/Sonarr/Sonarr/blob/03f822c78293981e6e1459fbce59d11476b2107f/frontend/src/Series/Edit/EditSeriesModalContent.tsx",
+      "local": "src/monitor-selection.mjs; web/app.js:94,451",
+      "evidence": "Modes exist, but future means newly catalogued. Only verified regular issues eligible; specials/combined excluded. Latest ignores numeric undated entries when any dated entry exists.",
+      "next": "Expose eligibility and ordering ambiguity; do not equate latest catalogued with latest published."
+    },
+    {
+      "id": "queue",
+      "status": "partial",
+      "priority": "P2",
+      "upstream": "https://github.com/Sonarr/Sonarr/blob/03f822c78293981e6e1459fbce59d11476b2107f/frontend/src/Activity/Queue/QueueRow.tsx",
+      "local": "web/app.js:180-188,294",
+      "evidence": "Saved job status, diagnostics, retry and history exist. Upstream per-transfer progress/ETA and interactive-import entry are absent from Magarr queue table. Direct and IRC queues separate.",
+      "next": "Normalize read-only client progress and scoped import recovery. Never add torrent remove/stop-seeding controls."
+    },
+    {
+      "id": "calendar",
+      "status": "partial",
+      "priority": "P2",
+      "upstream": "https://github.com/Sonarr/Sonarr/blob/03f822c78293981e6e1459fbce59d11476b2107f/frontend/src/Calendar/Options/CalendarOptionsModalContent.tsx",
+      "local": "web/app.js:274-289",
+      "evidence": "Month/week/day/agenda, filters, cover/release basis and week start exist. Cover art, cutoff-unmet indicator and color-impaired event options absent.",
+      "next": "Add relevant presentation options; preserve unknown dates and month precision."
+    },
+    {
+      "id": "root-folders",
+      "status": "partial",
+      "priority": "P1",
+      "upstream": "https://github.com/Radarr/Radarr/blob/33b361f3b2dffe73535387a6798c43c20e48147e/frontend/src/AddMovie/AddNewMovie/AddNewMovieModalContent.js",
+      "local": "src/ui-settings.mjs; web/app.js:341,472",
+      "evidence": "Global libraryRoot exists but per-publication/edition destination selection on add/edit is absent.",
+      "next": "Add validated root collection and destination choice with safe copy planning."
+    },
+    {
+      "id": "media-management",
+      "status": "partial",
+      "priority": "P2",
+      "upstream": "https://github.com/Radarr/Radarr/blob/33b361f3b2dffe73535387a6798c43c20e48147e/frontend/src/Settings/MediaManagement/MediaManagement.tsx",
+      "local": "web/app.js:23,341,534; src/library-scan.mjs",
+      "evidence": "Naming preview, library scan and settings exist. Extra files, deleted-file monitoring, rescan policies and full root-folder management lack individually verified parity.",
+      "next": "Create per-option acceptance ledger. Do not import destructive settings blindly."
+    },
+    {
+      "id": "profiles",
+      "status": "unverified",
+      "priority": "P2",
+      "upstream": "https://github.com/Radarr/Radarr/blob/33b361f3b2dffe73535387a6798c43c20e48147e/frontend/src/AddMovie/AddNewMovie/AddNewMovieModalContent.js",
+      "local": "web/app.js:125,498; src/api.mjs",
+      "evidence": "Document profiles, custom formats, size/cutoff controls exist. This audit does not certify all ranking, upgrade and file metadata semantics.",
+      "next": "Verify PDF/EPUB/CBZ quality decisions and rejection reasons. TV resolution/audio codecs do not map directly."
+    },
+    {
+      "id": "indexer-search",
+      "status": "partial",
+      "priority": "P2",
+      "upstream": "https://github.com/Prowlarr/Prowlarr/blob/a5cc0a70c5560b4ff1b5c4857dcab765fb8b27c2/frontend/src/Search/SearchIndex.js",
+      "local": "web/app.js search branch; src/api.mjs",
+      "evidence": "Upstream sends query,indexerIds,categories,type,limit,offset and offers selected-release operations. Magarr integrates protocol/indexer search; full pagination/filter parity unverified.",
+      "next": "Check category selection, pagination and partial-provider failures with magazine results."
+    },
+    {
+      "id": "book-edition-workflow",
+      "status": "unverified",
+      "priority": "P2",
+      "upstream": "https://github.com/Readarr/Readarr/blob/0b79d3000d4e5f8425f499970b0190e2c421fceb/frontend/src/Search/Book/AddNewBookModalContent.js",
+      "local": "web/app.js:325-340",
+      "evidence": "Upstream explicit search-for-new-book action and author-detail workflow offer applicable ideas. Readarr repository archived at inspected commit.",
+      "next": "Review edition/market/language variants independently; do not assume archived metadata services are viable."
+    },
+    {
+      "id": "subtitle-language",
+      "status": "not-applicable",
+      "priority": "P3",
+      "upstream": "https://github.com/morpheus65535/bazarr/blob/bfe4593b04caa16eb4a09c2a233777b0bd7723b6/frontend/src/pages/Settings/Languages/Profiles.tsx",
+      "local": "web/app.js profiles and metadata",
+      "evidence": "Subtitle forced/hearing-impaired flags and synchronization do not map to magazines.",
+      "next": "Reuse language/provider UX ideas only; OCR needs independent document requirements."
+    },
+    {
+      "id": "provider-challenges",
+      "status": "not-applicable",
+      "priority": "P3",
+      "upstream": "https://github.com/morpheus65535/bazarr/blob/bfe4593b04caa16eb4a09c2a233777b0bd7723b6/frontend/src/pages/Settings/Providers/Protection.tsx",
+      "local": "src/direct-download-network.mjs; src/mega-download.mjs",
+      "evidence": "Bazarr has anti-captcha provider account controls. No requirement to import challenge bypass services.",
+      "next": "Keep provider access restrictions visible."
+    },
+    {
+      "id": "system-settings",
+      "status": "unverified",
+      "priority": "P1",
+      "upstream": "https://github.com/Radarr/Radarr/blob/33b361f3b2dffe73535387a6798c43c20e48147e/frontend/src/Settings/MediaManagement/MediaManagement.tsx",
+      "local": "web/app.js:341,408-448; src/api.mjs",
+      "evidence": "General/auth/service/backup/update pages exist locally. No exhaustive upstream General subpage comparison or service/public-release recertification performed here.",
+      "next": "Keep prior acceptance records and release checks open; separate code evidence from live verification."
+    },
+    {
+      "id": "source-deletion",
+      "status": "not-applicable",
+      "priority": "P1",
+      "upstream": "https://github.com/Sonarr/Sonarr/blob/03f822c78293981e6e1459fbce59d11476b2107f/frontend/src/Activity/Queue/QueueRow.tsx",
+      "local": "User preservation constraint",
+      "evidence": "Upstream queue removal exists; user requires indefinite seeding and untouched originals.",
+      "next": "Exclude destructive original/torrent controls. Managed-copy operations require separate scoped design."
+    }
+  ],
+  "openChecks": [
+    "Exhaustive per-control six-app settings matrix",
+    "Installed browser side-by-side visual acceptance",
+    "Discovered title to verified issues to acquisition end-to-end",
+    "Publisher coverage beyond Raspberry Pi",
+    "Live queue progress and recovery",
+    "Public release/installer checks remain outstanding; do not rebuild installer"
+  ]
+}

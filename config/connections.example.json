@@ -1,0 +1,6 @@
+{
+  "prowlarr": {"baseUrl":"http://127.0.0.1:9696","apiKeyEnv":"MAGARR_PROWLARR_API_KEY","indexerId":1,"category":7010},
+  "qbittorrent": {"baseUrl":"http://127.0.0.1:8080"},
+  "sabnzbd": {"baseUrl":"http://127.0.0.1:8090/api","apiKeyEnv":"MAGARR_SAB_API_KEY"},
+  "newznab": {"baseUrl":"https://indexer.example","apiPath":"/api","apiKeyEnv":"MAGARR_NEWZNAB_API_KEY"}
+}

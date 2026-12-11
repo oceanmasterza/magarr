@@ -1,0 +1,171 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-03T20:53:11.326Z",
+  "status": "provider-expansion-deployed-visual-and-public-release-gates-open",
+  "website": "https://magarr.media",
+  "sequence": [
+    "finish magazine-relevant app parity and installer validation",
+    "create GitHub repository and release page",
+    "deploy website and signed update endpoint after SSH setup"
+  ],
+  "completedThisPass": [
+    "native HTTPS configuration and isolated certificate authentication test",
+    "URL Base and instance name including service-host startup",
+    "bulk edition monitoring edits",
+    "local publication and issue creation with explicit user verification",
+    "language-aware matching and issue/date collision fix",
+    "custom format scoring and profile cloning/removal",
+    "search statistics without query text or private URLs",
+    "publication tags and library filtering",
+    "week and day calendar views preserving metadata date precision",
+    "manual release blocklist with cached submission enforcement",
+    "source package install/upgrade/rollback/uninstall preservation tests",
+    "empty fresh-install initialization and privacy-audited source staging",
+    "publication and edition editors with local overrides",
+    "expanded publication monitoring modes",
+    "custom-format JSON import and export",
+    "bulk monitored missing-issue search queue",
+    "multi-indexer torrent searches and per-monitor selection",
+    "bounded release cache and download-client responses",
+    "Telegram URL Base fix",
+    "verified private Telegram runtime installation",
+    "real Inno installer install, custom service, reinstall, failed-upgrade recovery and uninstall preservation",
+    "HTTPS Connect webhooks with durable retries and endpoint redaction",
+    "Shared custom-format definitions with profile-specific scores",
+    "RSS synchronization with disabled default and live read-only feed acceptance",
+    "API-key rotation with Windows service-account ACL verification",
+    "Encrypted configuration and credential backup with authenticated staged restore",
+    "Bulk PDF folder mapping and sequential verified-copy import",
+    "RSS task visibility, persistent-session startup and restore-password autofill fixes",
+    "Webhook test rate limiting and linked credential-path rejection",
+    "Protocol-specific Prowlarr Usenet inventory, search and confined NZB acquisition",
+    "Opt-in confirmed-SAB-failure replacement with bounded retry chain and retained history",
+    "Minimum library free-space reserve with concurrent-copy reservations",
+    "Usenet minimum-age and retention policies",
+    "Browser-local date, time, calendar-start and accessibility preferences",
+    "Scheduled Magarr JSON Import Lists with preview, exclusions and conflict review",
+    "Bounded structured System Logs and editable logging level/retention",
+    "Read-only library checksum rescan and untracked document inventory",
+    "EPUB and CBZ CRC/structure inspection and verified-copy import",
+    "Per-quality-profile torrent/Usenet delays and score bypass; manual grab override",
+    "Encrypted backup and staged restore of external TLS certificate/key files",
+    "HTTP/HTTPS outbound proxy with credential redaction and authenticated settings",
+    "Opt-in magazine JSON/OPF sidecars preserving existing sidecars",
+    "Existing-library registration with explicit issue confirmation and no file writes",
+    "CBR inspection with version-gated external UnRAR; archive cover support",
+    "Staged GUI restore application with original-file rollback, WAL preservation and failed-startup rollback",
+    "Combined torrent/Usenet search, equal-quality preferred protocol and tag-scoped delays",
+    "metadata reconciliation with source field provenance, locks and release-date distinctions",
+    "HTTPS direct queue with Pixeldrain and MediaFire resolvers, bounded public DNS transport and copy-only imports",
+    "opt-in JSON direct feeds with preview baseline and persistent deduplication",
+    "Archive catalogue discovery and optional configured Openbooks/Anna/LibGen manual search adapters",
+    "read-only OPDS catalogue for verified copies with web settings"
+  ],
+  "validation": {
+    "unitTests": {
+      "passed": 342,
+      "failed": 0,
+      "skipped": 0
+    },
+    "unitFailures": 0,
+    "importedFilePairsVerified": 8,
+    "pilotTorrentsCompleteUnlimitedSeedCapable": 7,
+    "localAndLanAuthentication": "anonymous 401; authenticated 200",
+    "lanBoundary": "Verified from the host, not a second LAN device",
+    "sourceCandidate": "C:\\Dev\\Magarr\\output\\public-source-candidate-1796330930498",
+    "sourceCandidateNote": "297 privacy-audited source files; no installer/payload rebuilt.",
+    "freshInstall": "C:\\Dev\\Magarr\\output\\installer acceptance 1796323260708",
+    "freshInstallLimitations": [
+      "Isolated on current Windows host, not a clean virtual machine",
+      "Reboot not tested to preserve continuous seeding"
+    ],
+    "publicSourceTests": {
+      "passed": 338,
+      "failed": 0,
+      "skipped": 3,
+      "note": "One private tracker test excluded; native dependencies excluded from source candidate."
+    },
+    "browser": "Existing Zenon Chrome: persistent login and Telegram connected; Connect, shared formats, General API-key controls, RSS controls and task, encrypted backup forms and bulk PDF inventory verified. No live credentials rotated or media imported.",
+    "serviceRestart": "runtime/service-restart-result.json",
+    "installerCompiler": "Inno Setup 7.1.1; official publisher signature verified",
+    "installerAcceptance": "tmp/full-installer-acceptance.json",
+    "failedUpgrade": "tmp/failed-upgrade-acceptance.json",
+    "uninstall": "tmp/uninstall-acceptance.json",
+    "dependencyProvenance": "195 runtime files reverified against pinned vendor archives",
+    "telegramDependencySetup": "Private Python 3.14.10 and pinned Telethon stack; actual adapter dependency check passed",
+    "dependencyAdvisories": "47 exact NuGet/Python packages checked against OSV; no advisories returned; complete query. Native runtimes and application logic are outside this advisory scope.",
+    "liveSearch": "Three magazine trackers queried together; one eligible result from MyAnonamouse; no grabs",
+    "cleanMachineBoundary": "Isolated fresh directories on existing Windows host; not a clean VM or reboot test",
+    "installerArtifact": {
+      "path": "output/Magarr-0.1.0-windows-x64-candidate.exe",
+      "sha256": "ad248b8976f3c75c6a12a574c8eca6ee5c23a66f38e5e8ce9b9245ac4375b5da",
+      "bytes": 95480307,
+      "status": "Held unchanged and stale relative to current source; unsigned; not approved for public release",
+      "latestArtifactCheck": "267 packaged regression tests passed; exact artifact passed real install, service-account security acceptance and uninstall preservation",
+      "fullLifecycleTest": "tmp/full-installer-acceptance.json"
+    },
+    "latestDeployment": {
+      "checkedAt": "2026-12-03T20:52:27.781Z",
+      "passed": true,
+      "status": "Running",
+      "acceptance": "tmp/provider-live-acceptance.json"
+    },
+    "liveRss": "assessment/private/rss-acceptance.json: 100 results, no provider failure, zero eligible catalogue matches, no submissions",
+    "retention": {
+      "checkedAt": "2026-12-03T20:53:09.676Z",
+      "count": 7,
+      "complete": 7,
+      "unlimited": 7,
+      "sourceHashesVerified": true,
+      "changesMade": 0
+    },
+    "freshIntegrity": "Eight source/library pairs verified at 2026-12-03T20:53:11.247Z",
+    "networkAcceptance": "tmp/network-acceptance-current.json",
+    "securityAcceptance": "Isolated Windows service: key rotation rejects old key, encrypted backup/download, wrong-password rejection and protected restore with automation disabled",
+    "nativeRarReview": "assessment/private/rar-reader-current.json: system UnRAR 7.20 rejected; private official signed UnRAR 7.30 beta 2 installed; minimum accepted version 7.23",
+    "apiSecurity": "tmp/parity-api-security-current.json: five new endpoints anonymous 401 / authenticated 200 / foreign-origin 403",
+    "libraryRescan": "Live scan completed; eight files verified; no truncation",
+    "telegramSession": "Saved session authorized after startup worker conflict cleared; no new login",
+    "browserBlocker": "Native browser-control launcher still fails CreateProcessWithLogonW failed: 32; browser connector aborted before dispatch. Existing Chrome profile not changed.",
+    "liveCombinedSearch": "assessment/private/combined-protocol-acceptance.json: HTTP 200, two results spanning torrent/Usenet, one eligible, no source failures, no grabs and unchanged job count",
+    "providerExpansion": {
+      "tests": "tmp/provider-expansion-tests.log",
+      "httpsSmoke": "tmp/provider-https-smoke.json",
+      "discoveryBenchmark": "tmp/discovery-provider-benchmark.json",
+      "deployment": "Verified local and host-origin LAN responses; APIs authenticated200/anonymous401/foreignOrigin403; no grabs and unchanged job count",
+      "noInstallerRebuild": true
+    }
+  },
+  "remaining": {
+    "app": [
+      "Final comprehensive visual/page-by-page and workflow acceptance: blocked by Windows browser-tool launcher failure",
+      "Broader publisher/discovery adapters beyond standard Magarr JSON lists remain a documented metadata-coverage limitation",
+      "Mega encrypted-transfer backend not implemented; resumable direct transfers not implemented",
+      "IRC adapter is discovery-only; live Openbooks/mirror/host/reader compatibility and magazine match precision unverified",
+      "JSON direct feeds require publisher adapters; broad publisher/ISSN catalogue automation remains incomplete"
+    ],
+    "installer": [
+      "Do not recreate installer: explicit user hold remains in force",
+      "Exact final artifact lifecycle validation after the hold ends",
+      "Clean Windows VM and reboot validation (not performed on active seeding PC)",
+      "Final corresponding-source/dependency redistribution and independent security review",
+      "Release signing"
+    ],
+    "hosting": [
+      "GitHub repository creation after app/installer gates",
+      "SSH details and DNS for magarr.media",
+      "production signing key and signed release endpoint"
+    ],
+    "publicRelease": [
+      "Final UI acceptance blocked by browser-tool infrastructure",
+      "Installer and signing gates remain held/outstanding",
+      "Positive held-out matching benchmark remains a documented limitation; prior user acceptance applied to personal beta only"
+    ]
+  },
+  "preservation": "Never remove torrents, stop seeding, move or modify original media.",
+  "installerHold": {
+    "requested": true,
+    "reason": "Explicit user instruction: do not rebuild installer yet.",
+    "rebuildPerformed": false
+  }
+}

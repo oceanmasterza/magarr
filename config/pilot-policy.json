@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "mode": "dry-run",
+  "torrentRetention": "forever",
+  "deleteTorrent": false,
+  "deleteSourceFiles": false,
+  "stopSeedingAfterImport": false,
+  "ratioLimit": -1,
+  "seedingTimeLimit": -1,
+  "inactiveSeedingTimeLimit": -1,
+  "importMode": "copy",
+  "overwriteExistingFiles": false,
+  "automaticallySpendFreeleechWedges": false,
+  "notes": "User requires unlimited sharing and no removal of any Prowlarr-added torrent. No lifecycle event, including failures and upgrades, authorizes removal."
+}

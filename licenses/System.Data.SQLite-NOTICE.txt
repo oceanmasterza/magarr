@@ -1,0 +1,14 @@
+System.Data.SQLite 2.0.4
+
+The restored official NuGet package declares its copyright as Public Domain.
+The Magarr bridge includes System.Data.SQLite.dll, not the LINQ or EF6 assemblies.
+
+Upstream copyright information:
+https://system.data.sqlite.org/home/doc/trunk/www/copyright.wiki
+
+The upstream page identifies the main provider as public domain and separately
+identifies its LINQ SQL-generation sources as Microsoft Public License code.
+Those separate assemblies are not included in this bridge.
+
+Verified against the restored 2.0.4 package metadata and upstream copyright page
+on 2026-12-03. This notice does not replace the licenses of other bundled packages.

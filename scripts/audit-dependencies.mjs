@@ -1,0 +1,11 @@
+import {readFile,writeFile} from 'node:fs/promises';
+import {readBoundedResponse} from '../src/bounded-response.mjs';
+const dependencies=new Map();
+for(const file of ['runtime/arr-bridge/ArrBridge.deps.json','runtime/service-host/ServiceHost.deps.json']){
+ const data=JSON.parse(await readFile(file,'utf8'));for(const [key,value]of Object.entries(data.libraries||{})){if(value.type!=='package')continue;const split=key.lastIndexOf('/'),name=key.slice(0,split),version=key.slice(split+1);dependencies.set('NuGet:'+name+':'+version,{package:{ecosystem:'NuGet',name},version});}
+}
+for(const item of JSON.parse(await readFile('config/telegram-runtime.json','utf8')).packages)dependencies.set('PyPI:'+item.name+':'+item.version,{package:{ecosystem:'PyPI',name:item.name},version:item.version});
+const queries=[...dependencies.values()],response=await fetch('https://api.osv.dev/v1/querybatch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({queries}),redirect:'error',signal:AbortSignal.timeout(30000)});
+if(!response.ok)throw Error('Advisory service failed: '+response.status);const result=JSON.parse((await readBoundedResponse(response,8*1024*1024)).toString('utf8'));if(!Array.isArray(result.results)||result.results.length!==queries.length)throw Error('Incomplete dependency advisory response');
+const items=queries.map((query,index)=>({ecosystem:query.package.ecosystem,name:query.package.name,version:query.version,advisories:(result.results[index].vulns||[]).map(item=>({id:item.id,modified:item.modified})),incomplete:!!result.results[index].next_page_token}));
+const report={checkedAt:new Date().toISOString(),source:'https://api.osv.dev/v1/querybatch',scope:'Exact NuGet parser/service dependencies and pinned Telegram Python packages; excludes native executables and application logic',packages:items.length,advisories:items.reduce((sum,item)=>sum+item.advisories.length,0),complete:items.every(item=>!item.incomplete),items};await writeFile('tmp/dependency-advisory-current.json',JSON.stringify(report,null,2));console.log(JSON.stringify({packages:report.packages,advisories:report.advisories,complete:report.complete}));if(report.advisories||!report.complete)process.exitCode=1;

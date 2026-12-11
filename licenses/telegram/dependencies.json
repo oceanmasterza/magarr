@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "redistributionApproved": false,
+  "packages": [
+    {
+      "name": "Telethon",
+      "version": "1.45.0",
+      "license": "MIT",
+      "projectUrls": [
+        "Homepage, https://telethon.dev",
+        "Source, https://codeberg.org/Lonami/Telethon",
+        "Download, https://codeberg.org/Lonami/Telethon/tags",
+        "Documentation, https://docs.telethon.dev",
+        "Reference, https://tl.telethon.dev"
+      ],
+      "noticeFiles": [
+        {
+          "packagePath": "telethon-1.45.0.dist-info/licenses/LICENSE",
+          "file": "licenses/telegram/Telethon-1.45.0-7d5282900d8e.txt",
+          "sha256": "7d5282900d8e9ebe0f3d3742178a1d236e76d81184f4fc8290e221135f2b0b2a"
+        }
+      ]
+    },
+    {
+      "name": "pyaes",
+      "version": "1.6.1",
+      "license": "License :: OSI Approved :: MIT License",
+      "projectUrls": [],
+      "noticeFiles": [
+        {
+          "packagePath": "pyaes-1.6.1.dist-info/licenses/LICENSE.txt",
+          "file": "licenses/telegram/pyaes-1.6.1-1efe6c78b28b.txt",
+          "sha256": "1efe6c78b28b4203d397ea9b68bdc9c658d21cd9afaf8ae8223def83f2a7ebbd"
+        }
+      ]
+    },
+    {
+      "name": "pyasn1",
+      "version": "0.6.5",
+      "license": "BSD-2-Clause",
+      "projectUrls": [
+        "Homepage, https://github.com/pyasn1/pyasn1",
+        "Documentation, https://pyasn1.readthedocs.io",
+        "Source, https://github.com/pyasn1/pyasn1",
+        "Issues, https://github.com/pyasn1/pyasn1/issues",
+        "Changelog, https://pyasn1.readthedocs.io/en/latest/changelog.html"
+      ],
+      "noticeFiles": [
+        {
+          "packagePath": "pyasn1-0.6.5.dist-info/licenses/LICENSE.rst",
+          "file": "licenses/telegram/pyasn1-0.6.5-2aad5fc00f70.txt",
+          "sha256": "2aad5fc00f705c4a1addb83eed10a6a75d286a3779f0cf8519d87e62bc4735fd"
+        }
+      ]
+    },
+    {
+      "name": "rsa",
+      "version": "4.9.1",
+      "license": "Apache-2.0",
+      "projectUrls": [
+        "Homepage, https://stuvel.eu/rsa",
+        "Repository, https://github.com/sybrenstuvel/python-rsa"
+      ],
+      "noticeFiles": [
+        {
+          "packagePath": "rsa-4.9.1.dist-info/LICENSE",
+          "file": "licenses/telegram/rsa-4.9.1-073f28b7d389.txt",
+          "sha256": "073f28b7d389c8fe74f607e17c27f81eaa5ace69edc43a884f23f41b41c5c726"
+        }
+      ]
+    }
+  ]
+}

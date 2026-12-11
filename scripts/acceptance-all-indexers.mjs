@@ -1,0 +1,17 @@
+import {readFile,writeFile} from 'node:fs/promises';
+import {SearchService} from '../src/search.mjs';
+import {ProwlarrClient} from '../src/clients.mjs';
+import {loadConnections} from '../src/connections.mjs';
+const root=process.cwd(),token=(await readFile('runtime/api-token','utf8')).trim();
+const settings=JSON.parse(await readFile('runtime/settings.json','utf8'));
+const base='http://127.0.0.1:'+settings.port+(settings.urlBase||'');
+const get=async route=>{const response=await fetch(base+'/api/v1/'+route,{headers:{Authorization:'Bearer '+token}});if(!response.ok)throw Error('Live read failed');return response.json();};
+const [publications,editions,issues,profiles]=await Promise.all(['publications','editions','issues','profiles'].map(get));
+const connections=await loadConnections(root),client=new ProwlarrClient(await connections.prowlarr());
+const all=await client.indexers(),inventory=all.filter(item=>/anonamouse|docspedia|useful|abtorrent/i.test(item.name));client.indexers=async()=>inventory;
+if(inventory.length>20)throw Error('Live inventory exceeds the bounded acceptance limit');
+const metadata={list:kind=>({publication:publications,edition:editions,issue:issues})[kind].items};
+const search=new SearchService({metadata,profiles:{list:()=>profiles.items},client,indexerId:connections.indexerId,category:connections.category});
+const result=await search.search({query:'MagPi 137',indexerId:'all'});
+const report={checkedAt:new Date().toISOString(),scope:'Read-only search; no grabs or client mutations',availableBookTrackers:all.length,trackers:inventory.length,results:result.items.length,eligible:result.items.filter(item=>item.eligible).length,sourceIds:[...new Set(result.items.map(item=>item.indexerId))],partialFailure:result.partialFailure,limited:result.limited};
+await writeFile('assessment/private/all-indexers-acceptance.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));

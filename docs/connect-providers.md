@@ -1,0 +1,7 @@
+# Connect providers
+
+Connect supports generic Magarr event JSON, Discord webhooks, Gotify, and ntfy. Endpoints and access tokens are write-only in settings; blank fields retain saved values. Publication tags restrict delivery to matching magazines. A new or changed subscription starts with future events, preserving the existing delivery receipt and bounded retry model.
+
+Provider payloads follow the official [Discord webhook API](https://github.com/discord/discord-api-docs/blob/main/developers/resources/webhook.mdx), [Gotify push API](https://gotify.net/docs/pushmsg), and [ntfy publishing API](https://docs.ntfy.sh/publish/). Discord mentions are disabled. Gotify uses its application-token header and the server-base `/message` route. ntfy receives JSON at its server base, including an explicit topic and optional bearer token.
+
+The transport defaults to HTTPS public addresses, pins DNS, rejects redirects, caps outbound payloads and times out requests. An explicit per-notification private-network checkbox permits RFC1918 IPv4 and ULA IPv6 endpoints for self-hosted servers. Loopback, link-local and other reserved addresses remain blocked. Existing private HTTPS hooks require this explicit opt-in; no hook is silently broadened. TLS certificate verification remains enabled. Tokens never appear in status responses or delivery history. Tests use fixtures only; no live notifications have been sent during implementation.

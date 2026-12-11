@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {editionCompletion,completedTitle} from '../src/metadata-completion.mjs';
+const fixture=()=>{const records={publication:[{id:'p',document:{title:'Magazine',aliases:['Alias']}}],edition:[{id:'e',document:{publicationId:'p'}}],issue:[{id:'i',document:{editionId:'e'}}]};return {records,metadata:{list:k=>records[k]},jobs:{all:()=>[{issueId:'i',state:'imported',import:{sha256:'verified'}}]}};};
+test('completion requires a verified recorded copy of every known issue',()=>{const {metadata,jobs}=fixture();assert.equal(editionCompletion(metadata,jobs,'e').complete,true);assert.ok(completedTitle(metadata,jobs,'ALIAS'));assert.equal(completedTitle(metadata,jobs,'Mag'),null);assert.equal(editionCompletion(metadata,{all:()=>[{issueId:'i',state:'imported'}]},'e').complete,false);assert.equal(editionCompletion(metadata,jobs,'empty').complete,false);});
+test('a missing edition prevents suppressing publication metadata searches',()=>{const {metadata,jobs,records}=fixture();records.edition.push({id:'other',document:{publicationId:'p'}});assert.equal(completedTitle(metadata,jobs,'Magazine'),null);});

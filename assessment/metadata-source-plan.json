@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "date": "2026-12-04",
+  "status": "Feasibility tested; production ingestion not enabled",
+  "objective": "Reliable publication identity and evidenced issue inventories for selected mainstream editions, with explicit coverage rather than a claim of all magazines worldwide",
+  "pilot": ["Birdwatch", "BBC History", "National Geographic", "PC Gamer UK", "PC Gamer US", "New Scientist", "The Economist"],
+  "identity": {
+    "internalIds": "Stable opaque publication, edition and issue IDs; external claims are mappings, never mutable primary keys",
+    "externalIds": ["ISSN with checksum, medium and validity qualifiers", "ISSN-L for linked media, not automatic regional merging", "Wikidata QID", "Publisher and retailer title/issue IDs", "Google volume ID", "Archive item ID"],
+    "matching": "Exact source binding first; otherwise compatible identifiers plus edition evidence. Normalized title and date alone generate review candidates, never an automatic merge.",
+    "edition": ["language", "market", "medium", "publisher", "title history"],
+    "missingIdentifiers": "Allow reviewed publisher identity without ISSN; never fabricate identifiers"
+  },
+  "sourceRoles": {
+    "identity": ["Wikidata entity search and batched lookup", "Optional entitled ISSN provider", "Wikipedia identity links and attributed descriptions"],
+    "currentIssues": ["Publisher archive/feed adapters", "Pocketmags exact title/edition binding", "Second newsstand adapter only after access and exact-title coverage test"],
+    "history": ["Google Books with configured key and printType=magazines", "Reviewed Internet Archive items/collections"],
+    "optional": ["SerpAPI engine=google_books with document_type=magazines after credentialled comparison", "Open Library identifier enrichment", "Crossref for explicitly selected scholarly/trade serials"],
+    "releaseEvidence": ["Existing Prowlarr/Newznab/Torznab observations and filename parser; no upload-date promotion"]
+  },
+  "claims": {
+    "retain": ["raw bounded response or response hash and retained relevant fields", "provider", "source record and URL", "retrievedAt", "field value and precision", "provider revision", "licence/access policy", "confidence and review decision"],
+    "dates": ["cover label/date", "publisher publication date", "retailer on-sale date", "source upload date", "estimated next window"],
+    "conflicts": "Keep conflicting claims and local locks; prefer field-specific authority only when edition and semantic date type agree",
+    "independence": "Mirrored sources and SerpAPI/Google results are not independent confirmations"
+  },
+  "issueStates": {
+    "observed": "Source claims an identifiable issue exists; can be pending review",
+    "confirmed": "Exact edition and issue identity accepted under a documented provider rule or user review",
+    "missing": "Confirmed monitored issue absent from local library; only confirmed released issues enter automatic missing-release search",
+    "expected": "Schedule projection only; displayed separately and never creates a confirmed issue or triggers automatic acquisition",
+    "gap": "Possible skipped sequence; review required for combined issues, specials, hiatuses and numbering resets"
+  },
+  "scheduling": {
+    "identityCacheDays": 30,
+    "currentIssueDefaultHours": 24,
+    "nearExpectedReleaseHours": 6,
+    "history": "On add or explicit backfill, with persisted page cursors and bounded budgets",
+    "limits": "Provider-specific limits, conditional requests, Retry-After, exponential backoff with jitter, singleflight and circuit breaker",
+    "prediction": "Use current qualified cadence and observed history; calendar months remain months. At most a short expected window, never unbounded synthetic future issues. Suppress on hiatus or insufficient evidence."
+  },
+  "implementation": {
+    "storage": "Extend existing SQLite metadata/provenance; add provider mappings, claims, cache and refresh-job tables. No Redis or separate metadata microservice for pilot.",
+    "ui": "Sources, credentials, refresh intervals, budget, Test and coverage status in web settings. Search returns cached candidates quickly; provider results arrive without changing page. Confirm edition once on Add.",
+    "search": "Query title aliases plus actual issue number/cover label and edition. Use ISSN only where indexer capabilities support it; an ISSN is not a universal release-search key.",
+    "coverage": "Show latest at source, checked time, known history range, page exhaustion and unknown/missing intervals. Empty/error/stale are distinct. Source completeness is never worldwide completeness.",
+    "retention": "Existing originals and indefinite torrent seeding unchanged; metadata acquisition does not download content"
+  },
+  "phases": [
+    {"name":"Read-only feasibility", "status":"completed", "evidence":["docs/metadata-identity-feasibility.md","docs/metadata-newsstand-pilot.md","docs/metadata-api-feasibility.md"]},
+    {"name":"Identity bindings, claim/cache persistence, web settings", "estimateEngineeringDays":"1-2"},
+    {"name":"Exact-edition current/history adapters and preview reconciliation", "estimateEngineeringDays":"2-3", "dependency":"Publisher/newsstand access and Google API quota; no forced ingestion for unsupported titles"},
+    {"name":"Scheduled refresh, missing issues and labelled forecasts", "estimateEngineeringDays":"1-2"},
+    {"name":"Regression, source outage/recovery and existing-browser acceptance", "estimateEngineeringDays":"1-2"},
+    {"name":"Live freshness observation", "estimateElapsedTime":"At least one real publication cycle per cadence; daily checks alone do not validate monthly updates"}
+  ],
+  "acceptance": [
+    "Each pilot edition has an explicit reviewed identity and current-issue source, or remains visibly unsupported",
+    "Compare latest issue and a bounded reference inventory against publisher evidence: last 12 confirmed issues per edition where available",
+    "Zero wrong-edition, article/book/pack-as-single-issue or duplicate automatic imports in labelled fixtures",
+    "All automatic missing entries correspond to independently established issue identities; never inferred solely from cadence",
+    "Measured history recall against reference inventory, target at least 95 percent within the declared supported window; never report result count as coverage",
+    "Cached search p95 target under 300 ms; external source deadline 12 seconds with partial results and explicit failures",
+    "Refresh observes available source updates within configured interval; outage recovery preserves catalogue and user overrides",
+    "No production acquisition, installer rebuild or media mutation during metadata feasibility"
+  ]
+}

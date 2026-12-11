@@ -1,0 +1,163 @@
+[
+  {
+    "status": "fetched",
+    "url": "https://github.com/Prowlarr/Prowlarr/blob/7f0f5c68177f075ed83d9347965f0187ea9f5a26/src/NzbDrone.Core/Applications/Sonarr/Sonarr.cs",
+    "repo": "Prowlarr/Prowlarr",
+    "path": "src/NzbDrone.Core/Applications/Sonarr/Sonarr.cs",
+    "commit": "7f0f5c68177f075ed83d9347965f0187ea9f5a26"
+  },
+  {
+    "status": "fetched",
+    "url": "https://github.com/Prowlarr/Prowlarr/blob/7f0f5c68177f075ed83d9347965f0187ea9f5a26/src/NzbDrone.Core/Applications/ApplicationFactory.cs",
+    "repo": "Prowlarr/Prowlarr",
+    "path": "src/NzbDrone.Core/Applications/ApplicationFactory.cs",
+    "commit": "7f0f5c68177f075ed83d9347965f0187ea9f5a26"
+  },
+  {
+    "status": "fetched",
+    "url": "https://github.com/Lidarr/Lidarr/blob/fddd87f9a2eef3d5abfc6173d62cae15e41926ba/global.json",
+    "repo": "Lidarr/Lidarr",
+    "path": "global.json",
+    "commit": "fddd87f9a2eef3d5abfc6173d62cae15e41926ba"
+  },
+  {
+    "status": "not-fetched",
+    "url": "https://github.com/Lidarr/Lidarr/blob/fddd87f9a2eef3d5abfc6173d62cae15e41926ba/src/NzbDrone.Core/Music/Album.cs",
+    "repo": "Lidarr/Lidarr",
+    "path": "src/NzbDrone.Core/Music/Album.cs",
+    "commit": "fddd87f9a2eef3d5abfc6173d62cae15e41926ba"
+  },
+  {
+    "status": "not-fetched",
+    "url": "https://github.com/Lidarr/Lidarr/blob/fddd87f9a2eef3d5abfc6173d62cae15e41926ba/src/NzbDrone.Core/Music/AlbumRelease.cs",
+    "repo": "Lidarr/Lidarr",
+    "path": "src/NzbDrone.Core/Music/AlbumRelease.cs",
+    "commit": "fddd87f9a2eef3d5abfc6173d62cae15e41926ba"
+  },
+  {
+    "status": "fetched",
+    "url": "https://github.com/Lidarr/Lidarr/blob/fddd87f9a2eef3d5abfc6173d62cae15e41926ba/src/NzbDrone.Core/Download/DownloadClientBase.cs",
+    "repo": "Lidarr/Lidarr",
+    "path": "src/NzbDrone.Core/Download/DownloadClientBase.cs",
+    "commit": "fddd87f9a2eef3d5abfc6173d62cae15e41926ba"
+  },
+  {
+    "status": "fetched",
+    "url": "https://github.com/Lidarr/Lidarr/blob/fddd87f9a2eef3d5abfc6173d62cae15e41926ba/LICENSE.md",
+    "repo": "Lidarr/Lidarr",
+    "path": "LICENSE.md",
+    "commit": "fddd87f9a2eef3d5abfc6173d62cae15e41926ba"
+  },
+  {
+    "status": "fetched",
+    "url": "https://github.com/Sonarr/Sonarr/blob/03f822c78293981e6e1459fbce59d11476b2107f/global.json",
+    "repo": "Sonarr/Sonarr",
+    "path": "global.json",
+    "commit": "03f822c78293981e6e1459fbce59d11476b2107f"
+  },
+  {
+    "status": "fetched",
+    "url": "https://github.com/Sonarr/Sonarr/blob/03f822c78293981e6e1459fbce59d11476b2107f/src/Directory.Build.props",
+    "repo": "Sonarr/Sonarr",
+    "path": "src/Directory.Build.props",
+    "commit": "03f822c78293981e6e1459fbce59d11476b2107f"
+  },
+  {
+    "status": "fetched",
+    "url": "https://github.com/Sonarr/Sonarr/blob/03f822c78293981e6e1459fbce59d11476b2107f/src/NzbDrone.Core/Download/Clients/Sabnzbd/Sabnzbd.cs",
+    "repo": "Sonarr/Sonarr",
+    "path": "src/NzbDrone.Core/Download/Clients/Sabnzbd/Sabnzbd.cs",
+    "commit": "03f822c78293981e6e1459fbce59d11476b2107f"
+  },
+  {
+    "status": "fetched",
+    "url": "https://github.com/Sonarr/Sonarr/blob/03f822c78293981e6e1459fbce59d11476b2107f/src/NzbDrone.Core/Download/Clients/Sabnzbd/SabnzbdProxy.cs",
+    "repo": "Sonarr/Sonarr",
+    "path": "src/NzbDrone.Core/Download/Clients/Sabnzbd/SabnzbdProxy.cs",
+    "commit": "03f822c78293981e6e1459fbce59d11476b2107f"
+  },
+  {
+    "status": "fetched",
+    "url": "https://github.com/Sonarr/Sonarr/blob/03f822c78293981e6e1459fbce59d11476b2107f/src/NzbDrone.Core/Download/Clients/QBittorrent/QBittorrent.cs",
+    "repo": "Sonarr/Sonarr",
+    "path": "src/NzbDrone.Core/Download/Clients/QBittorrent/QBittorrent.cs",
+    "commit": "03f822c78293981e6e1459fbce59d11476b2107f"
+  },
+  {
+    "status": "fetched",
+    "url": "https://github.com/Sonarr/Sonarr/blob/03f822c78293981e6e1459fbce59d11476b2107f/src/NzbDrone.Core/Download/DownloadClientBase.cs",
+    "repo": "Sonarr/Sonarr",
+    "path": "src/NzbDrone.Core/Download/DownloadClientBase.cs",
+    "commit": "03f822c78293981e6e1459fbce59d11476b2107f"
+  },
+  {
+    "status": "fetched",
+    "url": "https://github.com/Sonarr/Sonarr/blob/03f822c78293981e6e1459fbce59d11476b2107f/src/NzbDrone.Core/Download/CompletedDownloadService.cs",
+    "repo": "Sonarr/Sonarr",
+    "path": "src/NzbDrone.Core/Download/CompletedDownloadService.cs",
+    "commit": "03f822c78293981e6e1459fbce59d11476b2107f"
+  },
+  {
+    "status": "fetched",
+    "url": "https://github.com/Sonarr/Sonarr/blob/03f822c78293981e6e1459fbce59d11476b2107f/src/NzbDrone.Core/Parser/ParsingService.cs",
+    "repo": "Sonarr/Sonarr",
+    "path": "src/NzbDrone.Core/Parser/ParsingService.cs",
+    "commit": "03f822c78293981e6e1459fbce59d11476b2107f"
+  },
+  {
+    "status": "fetched",
+    "url": "https://github.com/Sonarr/Sonarr/blob/03f822c78293981e6e1459fbce59d11476b2107f/src/NzbDrone.Core/MediaFiles/DownloadedEpisodesImportService.cs",
+    "repo": "Sonarr/Sonarr",
+    "path": "src/NzbDrone.Core/MediaFiles/DownloadedEpisodesImportService.cs",
+    "commit": "03f822c78293981e6e1459fbce59d11476b2107f"
+  },
+  {
+    "status": "fetched",
+    "url": "https://github.com/Sonarr/Sonarr/blob/03f822c78293981e6e1459fbce59d11476b2107f/src/NzbDrone.Core/Organizer/FileNameBuilder.cs",
+    "repo": "Sonarr/Sonarr",
+    "path": "src/NzbDrone.Core/Organizer/FileNameBuilder.cs",
+    "commit": "03f822c78293981e6e1459fbce59d11476b2107f"
+  },
+  {
+    "status": "fetched",
+    "url": "https://github.com/Sonarr/Sonarr/blob/03f822c78293981e6e1459fbce59d11476b2107f/src/NzbDrone.Core/MetadataSource/SkyHook/SkyHookProxy.cs",
+    "repo": "Sonarr/Sonarr",
+    "path": "src/NzbDrone.Core/MetadataSource/SkyHook/SkyHookProxy.cs",
+    "commit": "03f822c78293981e6e1459fbce59d11476b2107f"
+  },
+  {
+    "status": "fetched",
+    "url": "https://github.com/Sonarr/Sonarr/blob/03f822c78293981e6e1459fbce59d11476b2107f/src/NzbDrone.Core/Indexers/Newznab/NewznabRequestGenerator.cs",
+    "repo": "Sonarr/Sonarr",
+    "path": "src/NzbDrone.Core/Indexers/Newznab/NewznabRequestGenerator.cs",
+    "commit": "03f822c78293981e6e1459fbce59d11476b2107f"
+  },
+  {
+    "status": "not-fetched",
+    "url": "https://github.com/Sonarr/Sonarr/blob/03f822c78293981e6e1459fbce59d11476b2107f/src/NzbDrone.Core/Indexers/Torznab/TorznabRequestGenerator.cs",
+    "repo": "Sonarr/Sonarr",
+    "path": "src/NzbDrone.Core/Indexers/Torznab/TorznabRequestGenerator.cs",
+    "commit": "03f822c78293981e6e1459fbce59d11476b2107f"
+  },
+  {
+    "status": "fetched",
+    "url": "https://github.com/Sonarr/Sonarr/blob/03f822c78293981e6e1459fbce59d11476b2107f/src/NzbDrone.Core/Tv/Episode.cs",
+    "repo": "Sonarr/Sonarr",
+    "path": "src/NzbDrone.Core/Tv/Episode.cs",
+    "commit": "03f822c78293981e6e1459fbce59d11476b2107f"
+  },
+  {
+    "status": "fetched",
+    "url": "https://github.com/Sonarr/Sonarr/blob/03f822c78293981e6e1459fbce59d11476b2107f/src/NzbDrone.Core/Tv/Series.cs",
+    "repo": "Sonarr/Sonarr",
+    "path": "src/NzbDrone.Core/Tv/Series.cs",
+    "commit": "03f822c78293981e6e1459fbce59d11476b2107f"
+  },
+  {
+    "status": "fetched",
+    "url": "https://github.com/Sonarr/Sonarr/blob/03f822c78293981e6e1459fbce59d11476b2107f/LICENSE.md",
+    "repo": "Sonarr/Sonarr",
+    "path": "LICENSE.md",
+    "commit": "03f822c78293981e6e1459fbce59d11476b2107f"
+  }
+]

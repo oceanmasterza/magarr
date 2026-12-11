@@ -1,0 +1,417 @@
+{
+  "source": "Prowlarr ABtorrents ID 50, UsefulTrash",
+  "observedOn": "2026-12-02",
+  "scope": "Observed negative cases: standalone collections and unrelated books; not an independent accuracy benchmark.",
+  "cases": [
+    {
+      "id": "national-geographic-0",
+      "query": "National Geographic",
+      "release": {
+        "title": "National Geographic Traveller UK - Trips of Lifetime - Standalone - pdf",
+        "size": 21181235,
+        "seeders": 2
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "national-geographic-1",
+      "query": "National Geographic",
+      "release": {
+        "title": "National Geographic - Uncommon History of Common Things, Part 2 - Standalone - pdf",
+        "size": 206496071,
+        "seeders": 2
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "national-geographic-2",
+      "query": "National Geographic",
+      "release": {
+        "title": "National Geographic - Uncommon History of Common Things, Part 1 - Standalone - pdf",
+        "size": 132749721,
+        "seeders": 2
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "bbc-science-focus-0",
+      "query": "BBC Science Focus",
+      "release": {
+        "title": "BBC Focus Collection - Mind-Bending Science Simply Explained - Standalone - pdf",
+        "size": 15885926,
+        "seeders": 2
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "bbc-science-focus-1",
+      "query": "BBC Science Focus",
+      "release": {
+        "title": "BBC Focus Collection - How Science Can Fix the Planet - Standalone - pdf",
+        "size": 16913530,
+        "seeders": 2
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "bbc-science-focus-2",
+      "query": "BBC Science Focus",
+      "release": {
+        "title": "BBC Focus Collection - The Science of Happiness - Standalone - pdf",
+        "size": 22470983,
+        "seeders": 2
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "digital-camera-0",
+      "query": "Digital Camera",
+      "release": {
+        "title": "David D. Busch - Digital SLR Cameras and Photography for Dummies 3e - Standalone - pdf",
+        "size": 17867735,
+        "seeders": 3
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "digital-camera-1",
+      "query": "Digital Camera",
+      "release": {
+        "title": "David D. Busch - Digital SLR Cameras & Photography for Dummies 2e - Standalone - pdf",
+        "size": 19388170,
+        "seeders": 3
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "digital-camera-2",
+      "query": "Digital Camera",
+      "release": {
+        "title": "David D. Busch - Digital SLR Cameras & Photography for Dummies - Standalone - pdf",
+        "size": 22103982,
+        "seeders": 3
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "the-economist-0",
+      "query": "The Economist",
+      "release": {
+        "title": "Allison Schrager - An Economist Walks into a Brothel - Standalone",
+        "size": 108684902,
+        "seeders": 3
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "good-food-0",
+      "query": "Good Food",
+      "release": {
+        "title": "Susan Westmoreland - Good Housekeeping Good Food for a Healthy Heart: Low Calorie * Low Fat * Low Sodium * Low Cholesterol - Standalone - epub",
+        "size": 27420262,
+        "seeders": 3
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "good-food-1",
+      "query": "Good Food",
+      "release": {
+        "title": "Margaret M. Wittenberg - The Essential Good Food Guide: The Complete Resource for Buying and Using Whole Grains and Specialty Flours, Heirloom Fruit and Vegetables, Meat and Poultry, Seafood, and More - Standalone - epub",
+        "size": 18412994,
+        "seeders": 3
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "good-food-2",
+      "query": "Good Food",
+      "release": {
+        "title": "Jessica Goldman Foung - Low-So Good: a Guide to Real Food, Big Flavor, and Less Sodium with 70 Amazing Recipes - Standalone - epub",
+        "size": 27986493,
+        "seeders": 2
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "good-food-3",
+      "query": "Good Food",
+      "release": {
+        "title": "Jane Ogden - The Good Parenting Food Guide: Managing What Children Eat Without Making Food a Problem - Standalone - pdf",
+        "size": 4120903,
+        "seeders": 3
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "good-food-4",
+      "query": "Good Food",
+      "release": {
+        "title": "David Duncan - Lazy Cook's Guide To Making Good Food - Standalone - mobi",
+        "size": 172789,
+        "seeders": 8
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "linux-format-0",
+      "query": "Linux Format",
+      "release": {
+        "title": "Linux Format - Master Linux Now - Standalone - pdf",
+        "size": 138401546,
+        "seeders": 5
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "magpi-0",
+      "query": "MagPi",
+      "release": {
+        "title": "Mark Edwards - Magpies - 04 - The Christmas Magpie",
+        "size": 267575623,
+        "seeders": 5
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "magpi-1",
+      "query": "MagPi",
+      "release": {
+        "title": "Anthony Horowitz - Susan Ryeland - 01 - Magpie Murders",
+        "size": 359776911,
+        "seeders": 5
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "magpi-2",
+      "query": "MagPi",
+      "release": {
+        "title": "Allison Pang - IronHeart Chronicles - 02 - Magpies Fall - epub",
+        "size": 2443182,
+        "seeders": 4
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "magpi-3",
+      "query": "MagPi",
+      "release": {
+        "title": "Allison Pang - IronHeart Chronicles - 01 - Magpie's Song - epub",
+        "size": 2443182,
+        "seeders": 4
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "magpi-4",
+      "query": "MagPi",
+      "release": {
+        "title": "Shelley Burne-Field - Brave Kahu And The Porangi Magpie - Standalone - epub",
+        "size": 1939865,
+        "seeders": 4
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "magpi-5",
+      "query": "MagPi",
+      "release": {
+        "title": "J. A. Huss - I Am Just Junco - 04.5 - The Magpie Bridge - epub",
+        "size": 3072327,
+        "seeders": 4
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "magpi-6",
+      "query": "MagPi",
+      "release": {
+        "title": "Heather R. Blair - Toil & Trouble - 06 - Magpies & Moonshine - epub",
+        "size": 307558,
+        "seeders": 3
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "magpi-7",
+      "query": "MagPi",
+      "release": {
+        "title": "Marty Wingate - Birds of a Feather Mysteries - 01 - The Rhyme of the Magpie",
+        "size": 242755829,
+        "seeders": 3
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "magpi-8",
+      "query": "MagPi",
+      "release": {
+        "title": "Clare Chase - Eve Mallow Mystery - 07 - Mystery at Magpie Lodge",
+        "size": 558565949,
+        "seeders": 4
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "magpi-9",
+      "query": "MagPi",
+      "release": {
+        "title": "Mark Edwards - Magpies - 03 - Last of the Magpies",
+        "size": 49534730,
+        "seeders": 3
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "magpi-10",
+      "query": "MagPi",
+      "release": {
+        "title": "Mark Edwards - Magpies - 02 - A Murder of Magpies",
+        "size": 40024145,
+        "seeders": 3
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "magpi-11",
+      "query": "MagPi",
+      "release": {
+        "title": "R. Allen Chappell - Navajo Nation - 05 - Magpie Speaks",
+        "size": 137174712,
+        "seeders": 3
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "magpi-12",
+      "query": "MagPi",
+      "release": {
+        "title": "Donna Andrews - Meg Langslow - 28 - The Gift of the Magpie",
+        "size": 288851230,
+        "seeders": 3
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "magpi-13",
+      "query": "MagPi",
+      "release": {
+        "title": "Jack Gatland - DI Declan Walsh - 05 - To Hunt a Magpie - epub",
+        "size": 479959,
+        "seeders": 6
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "magpi-14",
+      "query": "MagPi",
+      "release": {
+        "title": "Jack Gatland - DI Declan Walsh - 05 - To Hunt a Magpie",
+        "size": 291325870,
+        "seeders": 4
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "magpi-15",
+      "query": "MagPi",
+      "release": {
+        "title": "Donna Andrews - Meg Langslow - 28 - The Gift of the Magpie - epub",
+        "size": 3365928,
+        "seeders": 4
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "magpi-16",
+      "query": "MagPi",
+      "release": {
+        "title": "Anthony Horowitz - Magpie Murders - 02 - Moonflower Murders",
+        "size": 535119790,
+        "seeders": 2
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "magpi-17",
+      "query": "MagPi",
+      "release": {
+        "title": "R. Allen Chappell - Navajo Nation Mystery - 05 - Magpie Speaks - epub",
+        "size": 246579,
+        "seeders": 5
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "magpi-18",
+      "query": "MagPi",
+      "release": {
+        "title": "Steve Burrows - Birder Murder Mysteries - 05 - A Tiding of Magpies - epub",
+        "size": 964136,
+        "seeders": 3
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "magpi-19",
+      "query": "MagPi",
+      "release": {
+        "title": "Mark Edwards - Magpies - 01 - The Magpies",
+        "size": 141515816,
+        "seeders": 2
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "magpi-20",
+      "query": "MagPi",
+      "release": {
+        "title": "Elizabeth Day - Magpie - Standalone",
+        "size": 661808742,
+        "seeders": 5
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "magpi-21",
+      "query": "MagPi",
+      "release": {
+        "title": "Katherine Stansfield - The Magpie Tree - Standalone - epub",
+        "size": 392099,
+        "seeders": 3
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "magpi-22",
+      "query": "MagPi",
+      "release": {
+        "title": "Mark Edwards - Magpies - 02 - A Murder of Magpies - epub",
+        "size": 459909,
+        "seeders": 3
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "magpi-23",
+      "query": "MagPi",
+      "release": {
+        "title": "Donna AnnMarie Smith - Cove - 02 - The Silent Fall of a Magpie - epub",
+        "size": 534312,
+        "seeders": 3
+      },
+      "expectedEligible": false
+    },
+    {
+      "id": "magpi-24",
+      "query": "MagPi",
+      "release": {
+        "title": "Austin J. Bailey - Magemother - 01 - The Mage and the Magpie - epub",
+        "size": 1101004,
+        "seeders": 2
+      },
+      "expectedEligible": false
+    }
+  ]
+}

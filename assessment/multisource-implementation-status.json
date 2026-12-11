@@ -1,0 +1,37 @@
+{
+  "date": "2026-12-04",
+  "status": "deployed-supported-source-pilot",
+  "tests": 411,
+  "failures": 0,
+  "google": {
+    "authenticated": true,
+    "liveExactHistoricalMatches": 20,
+    "keyReturnedToBrowser": false
+  },
+  "sources": [
+    "Wikidata",
+    "Google Books",
+    "Pocketmags",
+    "New Scientist publisher",
+    "National Geographic publisher"
+  ],
+  "publishedIssueImports": 11,
+  "downloadJobsBefore": 11,
+  "downloadJobsAfter": 11,
+  "retainedPilotTorrents": 7,
+  "verifiedImportPairs": 8,
+  "installerRebuilt": false,
+  "browserAcceptance": false,
+  "limitations": [
+    "HistoryExtra and Economist adapters unavailable",
+    "Back-issue coverage partial",
+    "Search caches currently in-memory",
+    "No complete worldwide catalogue claim"
+  ],
+  "evidence": [
+    "tmp/multisource-acceptance.json",
+    "tmp/mainstream-metadata-setup.json",
+    "tmp/multisource-retention-after.json",
+    "tmp/multisource-imports-after.json"
+  ]
+}

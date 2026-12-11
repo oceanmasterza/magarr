@@ -1,0 +1,49 @@
+{
+  "checkedAt": "2026-12-04T06:48:08.866Z",
+  "sourceUrl": "https://pocketmags.com/birdwatch-magazine",
+  "regular": {
+    "pages": [
+      {
+        "page": 1,
+        "count": 48,
+        "total": 272
+      },
+      {
+        "page": 2,
+        "count": 48,
+        "total": 272
+      },
+      {
+        "page": 3,
+        "count": 48,
+        "total": 272
+      },
+      {
+        "page": 4,
+        "count": 48,
+        "total": 272
+      },
+      {
+        "page": 5,
+        "count": 48,
+        "total": 272
+      },
+      {
+        "page": 6,
+        "count": 32,
+        "total": 272
+      }
+    ],
+    "unique": 272,
+    "seen": 272,
+    "pageExhausted": true,
+    "sourceTotal": 272,
+    "scope": "Retailer listing only, not publication history"
+  },
+  "special": {
+    "page": 1,
+    "count": 15,
+    "total": 15,
+    "pageExhausted": true
+  }
+}

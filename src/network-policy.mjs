@@ -1,0 +1,31 @@
+import {networkInterfaces} from 'node:os';
+import {isIP} from 'node:net';
+function isPrivateAddress(address){
+ if(address==='::1')return true;
+ if(isIP(address)!==4)return false;
+ const [a,b]=address.split('.').map(Number);
+ return a===127||a===10||(a===172&&b>=16&&b<=31)||(a===192&&b===168)||(a===169&&b===254);
+}
+export function validateNetwork(input={}){
+ const bindAddress=input.bindAddress||'127.0.0.1';if(!['127.0.0.1','0.0.0.0'].includes(bindAddress))throw new Error('Invalid bind address');
+ let publicUrl=null;if(input.publicUrl){let url;try{url=new URL(input.publicUrl);}catch{throw new Error('Invalid public URL');}if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash||url.pathname!=='/')throw new Error('Public URL must be an HTTPS origin');publicUrl=url.origin;}
+ const trustedProxies=input.trustedProxies||[];if(!Array.isArray(trustedProxies)||trustedProxies.length>10||trustedProxies.some(ip=>!isIP(ip)))throw new Error('Invalid trusted proxy addresses');
+ const supplied=input.allowedHosts??[];if(!Array.isArray(supplied)||supplied.length>50)throw new Error('Invalid allowed hosts');
+ const allowedHosts=supplied.map(value=>{if(typeof value!=='string'||value.length>260||value!==value.trim())throw new Error('Invalid allowed host');const match=/^([^:]+)(?::([1-9]\d{0,4}))?$/.exec(value);if(!match||match[2]&&Number(match[2])>65535)throw new Error('Invalid allowed host');const hostname=match[1].toLowerCase();if(hostname.length>253||hostname.split('.').some(label=>!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)))throw new Error('Invalid allowed host');return hostname+(match[2]?':'+match[2]:'');});
+ if(new Set(allowedHosts).size!==allowedHosts.length)throw new Error('Duplicate allowed host');
+ return {bindAddress,publicUrl,trustedProxies,allowedHosts};
+}
+export function requestOrigin(req,port,settings={},interfaces=networkInterfaces()){
+ const network=validateNetwork(settings),hosts=new Set([`127.0.0.1:${port}`,`localhost:${port}`]);
+ for(const alias of network.allowedHosts)hosts.add(alias);
+ if(network.bindAddress==='0.0.0.0')for(const rows of Object.values(interfaces))for(const entry of rows||[])if(entry.family==='IPv4')hosts.add(entry.address+':'+port);
+ const host=String(req.headers.host||'').toLowerCase(),address=req.socket.remoteAddress?.replace(/^::ffff:/,'');
+ const secure=!!req.socket.encrypted||(network.trustedProxies.includes(address)&&req.headers['x-forwarded-proto']==='https');
+ if(!secure&&!isPrivateAddress(address))throw Object.assign(Error('HTTPS required for remote access'),{status:426,code:'https_required'});
+ const publicHost=network.publicUrl&&new URL(network.publicUrl).host.toLowerCase();
+ if(!hosts.has(host)&&host!==publicHost)throw Object.assign(Error('Host denied'),{status:403,code:'invalid_host'});
+ if(host===publicHost&&!secure)throw Object.assign(Error('HTTPS required'),{status:426,code:'https_required'});
+ const origin=(secure?'https://':'http://')+host;
+ if(req.headers.origin&&req.headers.origin!==origin)throw Object.assign(Error('Origin denied'),{status:403,code:'invalid_origin'});
+ return {origin,secure};
+}

@@ -1,0 +1,15 @@
+import {mkdir,copyFile,writeFile,readFile} from 'node:fs/promises';
+import {randomBytes} from 'node:crypto';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import {ApiToken} from '../src/api-token.mjs';
+const root=path.join(process.cwd(),'output','token rotation acceptance '+Date.now());
+await mkdir(path.join(root,'scripts'),{recursive:true});await mkdir(path.join(root,'runtime'));
+for(const name of ['Protect-RotatedToken.ps1','Protect-ApiToken.ps1','Protect-ConnectionSecrets.ps1','Background-Process.ps1'])await copyFile(path.join('scripts',name),path.join(root,'scripts',name));
+const old=randomBytes(32).toString('hex');await writeFile(path.join(root,'runtime/api-token'),old,{flag:'wx'});
+await promisify(execFile)(path.join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe'),['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',path.join(root,'scripts/Protect-ApiToken.ps1'),'-Ensure'],{windowsHide:true});
+const store=ApiToken.forRoot(root,old),rotated=await store.rotate();assert.notEqual(rotated,old);assert.equal(await readFile(path.join(root,'runtime/api-token'),'utf8'),rotated);
+await promisify(execFile)(path.join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe'),['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',path.join(root,'scripts/Protect-ApiToken.ps1'),'-Ensure'],{windowsHide:true});
+const report={passed:true,root,scope:'Isolated operator-account credential rotation and Windows ACL verification; live credentials unchanged',checkedAt:new Date().toISOString()};await writeFile('tmp/token-rotation-acceptance.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));

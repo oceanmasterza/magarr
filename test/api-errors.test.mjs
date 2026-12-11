@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {apiErrorMessage} from '../web/api-errors.js';
+test('known add and profile failures have actionable messages; unknown server text stays private',()=>{assert.match(apiErrorMessage(409,'add_draft_expired'),/select the magazine/);assert.match(apiErrorMessage(409,'profile_in_use'),/Reassign/);assert.equal(apiErrorMessage(500,'secret URL password'), 'Request failed (500).');assert.equal(apiErrorMessage(500,'constructor'),'Request failed (500).');assert.match(apiErrorMessage(401),/Sign in/);});

@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Magarr</title>
+  <meta name="description" content="Magarr is a magazine library for Usenet and BitTorrent, in the same kind of application as Sonarr and Radarr.">
+  <link rel="icon" href="img/magarr-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;1,300;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+  <a class="skip" href="#home">Skip to content</a>
+  <header class="site-nav">
+    <div class="nav-inner">
+      <a class="brand" href="#home"><img src="img/magarr-icon.png" alt="">magarr</a>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links">Menu</button>
+      <nav id="nav-links" class="nav-links" aria-label="Magarr">
+        <a href="#home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 3 12h3v8h5v-5h2v5h5v-8h3z"/></svg>Home</a>
+        <a href="#features"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.4 5.7L20.5 9.5l-4.4 4 1.2 6.1L12 16.8 6.7 19.6 7.9 13.5 3.5 9.5l6.1-.8z"/></svg>Features</a>
+        <a href="#download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11l4-4 1.4 1.4L12 17.8 6.6 11.4 8 10l4 4V3zM5 19h14v2H5z"/></svg>Download</a>
+        <a href="#support"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a8 8 0 0 0-8 8h3a5 5 0 0 1 10 0h3a8 8 0 0 0-8-8zm-1 9h2v5h-2zm0 6h2v2h-2z"/></svg>Support</a>
+        <a href="donate.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.2C5 8 6.8 6.2 9 6.2c1.3 0 2.4.6 3 1.6.6-1 1.7-1.6 3-1.6 2.2 0 4 1.8 4 4.6C19 15.6 12 20 12 20z"/></svg>Donate</a>
+        <a href="https://github.com/oceanmasterza/magarr"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.2-3.4-1.2-.4-1.1-1.1-1.4-1.1-1.4-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.4 1.1 3 .8.1-.6.4-1.1.6-1.3-2.2-.3-4.6-1.1-4.6-5a3.9 3.9 0 0 1 1-2.7 3.6 3.6 0 0 1 .1-2.6s.8-.3 2.8 1a9.6 9.6 0 0 1 5 0c2-1.3 2.8-1 2.8-1a3.6 3.6 0 0 1 .1 2.6 3.9 3.9 0 0 1 1 2.7c0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.9v2.8c0 .3.2.6.7.5A10 10 0 0 0 12 2z"/></svg>GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <section id="home" class="hero" data-slider tabindex="0" aria-roledescription="carousel" aria-label="Magarr in use">
+    <div class="slide is-active">
+      <div>
+        <h2>Publication posters and issue progress.</h2>
+        <p>See the magazines you follow, and how much of each run is already in the library.</p>
+      </div>
+      <div class="product-shot" role="img" aria-label="Sample library poster view">
+        <div class="ps-bar"><i></i><i></i><i></i><span>Library</span></div>
+        <div class="ps-body">
+          <div class="ps-side"><b class="on"></b><b></b><b></b><b></b></div>
+          <div class="ps-main"><div class="ps-posters">
+            <div class="ps-poster a">Sample Weekly<span>12 / 18</span></div>
+            <div class="ps-poster b">Field Journal<span>4 / 12</span></div>
+            <div class="ps-poster c">City Review<span>9 / 9</span></div>
+            <div class="ps-poster d">North Notes<span>2 / 6</span></div>
+          </div></div>
+        </div>
+      </div>
+    </div>
+    <div class="slide" aria-hidden="true">
+      <div>
+        <h2>Review a release, then send it on.</h2>
+        <p>Search the indexers you already use. Pick the release yourself, or let a monitor grab the one that fits.</p>
+      </div>
+      <div class="product-shot" role="img" aria-label="Sample release search">
+        <div class="ps-bar"><i></i><i></i><i></i><span>Search</span></div>
+        <div class="ps-body">
+          <div class="ps-side"><b></b><b class="on"></b><b></b><b></b></div>
+          <div class="ps-main">
+            <table class="ps-table">
+              <thead><tr><th>Release</th><th>Size</th><th></th></tr></thead>
+              <tbody>
+                <tr><td>Sample.Weekly.2026-01</td><td>86 MB</td><td><span class="ps-grab">Grab</span></td></tr>
+                <tr><td>Sample.Weekly.2026-01.HD</td><td>140 MB</td><td><span class="ps-grab">Grab</span></td></tr>
+                <tr><td>Field.Journal.March</td><td>64 MB</td><td><span class="ps-grab">Grab</span></td></tr>
+                <tr><td>City.Review.12</td><td>41 MB</td><td><span class="ps-grab">Grab</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="slide" aria-hidden="true">
+      <div>
+        <h2>Issues by cover month.</h2>
+        <p>The calendar follows the cover month. It does not invent a day the magazine never published.</p>
+      </div>
+      <div class="product-shot" role="img" aria-label="Sample cover-month calendar">
+        <div class="ps-bar"><i></i><i></i><i></i><span>Calendar</span></div>
+        <div class="ps-body">
+          <div class="ps-side"><b></b><b></b><b class="on"></b><b></b></div>
+          <div class="ps-main"><div class="ps-cal">
+            <i>1</i><i>2<em>Weekly</em></i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i>
+            <i>8</i><i>9</i><i>10<em>Journal</em></i><i>11</i><i>12</i><i>13</i><i>14</i>
+          </div></div>
+        </div>
+      </div>
+    </div>
+    <button class="slider-arrow prev" type="button" aria-label="Previous slide">‹</button>
+    <button class="slider-arrow next" type="button" aria-label="Next slide">›</button>
+    <div class="slider-dots" role="tablist" aria-label="Slides">
+      <button type="button" aria-label="Slide 1" aria-current="true"></button>
+      <button type="button" aria-label="Slide 2"></button>
+      <button type="button" aria-label="Slide 3"></button>
+    </div>
+  </section>
+
+  <main>
+    <section id="features">
+      <div class="wrap">
+        <h2 class="section-title">Features</h2>
+        <article class="feature">
+          <div class="product-shot" role="img" aria-label="Calendar sample">
+            <div class="ps-bar"><i></i><i></i><i></i><span>Calendar</span></div>
+            <div class="ps-body">
+              <div class="ps-side"><b></b><b></b><b class="on"></b><b></b></div>
+              <div class="ps-main"><div class="ps-cal">
+                <i>1</i><i>2<em>Weekly</em></i><i>3</i><i>4</i><i>5<em>Notes</em></i><i>6</i><i>7</i>
+                <i>8</i><i>9</i><i>10<em>Journal</em></i><i>11</i><i>12</i><i>13</i><i>14</i>
+              </div></div>
+            </div>
+          </div>
+          <div>
+            <h3><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>Calendar</h3>
+            <p>See issues by cover month in one place. Known months stay on the month. Unknown dates stay unknown.</p>
+          </div>
+        </article>
+        <article class="feature flip">
+          <div>
+            <h3><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>Manual search</h3>
+            <p>Find the releases, choose the one you want, and send it to your download client. qBittorrent and SABnzbd are the clients Magarr talks to.</p>
+          </div>
+          <div class="product-shot" role="img" aria-label="Search sample">
+            <div class="ps-bar"><i></i><i></i><i></i><span>Search</span></div>
+            <div class="ps-body">
+              <div class="ps-side"><b></b><b class="on"></b><b></b><b></b></div>
+              <div class="ps-main">
+                <table class="ps-table">
+                  <thead><tr><th>Release</th><th>Age</th><th></th></tr></thead>
+                  <tbody>
+                    <tr><td>Sample.Weekly.2026-01</td><td>2d</td><td><span class="ps-grab">Grab</span></td></tr>
+                    <tr><td>Field.Journal.March</td><td>6d</td><td><span class="ps-grab">Grab</span></td></tr>
+                    <tr><td>City.Review.12</td><td>9d</td><td><span class="ps-grab">Grab</span></td></tr>
+                    <tr><td>North.Notes.Spring</td><td>14d</td><td><span class="ps-grab">Grab</span></td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </article>
+        <article class="feature">
+          <div class="product-shot" role="img" aria-label="Missing issues sample">
+            <div class="ps-bar"><i></i><i></i><i></i><span>Missing</span></div>
+            <div class="ps-body">
+              <div class="ps-side"><b></b><b></b><b></b><b class="on"></b></div>
+              <div class="ps-main">
+                <table class="ps-table">
+                  <thead><tr><th>Issue</th><th>Status</th></tr></thead>
+                  <tbody>
+                    <tr><td>Sample Weekly — February</td><td>Missing</td></tr>
+                    <tr><td>Field Journal — April</td><td>Missing</td></tr>
+                    <tr><td>North Notes — Summer</td><td>Wanted</td></tr>
+                    <tr><td>City Review — 11</td><td>Downloaded</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <div>
+            <h3><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>Missing issues</h3>
+            <p>Keep the issues you do not have yet on a wanted list. Search one issue, or leave a monitor to look on its schedule. Failed grabs are recorded and another release can be tried.</p>
+          </div>
+        </article>
+        <article class="feature flip">
+          <div>
+            <h3><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>Quality profiles</h3>
+            <p>Prefer or reject words in a release name, set size limits, and stop upgrading once a copy reaches the cutoff. Completed torrents stay available to share. The imported copy is a separate file.</p>
+          </div>
+          <div class="product-shot" role="img" aria-label="Library poster sample">
+            <div class="ps-bar"><i></i><i></i><i></i><span>Library</span></div>
+            <div class="ps-body">
+              <div class="ps-side"><b class="on"></b><b></b><b></b><b></b></div>
+              <div class="ps-main"><div class="ps-posters">
+                <div class="ps-poster a">Sample Weekly<span>12 / 18</span></div>
+                <div class="ps-poster b">Field Journal<span>4 / 12</span></div>
+                <div class="ps-poster c">City Review<span>9 / 9</span></div>
+                <div class="ps-poster d">North Notes<span>2 / 6</span></div>
+              </div></div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section id="download">
+      <div class="wrap">
+        <h2 class="section-title">Download Magarr</h2>
+        <div class="platform">
+          <div class="platform-tabs" role="tablist" aria-label="Platform" data-tabs>
+            <button type="button" role="tab" id="tab-windows" data-tab="windows" aria-controls="downloads-windows" aria-selected="true">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5 10.2 4.5v6.8H3zm7.8 7.2v6.9L3 18.6v-5.9zm1.2-7.6L21 3v8.3h-8.99zM21 12.7V21l-8.99-1.4V12.7z"/></svg>Windows
+            </button>
+            <button type="button" role="tab" id="tab-linux" data-tab="linux" aria-controls="downloads-linux" aria-selected="false" tabindex="-1">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c2 2 2 4 1 6 2 0 4 2 4 5 0 4-3 7-5 7s-5-3-5-7c0-3 2-5 4-5-1-2-1-4 1-6z"/></svg>Linux
+            </button>
+            <button type="button" role="tab" id="tab-macos" data-tab="macos" aria-controls="downloads-macos" aria-selected="false" tabindex="-1">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.2-2.8.9-3.5.9s-1.8-.8-3-.8c-1.5 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.3 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7 2-.1 2.9-2.3c.7-1 1.2-2 1.5-3.1-3.9-1.5-3.8-5.3-3.8-5.3zM14.7 6.5c.6-.8 1.1-1.9.9-3-1 .1-2.1.7-2.8 1.5-.6.7-1.2 1.8-.9 2.9 1.1.1 2.1-.5 2.8-1.4z"/></svg>macOS
+            </button>
+            <button type="button" role="tab" id="tab-nas" data-tab="nas" aria-controls="downloads-nas" aria-selected="false" tabindex="-1">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11h-6v-6H10v6z"/></svg>NAS
+            </button>
+            <button type="button" role="tab" id="tab-docker" data-tab="docker" aria-controls="downloads-docker" aria-selected="false" tabindex="-1">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h3v3H3zm4-3h3v3H7zm0 3h3v3H7zm4-6h3v3h-3zm0 3h3v3h-3zm4-3h3v3h-3zM2 16c.4 1.8 2 3 4.2 3H17c2.2 0 3.5-1.2 3.8-3 .8 0 1.2-.6 1.2-1.2 0-.8-.7-1.3-1.6-1.3-.3 0-.7.1-1 .2-.4-1.6-1.8-2.7-3.6-2.7H9.2L8 9.2V8H6v2.2L4.6 12C3.2 12.2 2 13.4 2 16z"/></svg>Docker
+            </button>
+            <button type="button" role="tab" id="tab-others" data-tab="others" aria-controls="downloads-others" aria-selected="false" tabindex="-1">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 .01 18.01A9 9 0 0 0 12 3zm1 13h-2v-2h2zm0-4h-2V7h2z"/></svg>Others
+            </button>
+          </div>
+
+          <div id="downloads-windows" class="platform-panel" role="tabpanel" data-panel="windows" aria-labelledby="tab-windows">
+            <p class="maintainers">Package maintainers: none yet</p>
+            <h3>Introduction</h3>
+            <p>The personal beta runs on Windows. Start it from PowerShell with Node.js 24 or newer. A Windows service and a tray launcher exist in the source for the machine you already use. They are not a published installer, and there is no download button until that installer is approved.</p>
+            <div class="note note-warn">Supported today: 64-bit Windows with Node.js 24 or newer. A signed public installer is not published.</div>
+            <div class="note note-info">Imports are separate copies. Magarr does not delete source files, remove torrents, or stop seeding.</div>
+            <ol class="steps">
+              <li><span>1</span><div><h4>Install Node.js</h4><p>Install Node.js 24 or newer. PDF inspection also needs Poppler <code>pdfinfo</code> and <code>pdftoppm</code> on the machine.</p></div></li>
+              <li><span>2</span><div><h4>Start Magarr</h4><p>From the application folder, run <code>Start-Magarr.ps1</code>.</p></div></li>
+              <li><span>3</span><div><h4>Open Magarr</h4><p>Browse to <code>http://127.0.0.1:8787</code>. The first unlock uses the API token stored on that PC.</p></div></li>
+            </ol>
+            <details class="advanced">
+              <summary>Advanced setup</summary>
+              <p>The source includes a background launcher, an optional tray process, and a Windows service host. LAN access and HTTPS are configured in the app after it is running. None of these are a public package. Build and installer steps stay with the source until a release is approved.</p>
+            </details>
+          </div>
+
+          <div id="downloads-linux" class="platform-panel" role="tabpanel" data-panel="linux" aria-labelledby="tab-linux" hidden>
+            <p class="maintainers">Package maintainers: none yet</p>
+            <h3>Introduction</h3>
+            <p>There is no Linux package, install script, or systemd unit. Library folders are still checked as Windows paths, so Magarr cannot keep a library on Linux yet.</p>
+            <div class="note note-warn">Do not point a Linux checkout at a download folder and expect imports to land. That path check has to change first, and then it has to be tested on Linux.</div>
+            <p>A later package would install under <code>/opt/Magarr</code>, keep configuration in <code>/var/lib/magarr</code>, and start with systemd, the same shape Sonarr uses. That package does not exist.</p>
+          </div>
+
+          <div id="downloads-macos" class="platform-panel" role="tabpanel" data-panel="macos" aria-labelledby="tab-macos" hidden>
+            <p class="maintainers">Package maintainers: none yet</p>
+            <h3>Introduction</h3>
+            <p>There is no macOS app, zip, or codesign step. The personal beta is Windows.</p>
+            <div class="note note-warn">A Mac build is not available. There is nothing to drag to Applications.</div>
+          </div>
+
+          <div id="downloads-nas" class="platform-panel" role="tabpanel" data-panel="nas" aria-labelledby="tab-nas" hidden>
+            <p class="maintainers">Package maintainers: none yet</p>
+            <h3>Introduction</h3>
+            <p>There is no Synology package and no QNAP package. Those *Arr packages are maintained outside the app teams, and nobody has taken Magarr up.</p>
+            <div class="note note-info">A NAS install would wait on a working Linux or Docker build. Neither exists yet.</div>
+          </div>
+
+          <div id="downloads-docker" class="platform-panel" role="tabpanel" data-panel="docker" aria-labelledby="tab-docker" hidden>
+            <p class="maintainers">Package maintainers: none yet</p>
+            <h3>Introduction</h3>
+            <p>There is no Magarr image, and no linuxserver.io or hotio image either. The *Arr projects do not publish an official image themselves. Their Docker installs are third-party.</p>
+            <div class="note note-warn">A container needs the Linux library-path work first, then a Node 24 image with Poppler. Publishing an image before that would start a server that cannot store a library.</div>
+            <p>When an image exists, the useful layout is one shared volume: library and downloads as folders inside it, so moves stay on one filesystem. That compose file is not written yet.</p>
+          </div>
+
+          <div id="downloads-others" class="platform-panel" role="tabpanel" data-panel="others" aria-labelledby="tab-others" hidden>
+            <p class="maintainers">Package maintainers: none yet</p>
+            <h3>Introduction</h3>
+            <p>There is no FreeBSD port and no package for any other system. The personal beta is the Windows path on the Download tab.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="support">
+      <div class="wrap">
+        <h2 class="section-title">Support</h2>
+        <div class="support-grid">
+          <article class="support-item">
+            <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l5 5v13H6zM14 3v6h6"/></svg>Documentation</h3>
+            <p>Setup notes ship with the source. A public wiki is not open yet.</p>
+          </article>
+          <article class="support-item">
+            <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v10H7l-3 3z"/></svg>Forums</h3>
+            <p>No forum is open. There is nowhere to post a thread yet.</p>
+          </article>
+          <article class="support-item">
+            <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8a4 4 0 1 1 8 0c0 3-4 3.5-4 6h-2c0-3.5 2-4 2-6a2 2 0 1 0-4 0H6a4 4 0 0 1 2 0zm3 9h2v2h-2z"/></svg>Discord</h3>
+            <p>No Discord server is open.</p>
+          </article>
+          <article class="support-item">
+            <h3><a href="https://github.com/oceanmasterza/magarr/issues"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7C6.7 20 6 18.2 6 18.2c-.5-1.1-1.1-1.4-1.1-1.4-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.4 1.1 3 .8.1-.6.4-1 .7-1.3-2.2-.2-4.6-1.1-4.6-5A3.7 3.7 0 0 1 6.6 9S7.5 8 9.4 9.3a9 9 0 0 1 5.2 0C16.5 8 17.4 9 17.4 9a3.7 3.7 0 0 1 1 2.7c0 3.9-2.4 4.8-4.6 5 .4.3.7.9.7 1.8v2.8c0 .3.2.6.7.5A10 10 0 0 0 12 2z"/></svg>GitHub issues</a></h3>
+            <p>Report a problem on the public issue tracker. There is no installer download there yet.</p>
+          </article>
+          <article class="support-item">
+            <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4a6 6 0 0 0-5.2 9L4 18v2h2l1-1h2l1-1h1l.8-.8A6 6 0 1 0 14 4zm2.2 4.2a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4z"/></svg>Reddit</h3>
+            <p>No subreddit is open.</p>
+          </article>
+          <article class="support-item">
+            <h3><a href="privacy.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4.2 2.8 7.2 7 9 4.2-1.8 7-4.8 7-9V6z"/></svg>Privacy</a></h3>
+            <p>This site stores nothing. The application runs on your own computer.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>© 2026 Magarr. <a href="privacy.html">Privacy</a></p>
+    <p>Sonarr, Radarr, Lidarr, Readarr, Prowlarr, and Whisparr are separate applications.</p>
+  </footer>
+  <script src="js/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+assessment/private/
+assessment/upstream/
+downloads/
+telegram-downloads/
+library/
+*.user
+__pycache__/
+*.py[cod]
+bin/
+obj/
+runtime/
+tmp/
+output/
+.magarr-installer/
+
+node_modules/

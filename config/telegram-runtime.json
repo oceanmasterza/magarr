@@ -1,0 +1,43 @@
+{
+  "packages": [
+    {
+      "url": "https://files.pythonhosted.org/packages/92/ac/241c09e6905215f225d8088438ceb1f32cc4b4865f3f49068cb402debfd7/telethon-1.45.0-py3-none-any.whl",
+      "sha256": "339e24c83aedc9f12cbe389264627edc49779e4289c535aa90aafc4ce62f7972",
+      "type": "bdist_wheel",
+      "filename": "telethon-1.45.0-py3-none-any.whl",
+      "version": "1.45.0",
+      "name": "Telethon"
+    },
+    {
+      "url": "https://files.pythonhosted.org/packages/44/66/2c17bae31c906613795711fc78045c285048168919ace2220daa372c7d72/pyaes-1.6.1.tar.gz",
+      "sha256": "02c1b1405c38d3c370b085fb952dd8bea3fadcee6411ad99f312cc129c536d8f",
+      "type": "sdist",
+      "filename": "pyaes-1.6.1.tar.gz",
+      "version": "1.6.1",
+      "name": "pyaes"
+    },
+    {
+      "url": "https://files.pythonhosted.org/packages/19/1f/3eefd5c84c35cae44549ce1c7f7e58f7945b34f5a6bce07a135438522073/pyasn1-0.6.5-py3-none-any.whl",
+      "sha256": "4017b0fce125096b8573b39c989fdb1a4b19cf761e683398184550fea0e66587",
+      "type": "bdist_wheel",
+      "filename": "pyasn1-0.6.5-py3-none-any.whl",
+      "version": "0.6.5",
+      "name": "pyasn1"
+    },
+    {
+      "url": "https://files.pythonhosted.org/packages/64/8d/0133e4eb4beed9e425d9a98ed6e081a55d195481b7632472be1af08d2f6b/rsa-4.9.1-py3-none-any.whl",
+      "sha256": "68635866661c6836b8d39430f97a996acbd61bfa49406748ea243539fe239762",
+      "type": "bdist_wheel",
+      "filename": "rsa-4.9.1-py3-none-any.whl",
+      "version": "4.9.1",
+      "name": "rsa"
+    }
+  ],
+  "schemaVersion": 1,
+  "python": {
+    "url": "https://www.python.org/ftp/python/3.14.10/python-3.14.10-amd64.zip",
+    "version": "3.14.10",
+    "manifest": "https://www.python.org/ftp/python/3.14.10/windows-3.14.10.json",
+    "sha256": "cc28026a650970cc1570bb127312f1f9634eb67abfe157ae6ca1acbbc627d091"
+  }
+}

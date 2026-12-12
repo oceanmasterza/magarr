@@ -47,11 +47,13 @@ Name: "{group}\Uninstall Magarr"; Filename: "{uninstallexe}"; IconFilename: "{ap
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\scripts\Open-Magarr.ps1"" -AlsoTray"; Description: "Open Magarr in your browser"; Flags: nowait postinstall skipifsilent; Tasks: launchui
 
 [Code]
+{ Setup monitoring uses a .done sentinel written by Setup-Package.ps1.
+  OpenProcess on the ewNoWait PID is optional and often ACCESS_DENIED on locked-down hosts. }
+
 const
-  STILL_ACTIVE = 259;
   PROCESS_TERMINATE = $0001;
   SYNCHRONIZE = $00100000;
-  PROCESS_QUERY_INFORMATION = $0400;
+  PROCESS_QUERY_LIMITED_INFORMATION = $1000;
 
 function CloseHandle(hHandle: THandle): BOOL;
   external 'CloseHandle@kernel32.dll stdcall';
@@ -59,11 +61,11 @@ function CloseHandle(hHandle: THandle): BOOL;
 function TerminateProcess(hProcess: THandle; uExitCode: UINT): BOOL;
   external 'TerminateProcess@kernel32.dll stdcall';
 
-function GetExitCodeProcess(hProcess: THandle; var lpExitCode: DWORD): BOOL;
-  external 'GetExitCodeProcess@kernel32.dll stdcall';
-
 function OpenProcess(dwDesiredAccess: DWORD; bInheritHandle: BOOL; dwProcessId: DWORD): THandle;
   external 'OpenProcess@kernel32.dll stdcall';
+
+function GetTickCount: DWORD;
+  external 'GetTickCount@kernel32.dll stdcall';
 
 var
   SetupProgressPage: TOutputProgressWizardPage;
@@ -72,6 +74,7 @@ var
   SetupProcessRunning: Boolean;
   SetupCancelled: Boolean;
   SetupProgressFile: String;
+  SetupDoneFile: String;
   SetupExitCode: Integer;
 
 function ValidServiceName(Value: String): Boolean;
@@ -141,14 +144,25 @@ begin
     SetupProgressPage.SetProgress(0, 1);
 end;
 
+function ReadSetupDoneCode: Integer;
+var
+  LineAnsi: AnsiString;
+begin
+  Result := 1;
+  if not FileExists(SetupDoneFile) then Exit;
+  if not LoadStringFromFile(SetupDoneFile, LineAnsi) then Exit;
+  Result := StrToIntDef(Trim(String(LineAnsi)), 1);
+end;
+
 function RunSetupPackage: Boolean;
 var
   Args: String;
   Pid: Integer;
 begin
   SetupProgressFile := ExpandConstant('{tmp}\magarr-setup.progress');
-  if FileExists(SetupProgressFile) then
-    DeleteFile(SetupProgressFile);
+  SetupDoneFile := SetupProgressFile + '.done';
+  if FileExists(SetupProgressFile) then DeleteFile(SetupProgressFile);
+  if FileExists(SetupDoneFile) then DeleteFile(SetupDoneFile);
   Args := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ExpandConstant('{tmp}\magarr-payload\scripts\Setup-Package.ps1') + '" -ApplicationRoot "' + ExpandConstant('{app}') + '"';
   Args := Args + ' -ProgressFile "' + SetupProgressFile + '"';
   Args := Args + ' -Port ' + IntToStr(StrToInt(ExpandConstant('{param:PORT|8787}')));
@@ -157,9 +171,8 @@ begin
   Result := Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Args, '', SW_HIDE, ewNoWait, Pid);
   if not Result then Exit;
   SetupProcessId := DWORD(Pid);
-  SetupProcessHandle := OpenProcess(SYNCHRONIZE or PROCESS_QUERY_INFORMATION or PROCESS_TERMINATE, False, SetupProcessId);
-  if SetupProcessHandle = 0 then
-    RaiseException('Magarr setup started but could not be monitored. Inspect the setup log before retrying.');
+  { Best-effort handle for Cancel; sentinel .done is the real completion signal. }
+  SetupProcessHandle := OpenProcess(SYNCHRONIZE or PROCESS_QUERY_LIMITED_INFORMATION or PROCESS_TERMINATE, False, SetupProcessId);
 end;
 
 procedure InitializeWizard;
@@ -187,7 +200,8 @@ begin
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
-var ProcessExit: DWORD;
+var
+  Started: DWORD;
 begin
   if CurStep <> ssPostInstall then Exit;
   SetupProcessRunning := True;
@@ -200,17 +214,17 @@ begin
     try
       if not RunSetupPackage then
         RaiseException('Magarr setup could not be started. Inspect the setup log before retrying.');
-      ProcessExit := STILL_ACTIVE;
-      while True do begin
-        if not GetExitCodeProcess(SetupProcessHandle, ProcessExit) then
-          RaiseException('Magarr setup lost contact with the configuration process.');
-        if ProcessExit <> STILL_ACTIVE then Break;
+      Started := GetTickCount;
+      while not FileExists(SetupDoneFile) do begin
         if SetupCancelled then
           RaiseException('Magarr setup was cancelled. Files already copied were retained.');
+        { 30 minute safety ceiling for optional Telegram downloads. }
+        if (GetTickCount - Started) > (30 * 60 * 1000) then
+          RaiseException('Magarr setup timed out. Inspect the setup log before retrying.');
         RefreshSetupProgress;
         Sleep(200);
       end;
-      SetupExitCode := Integer(ProcessExit);
+      SetupExitCode := ReadSetupDoneCode;
       RefreshSetupProgress;
       if SetupCancelled then
         RaiseException('Magarr setup was cancelled. Files already copied were retained.');

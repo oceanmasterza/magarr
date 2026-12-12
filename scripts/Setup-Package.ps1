@@ -1,16 +1,15 @@
 ﻿param([Parameter(Mandatory=$true)][string]$ApplicationRoot,[switch]$InstallService,[switch]$InstallTelegram,[ValidatePattern('^Magarr(?:-[A-Za-z0-9_-]{1,40})?$')][string]$ServiceName='Magarr',[ValidateRange(1024,65535)][int]$Port=8787,[string]$ProgressFile)
 function Write-SetupProgress([string]$Phase,[int]$Current,[int]$Total,[string]$Message){
  if(!$ProgressFile){return}
- $parent=Split-Path -LiteralPath $ProgressFile -Parent
+ # Windows PowerShell 5.1 Split-Path -LiteralPath has no -Parent parameter set.
+ $parent=[IO.Path]::GetDirectoryName($ProgressFile)
  if($parent -and !(Test-Path -LiteralPath $parent)){New-Item -ItemType Directory -Path $parent -Force | Out-Null}
  [IO.File]::WriteAllText($ProgressFile,"${Phase}|${Current}|${Total}|${Message}")
 }
 function Write-SetupDone([int]$Code){
  if(!$ProgressFile){return}
- try{
-  Write-SetupProgress 'exit' $Code 0 ('Setup finished with exit '+$Code)
-  [IO.File]::WriteAllText(($ProgressFile+'.done'),[string]$Code)
- }catch{}
+ try{ Write-SetupProgress 'exit' $Code 0 ('Setup finished with exit '+$Code) }catch{}
+ try{ [IO.File]::WriteAllText(($ProgressFile+'.done'),[string]$Code) }catch{}
 }
 $ErrorActionPreference='Stop'
 $script:setupExitCode=1

@@ -1,0 +1,14 @@
+.git
+.cursor
+runtime
+library
+downloads
+telegram-downloads
+output
+tmp
+node_modules
+assessment/private
+assessment/upstream
+.magarr-installer
+deploy.local.json
+**/*.user

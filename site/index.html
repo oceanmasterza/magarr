@@ -250,7 +250,7 @@
             <p class="maintainers">Package maintainers: none yet</p>
             <h3>Introduction</h3>
             <p>There is no Magarr image, and no linuxserver.io or hotio image either. The *Arr projects do not publish an official image themselves. Their Docker installs are third-party.</p>
-            <div class="note note-warn">A container still needs a proven Linux run with Poppler and a Node 24 image. The Windows-only library path check is gone in source, but no Magarr container has been tested. Publishing an image before that would start a server nobody has verified.</div>
+            <div class="note note-warn">Source has an experimental Dockerfile with Node 24 and Poppler. Library path tests and pdfinfo work on Linux under WSL. No Magarr image has been published, and a full container start is not verified yet.</div>
             <p>When an image exists, the useful layout is one shared volume: library and downloads as folders inside it, so moves stay on one filesystem. That compose file is not written yet.</p>
           </div>
 

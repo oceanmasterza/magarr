@@ -4,9 +4,10 @@ import path from 'node:path';
 import {existsSync} from 'node:fs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 export function bridgePath(applicationRoot=root){const release=path.join(applicationRoot,'runtime/arr-bridge/ArrBridge.dll');return existsSync(release)?release:path.join(applicationRoot,'dotnet/ArrBridge/bin/Debug/net10.0/ArrBridge.dll');}
+export function dotnetPath(applicationRoot=root){return path.join(applicationRoot,'runtime/dotnet',process.platform==='win32'?'dotnet.exe':'dotnet');}
 export function parseWithArr(xml,{timeout=15000}={}){
   return new Promise((resolve,reject)=>{
-    const process=spawn(path.join(root,'runtime/dotnet/dotnet.exe'),[bridgePath()],{windowsHide:true,stdio:['pipe','pipe','pipe']});
+    const process=spawn(dotnetPath(),[bridgePath()],{windowsHide:true,stdio:['pipe','pipe','pipe']});
     let output='',size=0;const timer=setTimeout(()=>{process.kill();reject(new Error('Arr parser timed out'));},timeout);
     process.stdout.on('data',part=>{size+=part.length;if(size>32*1024*1024){process.kill();reject(new Error('Arr parser output exceeded limit'));}else output+=part;});
     process.stderr.on('data',()=>{}); // Never echo provider exceptions/URLs to a console.

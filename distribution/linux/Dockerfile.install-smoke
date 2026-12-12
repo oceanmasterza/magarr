@@ -7,8 +7,8 @@ FROM ubuntu:24.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates curl ca-certificates xz-utils python3 rsync tar \
-    poppler-utils \
+    ca-certificates curl xz-utils python3 rsync tar \
+    poppler-utils libicu74 \
     && rm -rf /var/lib/apt/lists/*
 
 # Node 24 (official binary)

@@ -21,6 +21,23 @@ done
 
 [[ -n "$PREFIX" ]] || { echo "--prefix is required" >&2; exit 2; }
 
+# dotnet --list-runtimes starts without ICU. ArrBridge does not: globalization FailFast
+# aborts the process (exit 134) on a minimal Ubuntu rootfs that has not installed libicu.
+require_libicu() {
+  if ldconfig -p 2>/dev/null | grep -q 'libicuuc\.so'; then
+    return 0
+  fi
+  local found=""
+  found="$(find /usr/lib /lib -name 'libicuuc.so*' -print -quit 2>/dev/null || true)"
+  if [[ -n "$found" ]]; then
+    return 0
+  fi
+  echo "Missing libicu. The pinned .NET runtime aborts ArrBridge without it." >&2
+  echo "Ubuntu 24.04: sudo apt-get install -y libicu74" >&2
+  exit 1
+}
+require_libicu
+
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PIN="$ROOT/config/dotnet-runtime-linux.json"
 [[ -f "$PIN" ]] || { echo "Missing $PIN" >&2; exit 1; }

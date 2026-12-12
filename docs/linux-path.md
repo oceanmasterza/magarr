@@ -52,10 +52,25 @@ Result: `LINUX_ARR_BRIDGE_OK` — both ArrBridge parser tests passed (magazine w
 
 From `magarr-0.1.0-linux-x64.tar.gz`: `install-linux.sh --with-dotnet` into an isolated prefix, ArrBridge tests, HTTP UI, and `scripts/linux-newznab-fixture-smoke.sh` against a local fixture indexer all passed (`LINUX_NEWZNAB_FIXTURE_OK`). An experimental `.deb` can be built with `scripts/package-linux-deb.sh` (dotnet still installed separately).
 
+## Experimental Fly smoke
+
+`distribution/linux/Dockerfile.fly`, `distribution/linux/fly.toml`, and `scripts/fly-magarr-smoke.md` are a Fly.io smoke only. The process binds `0.0.0.0:8787` inside the Machine, Fly Proxy is the public ingress, and `/data` is a volume. `distribution/linux/render.yaml` is an unwired Render stub. Neither has been deployed. This is not a published Docker image.
+
+## Clean Ubuntu container (not WSL userland)
+
+On 12 December 2026, Docker Engine 29.1.3 (already installed in WSL; `sudo` from the user account needs a password, so the daemon was used via `wsl -u root`) ran `ubuntu:24.04` with this repo mounted read-only. The container root is its own glibc 2.39 userspace, not the WSL userland package set. Magarr inside the container listened on port 8799. The Windows service on port 8787 was not stopped.
+
+First attempt, without `libicu74`: apt, Node v24.22.3, and the pinned .NET Runtime 10.0.15 download all succeeded. ArrBridge then aborted (`Couldn't find a valid ICU package`, exit 134). The Node wrapper reported `Invalid Arr parser response`.
+
+Second attempt, with `libicu74`: `scripts/linux-clean-room-smoke.sh` printed `LINUX_CLEAN_ROOM_OK` (ArrBridge tests, fixture Newznab, HTTP UI, mainstream import list).
+
+`distribution/linux/Dockerfile.install-smoke` installs `libicu74` for that smoke. Building that image and running it also printed `LINUX_CLEAN_ROOM_OK`. It is not a supported Magarr runtime image.
+
 ## Still open
 
 - End-to-end search/import against a live Newznab on Linux (owner-supplied indexer credentials)
 - Published Docker image
 - A supported `.deb` package
+- Fly or Render beyond this smoke (owner Fly login, then proxy trust in `settings.json`)
 
 The Linux x64 tarball install is deployable. Windows remains the primary supported desktop path. Artifacts: GitHub release `v0.1.0-linux-experimental`.

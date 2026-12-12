@@ -30,6 +30,8 @@ node scripts/start-server.mjs
 Fresh installs get a disabled Magarr mainstream Import List pointing at https://magarr.media/catalogue/mainstream-v1.json.
 `--with-dotnet` installs the pinned Microsoft .NET Runtime into `$PREFIX/runtime/dotnet` so ArrBridge can parse indexer feeds. ArrBridge is copied from the source tree when present.
 
+Ubuntu 24.04 needs `libicu74` on the system (the .NET runtime FailFast-aborts ArrBridge without libicu). `poppler-utils` supplies `pdfinfo`. A clean container does not inherit packages from the WSL userland.
+
 ## Root / systemd
 
 ```bash
@@ -54,6 +56,7 @@ sudo systemctl enable --now magarr
 
 - Live Newznab search/import on Linux. That still needs owner-supplied indexer credentials.
 - A Docker image, and a supported `.deb` package.
+- Fly.io smoke under `distribution/linux/` and `scripts/fly-magarr-smoke.md`. Experimental only. It does not publish an image.
 
 The release tag stays `v0.1.0-linux-experimental`. The tarball install is deployable. It does not replace the Windows desktop installer.
 

@@ -1,6 +1,8 @@
 .git
 .cursor
-runtime
+runtime/*
+!runtime/arr-bridge/
+!runtime/arr-bridge/**
 library
 downloads
 telegram-downloads

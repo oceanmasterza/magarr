@@ -43,9 +43,10 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 0.92em; backg
 .nav-links svg { width: 14px; height: 14px; fill: currentColor; }
 .nav-toggle { display: none; justify-self: end; background: transparent; color: #fff; border: 1px solid #666; border-radius: 3px; padding: 6px 10px; font: inherit; cursor: pointer; }
 
-.hero { position: relative; height: 480px; background: var(--hero); color: #fff; overflow: hidden; }
-.slide { position: absolute; inset: 0; display: none; grid-template-columns: minmax(240px, 0.8fr) minmax(320px, 1.1fr); gap: 36px; align-items: center; padding: 36px 7vw 64px; }
+.hero { position: relative; background: var(--hero); color: #fff; overflow: visible; }
+.slide { display: none; grid-template-columns: minmax(240px, 0.8fr) minmax(320px, 1.1fr); gap: 36px; align-items: center; padding: 48px 7vw 76px; }
 .slide.is-active { display: grid; }
+.hero .product-shot { width: 100%; max-width: 560px; justify-self: end; }
 .slide h2 { margin: 0; font-size: 40px; font-weight: 400; line-height: 1.25; text-shadow: 1px 1px 1px #31393d; }
 .slide p { margin: 14px 0 0; color: #d5d5d5; font-size: 16px; max-width: 36ch; }
 .slider-arrow, .slider-dots button { background: transparent; border: 0; color: #fff; cursor: pointer; }
@@ -68,22 +69,25 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 0.92em; backg
 .feature p { margin: 0; }
 
 .product-shot { background: #f7f8fa; border: 1px solid #e4e4e4; border-radius: 2px; overflow: hidden; color: #ddd; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
-.ps-bar { height: 28px; background: #2c2c2c; display: flex; align-items: center; padding: 0 10px; gap: 6px; color: #ccc; font-size: 11px; }
+.ps-bar { height: 28px; background: #2c2c2c; display: flex; align-items: center; padding: 0 10px; gap: 6px; color: #ccc; font-size: 11px; flex: none; }
 .ps-bar i { width: 8px; height: 8px; border-radius: 50%; background: #555; display: block; }
-.ps-body { display: grid; grid-template-columns: 54px 1fr; min-height: 210px; background: #202124; }
+.ps-body { display: grid; grid-template-columns: 54px 1fr; background: #202124; }
 .ps-side { background: #292929; padding: 10px 6px; display: grid; align-content: start; gap: 8px; }
 .ps-side b { display: block; height: 8px; border-radius: 4px; background: #3a3a3a; }
 .ps-side b.on { background: #7b3ff2; }
-.ps-main { padding: 14px; }
-.ps-posters { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-.ps-poster { aspect-ratio: 2/3; border-radius: 2px; padding: 8px; display: flex; flex-direction: column; justify-content: flex-end; color: #fff; font-size: 11px; font-weight: 700; line-height: 1.2; background-size: cover; background-position: center; position: relative; overflow: hidden; text-shadow: 0 1px 2px rgba(0,0,0,0.65); }
-.ps-poster::after { content: ""; position: absolute; inset: auto 0 0 0; height: 48%; background: linear-gradient(180deg, transparent, rgba(0,0,0,0.72)); pointer-events: none; }
+.ps-main { padding: 16px; }
+.ps-posters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; align-items: end; }
+.ps-poster { aspect-ratio: 2/3; width: 100%; border-radius: 2px; padding: 12px 8px 14px; display: flex; flex-direction: column; justify-content: flex-end; gap: 3px; color: #fff; font-size: 11px; font-weight: 700; line-height: 1.3; background-size: cover; background-position: center; position: relative; overflow: hidden; text-shadow: 0 1px 3px rgba(0,0,0,0.85); }
+.ps-poster::after { content: ""; position: absolute; inset: auto 0 0 0; height: 58%; background: linear-gradient(180deg, transparent, rgba(0,0,0,0.82)); pointer-events: none; }
 .ps-poster > * { position: relative; z-index: 1; }
-.ps-poster span { font-weight: 400; font-size: 10px; opacity: 0.9; }
-.ps-poster.a { background-image: url("../img/cover-sample-weekly.jpg"); background-color: #2a1b4a; }
-.ps-poster.b { background-image: url("../img/cover-field-journal.jpg"); background-color: #16324f; }
-.ps-poster.c { background-image: url("../img/cover-city-review.jpg"); background-color: #14332e; }
-.ps-poster.d { background-image: url("../img/cover-north-notes.jpg"); background-color: #4a3a10; }
+.ps-poster strong { display: block; font-size: 11px; font-weight: 700; }
+.ps-poster span { display: block; font-weight: 400; font-size: 10px; opacity: 0.95; }
+.hero .product-shot { margin-top: 4px; }
+.hero .ps-poster { max-height: 200px; }
+.ps-poster.a { background-image: url("../img/cover-sample-weekly.jpg?v=20261212-hero3"); background-color: #2a1b4a; }
+.ps-poster.b { background-image: url("../img/cover-field-journal.jpg?v=20261212-hero3"); background-color: #16324f; }
+.ps-poster.c { background-image: url("../img/cover-city-review.jpg?v=20261212-hero3"); background-color: #14332e; }
+.ps-poster.d { background-image: url("../img/cover-north-notes.jpg?v=20261212-hero3"); background-color: #4a3a10; }
 .ps-table { width: 100%; border-collapse: collapse; font-size: 11px; color: #d0d0d0; }
 .ps-table th { text-align: left; font-weight: 400; color: #9a9a9a; padding: 4px 6px 8px; border-bottom: 1px solid #444; }
 .ps-table td { padding: 7px 6px; border-bottom: 1px solid #333; }
@@ -136,8 +140,8 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 0.92em; backg
   .nav-toggle { display: inline-block; }
   .nav-links { display: none; position: absolute; top: var(--nav-h); left: 0; right: 0; background: #1f1f22; flex-direction: column; align-items: stretch; padding: 8px 0 14px; }
   body.nav-open .nav-links { display: flex; }
-  .hero { height: auto; }
-  .slide { position: relative; inset: auto; grid-template-columns: 1fr; padding: 28px 20px 56px; }
+  .slide { grid-template-columns: 1fr; padding: 28px 20px 56px; }
+  .hero .product-shot { justify-self: stretch; max-width: none; }
   .slide h2 { font-size: 28px; }
   .feature, .feature.flip { grid-template-columns: 1fr; }
   .feature.flip .product-shot { order: 0; }

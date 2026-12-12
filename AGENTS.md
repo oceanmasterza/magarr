@@ -43,7 +43,8 @@
 | Live app (this machine) | http://127.0.0.1:8787/ (do not break seeding/runtime) |
 | Node for tests on this host | `runtime/service-node/node.exe` (or PATH after session refresh) |
 | Git | `C:\Program Files\Git\cmd\git.exe` |
-| gh CLI | wherever `gh` is on PATH after install (`winget` / GitHub CLI) |
+| gh CLI | `C:\Users\xpeadmin\AppData\Local\Programs\gh\gh.exe` |
+| Push/fetch remote | Use **`github`** (`https://github.com/oceanmasterza/magarr.git`) with `gh auth git-credential`. Do **not** `git push origin` / `git fetch origin` — `origin` points at `origin.cursor.com` and pops a Windows username/password dialog that is **not** Magarr. Cancel that dialog; it is Cursor Origin git auth, unrelated to the Magarr app login. |
 
 ## Non-goals
 

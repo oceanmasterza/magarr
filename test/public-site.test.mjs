@@ -23,7 +23,18 @@ test('public site has the Arr page sections and working platform tabs', async ()
   assert.match(await read('robots.txt'), /Sitemap: https:\/\/magarr\.media\/sitemap\.xml/);
   assert.match(await read('sitemap.xml'), /https:\/\/magarr\.media\//);
   assert.match(html, /M5 6h10a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3H9l-4 3v-3H5a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3z/);
-  for (const cover of ['cover-sample-weekly.jpg', 'cover-field-journal.jpg', 'cover-city-review.jpg', 'cover-north-notes.jpg']) {
-    assert.ok((await read(`img/${cover}`)).length > 1000, cover);
+  assert.match(html, /281debdcf131a4de6bfa27332f137d1ebfc8c910b0dce46796fb910f7c938173/);
+  assert.match(html, /bac73a3f00971f191f6f947aaf3bbbff68df7e2b9c49347e7829110a6fcdc2cb/);
+  assert.match(html, /unsigned/);
+  assert.match(html, /not a supported package/);
+  assert.doesNotMatch(html, /cover-sample-weekly|Sample Weekly|Field Journal|City Review|North Notes|Prefer the SHA-256 on the release page/);
+  const css = await read('css/site.css');
+  assert.doesNotMatch(css, /cover-sample-weekly|cover-field-journal|cover-city-review|cover-north-notes/);
+  for (const cover of ['cover-magpi-161.jpg', 'cover-pc-gamer-406.jpg', 'cover-linux-format-325.jpg', 'cover-bbc-history-2024-01.jpg']) {
+    const bytes = await readFile(path.join(root, 'img', cover));
+    assert.ok(bytes.length > 10000, cover);
+    assert.equal(bytes[0], 0xff, cover);
+    assert.equal(bytes[1], 0xd8, cover);
+    assert.match(html, new RegExp(cover));
   }
 });

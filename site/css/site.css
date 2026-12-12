@@ -30,7 +30,7 @@ a { color: var(--link); }
 a:hover { text-decoration: none; }
 :focus-visible { outline: 2px solid #c4b5fd; outline-offset: 3px; }
 [hidden] { display: none !important; }
-code { font-family: Consolas, "Courier New", monospace; font-size: 0.92em; background: #f4f4f6; padding: 1px 5px; border-radius: 3px; }
+code { font-family: Consolas, "Courier New", monospace; font-size: 0.92em; background: #f4f4f6; padding: 1px 5px; border-radius: 3px; overflow-wrap: anywhere; }
 
 .site-nav { position: fixed; inset: 0 0 auto; z-index: 30; height: var(--nav-h); background: var(--nav); color: #fff; border-bottom: 1px solid #1c1c1e; }
 .nav-inner { height: 100%; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 22px; }
@@ -77,17 +77,13 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 0.92em; backg
 .ps-side b.on { background: #7b3ff2; }
 .ps-main { padding: 16px; }
 .ps-posters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; align-items: end; }
-.ps-poster { aspect-ratio: 2/3; width: 100%; border-radius: 2px; padding: 12px 8px 14px; display: flex; flex-direction: column; justify-content: flex-end; gap: 3px; color: #fff; font-size: 11px; font-weight: 700; line-height: 1.3; background-size: cover; background-position: center; position: relative; overflow: hidden; text-shadow: 0 1px 3px rgba(0,0,0,0.85); }
-.ps-poster::after { content: ""; position: absolute; inset: auto 0 0 0; height: 58%; background: linear-gradient(180deg, transparent, rgba(0,0,0,0.82)); pointer-events: none; }
-.ps-poster > * { position: relative; z-index: 1; }
+.ps-poster { aspect-ratio: 2/3; width: 100%; margin: 0; border-radius: 2px; position: relative; overflow: hidden; background: #111; color: #fff; font-size: 11px; font-weight: 700; line-height: 1.3; text-shadow: 0 1px 3px rgba(0,0,0,0.85); }
+.ps-poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: center; background: #111; }
+.ps-poster::after { content: ""; position: absolute; inset: auto 0 0 0; height: 46%; background: linear-gradient(180deg, transparent, rgba(0,0,0,0.78)); pointer-events: none; z-index: 1; }
+.ps-poster figcaption { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; margin: 0; padding: 18px 8px 8px; }
 .ps-poster strong { display: block; font-size: 11px; font-weight: 700; }
 .ps-poster span { display: block; font-weight: 400; font-size: 10px; opacity: 0.95; }
 .hero .product-shot { margin-top: 4px; }
-.hero .ps-poster { max-height: 200px; }
-.ps-poster.a { background-image: url("../img/cover-sample-weekly.jpg?v=20261212-hero3"); background-color: #2a1b4a; }
-.ps-poster.b { background-image: url("../img/cover-field-journal.jpg?v=20261212-hero3"); background-color: #16324f; }
-.ps-poster.c { background-image: url("../img/cover-city-review.jpg?v=20261212-hero3"); background-color: #14332e; }
-.ps-poster.d { background-image: url("../img/cover-north-notes.jpg?v=20261212-hero3"); background-color: #4a3a10; }
 .ps-table { width: 100%; border-collapse: collapse; font-size: 11px; color: #d0d0d0; }
 .ps-table th { text-align: left; font-weight: 400; color: #9a9a9a; padding: 4px 6px 8px; border-bottom: 1px solid #444; }
 .ps-table td { padding: 7px 6px; border-bottom: 1px solid #333; }
@@ -95,6 +91,9 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 0.92em; backg
 .ps-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
 .ps-cal i { display: block; min-height: 42px; background: #2a2a2a; border: 1px solid #3a3a3a; border-radius: 2px; font-style: normal; font-size: 9px; color: #888; padding: 3px; }
 .ps-cal i em { display: block; margin-top: 4px; background: #7b3ff2; color: #fff; border-radius: 2px; padding: 1px 3px; font-style: normal; }
+.ps-months { grid-template-columns: repeat(4, 1fr); }
+.checksum { margin: 8px 0 14px; overflow-wrap: anywhere; font-size: 13px; }
+.checksum code { font-size: 12px; }
 
 .platform { margin: 8px 0 20px; border: 1px solid #ddd; background: #fff; }
 .platform-tabs { display: flex; background: #f6f6f6; border-bottom: 1px solid #ddd; margin: 0; padding: 0; list-style: none; }

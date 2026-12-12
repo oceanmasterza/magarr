@@ -27,7 +27,7 @@ A stranger on a clean Windows x64 PC can:
 | --- | --- | --- |
 | Code signing | owner-action | SmartScreen-friendly EXE; keep unsigned warnings until then |
 | Clean Windows VM + reboot | owner-action / hard-gate | Prefer VM; never reboot the seeding PC to “prove” install |
-| Rebuild installer when source drifts | local-doable | Hold lifted; record SHA256; update release + site |
+| Rebuild installer when source drifts | local-doable | `scripts/Build-WindowsInstaller.ps1` (stages source, builds payload, ISCC); record SHA256 |
 | Site/GitHub honesty | local-doable | Keep checksums, unsigned labels, no fake links |
 
 ## Linux (phase after Windows beta baseline)

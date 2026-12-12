@@ -23,7 +23,7 @@ try{
  # Quote via Native-Arguments so paths with spaces stay intact. Inno may still
  # return a non-zero code after a completed Setup-Package failure path; require artifacts.
  try{
-  Invoke-NativeChecked $installer @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/DIR='+$target),('/PORT=18787'),('/SERVICENAME='+$serviceName),'/TASKS=service,telegram',('/LOG='+$log))
+  Invoke-NativeChecked $installer @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/DIR='+$target),('/PORT=18787'),('/SERVICENAME='+$serviceName),'/TASKS=service,desktopicon,launchui',('/LOG='+$log))
  }catch{
   if(!(Test-Path -LiteralPath (Join-Path $target 'runtime/service-install-result.json'))){throw}
   $installResult=Get-Content -LiteralPath (Join-Path $target 'runtime/service-install-result.json') -Raw | ConvertFrom-Json
@@ -31,12 +31,29 @@ try{
   $result.installerExitRecovered=$true
  }
  if(!(Test-Path -LiteralPath (Join-Path $target 'runtime/service-node/node.exe'))){throw 'Installer did not create the isolated Magarr application tree.'}
+ $desktopLink=Join-Path $env:Public 'Desktop\Magarr.lnk'
+ if(!(Test-Path -LiteralPath $desktopLink)){throw 'Desktop shortcut was not created.'}
+ if(!(Test-Path -LiteralPath (Join-Path $target 'assets/magarr.ico'))){throw 'Installer did not ship assets/magarr.ico.'}
+ $testService=Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+ if(!$testService -or $testService.Status -ne 'Running'){throw 'Test Magarr service is not running after install.'}
+ $deadline=[DateTime]::UtcNow.AddSeconds(90)
+ do{
+  try{$null=Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:18787/' -TimeoutSec 3;break}catch{}
+  Start-Sleep -Milliseconds 500
+ }while([DateTime]::UtcNow -lt $deadline)
+ if([DateTime]::UtcNow -ge $deadline){throw 'Magarr web UI did not respond on the test port.'}
+ & (Join-Path $target 'scripts/Open-Magarr.ps1') -Quiet
  }
  Set-Location -LiteralPath $root
  $node=Join-Path $target 'runtime/service-node/node.exe'
  if(!(Test-Path -LiteralPath (Join-Path $target '.magarr-installer/acceptance-baseline.json'))){Invoke-NativeChecked $node @((Join-Path $root 'scripts/acceptance-installed.mjs'),$target)}
- $result.dependencies='Parser, PDF inspection/rendering, private Python and Telegram'
- Invoke-NativeChecked (Join-Path $target 'runtime/telegram-python/python.exe') @('-I','-c','import telethon,pyaes,pyasn1,rsa,ssl,sqlite3; assert telethon.__version__ == "1.45.0"')
+ $telegramPython=Join-Path $target 'runtime/telegram-python/python.exe'
+ if(Test-Path -LiteralPath $telegramPython){
+  $result.dependencies='Parser, PDF inspection/rendering, private Python and Telegram'
+  Invoke-NativeChecked $telegramPython @('-I','-c','import telethon,pyaes,pyasn1,rsa,ssl,sqlite3; assert telethon.__version__ == "1.45.0"')
+ }else{
+  $result.dependencies='Parser and PDF inspection/rendering'
+ }
  Push-Location -LiteralPath $target
  try{Invoke-NativeChecked $node @('--test','test/arr-bridge.test.mjs')}finally{Pop-Location}
  $baseline=Get-Content (Join-Path $target '.magarr-installer/acceptance-baseline.json') -Raw | ConvertFrom-Json

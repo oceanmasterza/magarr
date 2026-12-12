@@ -36,7 +36,7 @@ try {
  }
  # Inherit so package.json, node_modules and other app files are readable by the service account.
  Grant-MagarrAccess $applicationRoot 'ReadAndExecute'
- foreach($directory in @('src','web','scripts','config','schemas','data','node_modules','licenses','dotnet','distribution','test')){
+ foreach($directory in @('src','web','scripts','config','schemas','data','node_modules','licenses','dotnet','distribution','test','assets')){
   $path=Join-Path $applicationRoot $directory
   if(Test-Path -LiteralPath $path){Grant-MagarrAccess $path 'ReadAndExecute'}
  }

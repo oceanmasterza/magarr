@@ -4,7 +4,7 @@ Magazine collection management for Windows, with a web interface, Prowlarr torre
 
 Source and future release downloads: https://github.com/oceanmasterza/magarr. Marketing site: https://magarr.media/ (static files from site/, published over FTPS to the domains.co.za host). Signed updates are not set up.
 
-**Windows public beta:** [Magarr 0.1.0 Windows x64](https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-windows-beta) (`Magarr-0.1.0-windows-x64-beta.exe`, unsigned). Mainstream catalogue: https://magarr.media/catalogue/mainstream-v1.json. Full *Arr parity is incomplete; remaining gates stay documented. **Plan:** [docs/windows-public-release.md](../docs/windows-public-release.md). Linux after Windows; macOS out of scope. Inno script: [Magarr.iss](Magarr.iss).
+**Windows public beta:** [Magarr 0.1.0 Windows x64](https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-windows-beta) (`Magarr-0.1.0-windows-x64-beta.exe`, unsigned). Mainstream catalogue: https://magarr.media/catalogue/mainstream-v1.json. Full *Arr parity is incomplete; remaining gates stay documented. **Plan:** [docs/windows-public-release.md](../docs/windows-public-release.md). Linux after Windows; macOS out of scope. Inno script: [Magarr.iss](Magarr.iss). Rebuild with `scripts/Build-WindowsInstaller.ps1` (icon: `scripts/Build-MagarrIcon.ps1`). The installer shows a dedicated progress step during setup; shortcuts and the tray use `assets/magarr.ico`.
 
 ## Data preservation
 

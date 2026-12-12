@@ -58,6 +58,7 @@ const commit='03f822c78293981e6e1459fbce59d11476b2107f';
 await add(path.join(root,'output','Sonarr-'+commit+'-source.zip'),'licenses/corresponding-source/Sonarr-'+commit+'.zip','d0bd2f3f1d716c12571c63e040ba9aebbf1f6edbc881365f1ace93ecc1c84b6f');
 await add(path.join(root,'runtime/ipaddressrange-source.zip'),'licenses/corresponding-source/IPAddressRange-db32a5642023b27c26af6ebd3b678271724a2fc5.zip','16c045a3009beecdf3bbb0d4aee0902d196f31f6785b3191ded8cfb16f9e05ce');
 await add(path.join(root,'runtime/inno-setup/License.txt'),'licenses/Inno-Setup.txt');
+await add(path.join(root,'distribution/magarr.ico'),'assets/magarr.ico');
 const manifest={schemaVersion:1,type:'windows-package-candidate',version:'0.1.0',redistributionApproved:false,sourceCredentialAudit:true,npmBundled:true,createdAt:new Date().toISOString(),files};
 await writeFile(path.join(output,'source-manifest.json'),JSON.stringify(manifest,null,2)+'\n',{flag:'wx'});
 console.log(JSON.stringify({output,files:files.length,bytes:files.reduce((n,f)=>n+f.size,0),npmPackages:npmPackages.length,redistributionApproved:false}));

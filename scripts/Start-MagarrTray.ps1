@@ -18,7 +18,8 @@ $icon=New-Object System.Windows.Forms.NotifyIcon
 $menu=New-Object System.Windows.Forms.ContextMenuStrip
 $timer=New-Object System.Windows.Forms.Timer
 $context=New-Object System.Windows.Forms.ApplicationContext
-$icon.Icon=[System.Drawing.SystemIcons]::Application
+$trayIconPath=Join-Path $applicationRoot 'assets\magarr.ico'
+if((Test-Path -LiteralPath $trayIconPath)){$icon.Icon=New-Object System.Drawing.Icon($trayIconPath,16,16)}else{$icon.Icon=[System.Drawing.SystemIcons]::Application}
 $icon.Text='Magarr'
 $icon.ContextMenuStrip=$menu
 $state=$menu.Items.Add('Checking Magarr…');$state.Enabled=$false
@@ -56,23 +57,21 @@ $start.add_Click({try{Invoke-MagarrControl 'Start-MagarrBackground.ps1'}catch{Sh
 $stop.add_Click({try{Invoke-MagarrControl 'Stop-MagarrBackground.ps1'}catch{Show-TrayError $_.Exception.Message}finally{Update-TrayState}})
 $services.add_Click({try{Start-Process (Join-Path $env:SystemRoot 'System32/services.msc')}catch{Show-TrayError $_.Exception.Message}})
 $open.add_Click({try{
-    $service=Get-MagarrInstalledService $applicationRoot
-    if($service){
-        if($service.Status -ne 'Running'){throw 'Start Magarr using Manage Windows service.'}
-        $settings=Get-Content -LiteralPath (Join-Path $applicationRoot 'runtime/settings.json') -Raw | ConvertFrom-Json
-        $port=if($settings.port){[int]$settings.port}else{8787}
-        if($port -lt 1024 -or $port -gt 65535){throw 'Invalid Magarr port.'}
-        Start-Process ('http://127.0.0.1:'+$port+(Get-MagarrUrlBase $settings.urlBase)+'/');return
-    }
-    if(!(Get-MagarrBackgroundProcess $applicationRoot)){throw 'Magarr is stopped. Use Start Magarr first.'}
-    $record=Get-Content -LiteralPath (Join-Path $applicationRoot 'runtime/background-process.json') -Raw | ConvertFrom-Json
-    Start-Process ('http://127.0.0.1:'+[int]$record.port+(Get-MagarrUrlBase $record.urlBase)+'/')
-}catch{Show-TrayError $_.Exception.Message}})
+    & (Join-Path $PSScriptRoot 'Open-Magarr.ps1')
+}catch{Show-TrayError $_.Exception.Message}finally{Update-TrayState}})
 $exit.add_Click({$context.ExitThread()})
 $timer.Interval=5000;$timer.add_Tick({Update-TrayState})
 try{
     $icon.Visible=$true
-    if(!(Get-MagarrInstalledService $applicationRoot)){try{Invoke-MagarrControl 'Start-MagarrBackground.ps1'}catch{Show-TrayError $_.Exception.Message}}
+    # Keep Magarr running; browser open is handled by Open-Magarr.ps1 (Start Menu / desktop).
+    try{
+        $service=Get-MagarrInstalledService $applicationRoot
+        if($service){
+            if($service.Status -ne 'Running'){Start-Service -Name $service.Name;$service.WaitForStatus('Running',[TimeSpan]::FromSeconds(70))}
+        }elseif(!(Get-MagarrBackgroundProcess $applicationRoot)){
+            Invoke-MagarrControl 'Start-MagarrBackground.ps1'
+        }
+    }catch{Show-TrayError $_.Exception.Message}
     Update-TrayState;$timer.Start()
     [System.Windows.Forms.Application]::Run($context)
 }finally{

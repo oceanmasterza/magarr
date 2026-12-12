@@ -11,8 +11,8 @@ Keep going until the assigned work is finished or a true hard gate blocks furthe
 
 ## Current product sequence
 
-1. Finish **Windows** for public users: downloadable installer, install, run, and mainstream magazine catalogue delivery tied to https://magarr.media/.
-2. Then build a **Linux** installer (use `docs/linux-path.md` smoke evidence).
+1. **Windows** public beta is shipped (`v0.1.0-windows-beta` + magarr.media catalogue). Keep it honest; signing/clean-VM remain owner gates.
+2. Continue **Linux** packaging from `docs/linux-path.md` / `docs/linux-installer.md` (experimental tarball exists; live Newznab E2E before claiming supported).
 3. **Do not support macOS.** Do not build a Mac app or promise a Mac download.
 
 Entry docs for a fresh chat: `AGENTS.md`, `START-HERE.md`, `docs/windows-public-release.md`.

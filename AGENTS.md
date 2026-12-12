@@ -4,13 +4,11 @@
 
 ## Mission (current phase)
 
-Finish Magarr for **Windows users**:
+**Windows public beta is live** (`v0.1.0-windows-beta` + https://magarr.media/catalogue/mainstream-v1.json). Continue hardening Windows (signing / clean-VM when owner provides) and finish **Linux** packaging honestly:
 
-1. Public Windows installer a user can download, install, and run.
-2. Mainstream magazine catalogue/database available in connection with **https://magarr.media/** (seed data / public catalogue delivery as designed—not user library PDFs).
-3. Marketing site and GitHub stay honest and in sync.
-
-**After Windows is complete**, move to a Linux installer. **Do not build or support macOS.**
+1. Keep the Windows download + install + run path working and documented.
+2. Keep the mainstream catalogue on **https://magarr.media/** in sync (metadata only—not user library PDFs).
+3. Linux: experimental tarball (`v0.1.0-linux-experimental`) + ArrBridge smoke done; next is live Newznab E2E then `.deb`/Docker only if proven. **Do not build or support macOS.**
 
 ## Standing rules
 
@@ -19,7 +17,7 @@ Finish Magarr for **Windows users**:
 - Never delete torrents, stop seeding, move, or modify original media.
 - Imports are separate verified copies only.
 - Do not fake installer buttons, Discord, donate, wiki, or package links on the site.
-- Do not claim Docker/Linux packages as supported until proven. Experimental Linux smoke exists; Linux installer is **phase 2**.
+- Do not claim Docker/Linux packages as supported until proven. Experimental Linux tarball + ArrBridge fixture smoke exist; Windows remains the supported path.
 - macOS is permanently out of scope.
 
 ## Where things live

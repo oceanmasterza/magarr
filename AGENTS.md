@@ -31,6 +31,7 @@
 | Site deploy secrets | local `deploy.local.json` (gitignored); template `deploy.local.example.json` |
 | Site publish notes | [docs/website.md](docs/website.md) |
 | Windows release plan | [docs/windows-public-release.md](docs/windows-public-release.md) |
+| First login (no cloud account) | [docs/first-login.md](docs/first-login.md) |
 | Linux install docs / smoke | [docs/linux-installer.md](docs/linux-installer.md), [docs/linux-path.md](docs/linux-path.md) |
 | Windows setup (dev/source) | [docs/windows-setup.md](docs/windows-setup.md) |
 | Personal beta status | [docs/personal-beta-release.md](docs/personal-beta-release.md) |

@@ -25,7 +25,7 @@ async function fixture({configured=false,respond}={}){
 test('new installation opens account setup and keeps API access collapsed',async()=>{
  const f=await fixture();await f.binding.load();
  assert.equal(f.nodes.get('account-setup-form').hidden,false);assert.equal(f.nodes.get('password-login-form').hidden,true);assert.equal(f.nodes.get('account-recovery').hidden,true);
- assert.equal(f.nodes.get('auth-heading').textContent,'Create your Magarr account');assert.equal(f.nodes.get('token-login-details').open,false);
+ assert.equal(f.nodes.get('auth-heading').textContent,'Create your Magarr login');assert.match(f.nodes.get('auth-description').textContent,/not your Windows login/);assert.equal(f.nodes.get('token-login-details').open,false);
  assert.match(f.html,/<input id="token" type="password" autocomplete="off" required>/);
  f.nodes.get('setup-username').value='reader';f.nodes.get('setup-password').value='fixture-password';f.nodes.get('setup-confirm').value='fixture-password';await f.submit('account-setup-form');
  assert.equal(f.calls[1].route,'setup');assert.equal(f.calls[1].credentials,'same-origin');assert.equal(f.authenticated,1);assert.equal(f.nodes.get('setup-password').value,'');assert.equal(f.nodes.get('setup-confirm').value,'');
@@ -33,7 +33,7 @@ test('new installation opens account setup and keeps API access collapsed',async
 
 test('configured account displays login and forgot password leads to local recovery and back',async()=>{
  const f=await fixture({configured:true,respond:call=>call.route==='recovery/request'?{body:{recoveryFile:'C:/Fixture/password-recovery.json'}}:undefined});await f.binding.load();
- assert.equal(f.nodes.get('password-login-form').hidden,false);assert.equal(f.nodes.get('account-setup-form').hidden,true);assert.match(f.nodes.get('auth-description').textContent,/30 days/);
+ assert.equal(f.nodes.get('password-login-form').hidden,false);assert.equal(f.nodes.get('account-setup-form').hidden,true);assert.match(f.nodes.get('auth-description').textContent,/Not your Windows login/);assert.match(f.nodes.get('auth-description').textContent,/30 days/);
  f.nodes.get('forgot-password').onclick();assert.equal(f.nodes.get('account-recovery').hidden,false);assert.equal(f.nodes.get('password-login-form').hidden,true);
  await f.nodes.get('request-recovery').onclick();assert.match(f.nodes.get('recovery-guidance').textContent,/C:\/Fixture\/password-recovery.json/);assert.match(f.nodes.get('recovery-guidance').textContent,/15 minutes/);
  f.nodes.get('cancel-recovery').onclick();assert.equal(f.nodes.get('account-recovery').hidden,true);assert.equal(f.nodes.get('password-login-form').hidden,false);

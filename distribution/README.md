@@ -18,7 +18,7 @@ PDF inspection requires `pdfinfo`; PDF covers additionally use `pdftoppm` from t
 
 On a new installation, set `MAGARR_SETUP_PDFINFO` to the PDF inspector's absolute path and run `node scripts/initialize-install.mjs`. This command refuses to overwrite an existing installation. Start with `Start-Magarr.ps1`. Configure connections, directories and monitoring through the web interface.
 
-The default address is http://127.0.0.1:8787/. Initial access uses the locally protected `runtime/api-token`; optional username/password access can then be configured in General settings. Browser sessions last 30 days and logout revokes the session. Never publish the token, runtime directory, Telegram sessions or client credentials.
+The default address is http://127.0.0.1:8787/. On first browser open, Magarr asks you to **invent** a username and password (12+ characters). There is no Magarr cloud account and no credentials on magarr.media — that login is not your Windows login. See [docs/first-login.md](../docs/first-login.md). Scripts may still use the local `runtime/api-token` file. Browser sessions last 30 days and logout revokes the session. Never publish the token, runtime directory, Telegram sessions or client credentials.
 
 LAN binding and a scoped Windows firewall rule are available. For remote access, configure native HTTPS with a certificate and matching PEM key, or use an HTTPS reverse proxy with explicit trusted proxy addresses. Set Public HTTPS URL in General settings. Native HTTPS uses port 8788 by default. After restarting, scripts/Enable-PublicHttps.ps1 can create a firewall rule scoped to the verified Magarr process and HTTPS port. Configure router forwarding separately; forwarding the HTTP port does not make it suitable for public access.
 

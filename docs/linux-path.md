@@ -23,8 +23,14 @@ An experimental `Dockerfile` adds Node 24 and Poppler. No image has been publish
 - `dotnetPath()` in `src/arr-bridge.mjs` and `src/prerequisites.mjs` now look for `dotnet` on non-Windows hosts instead of only `dotnet.exe`
 - `src/covers.mjs` already selects `pdftoppm` without a `.exe` suffix on Linux
 
+## Isolated start evidence
+
+On 12 December 2026, `scripts/linux-isolated-smoke.sh` copied the tree into `~/magarr-linux-smoke` (excluding the live Windows `runtime/`), installed npm deps, pointed `pdfinfo` at the user-local Poppler build, and started Magarr on `127.0.0.1:8791`.
+
+Result: `LINUX_SMOKE_OK` — HTTP returned the Magarr page and the log showed `Magarr API listening at http://127.0.0.1:8791`. The process was stopped after the check. Arr indexer parsing still needs a Linux `runtime/dotnet` host before search/import is proven on Linux.
+
 ## Still open
 
-- Isolated Magarr start on Linux with its own runtime, library, downloads folders, and a Linux `runtime/dotnet`
+- Linux `runtime/dotnet` for ArrBridge indexer parsing
 - systemd unit and package layout
-- Published Docker image after that start succeeds
+- Published Docker image after search/import is proven on Linux

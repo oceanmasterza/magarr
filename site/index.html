@@ -227,8 +227,8 @@
           <div id="downloads-linux" class="platform-panel" role="tabpanel" data-panel="linux" aria-labelledby="tab-linux" hidden>
             <p class="maintainers">Package maintainers: none yet</p>
             <h3>Introduction</h3>
-            <p>There is no Linux package, install script, or systemd unit. Library path preview now uses the host path style. Naming and path regression tests pass on Linux under WSL with Node 24. That is path proof only, not a supported install.</p>
-            <div class="note note-warn">Do not treat a Linux checkout as supported. Poppler, a full app start, systemd, and a package still have to be proven on Linux before this tab can offer install steps.</div>
+            <p>There is no Linux package, install script, or systemd unit. Library paths, Poppler inspection, and an isolated Magarr HTTP start have been proven on Linux under WSL with Node 24. That is smoke evidence, not a supported install.</p>
+            <div class="note note-warn">Do not treat a Linux checkout as supported. Indexer parsing still needs a Linux .NET runtime, and systemd plus a package are not written yet.</div>
             <p>A later package would install under <code>/opt/Magarr</code>, keep configuration in <code>/var/lib/magarr</code>, and start with systemd, the same shape Sonarr uses. That package does not exist.</p>
           </div>
 
@@ -250,7 +250,7 @@
             <p class="maintainers">Package maintainers: none yet</p>
             <h3>Introduction</h3>
             <p>There is no Magarr image, and no linuxserver.io or hotio image either. The *Arr projects do not publish an official image themselves. Their Docker installs are third-party.</p>
-            <div class="note note-warn">Source has an experimental Dockerfile with Node 24 and Poppler. Library path tests and pdfinfo work on Linux under WSL. No Magarr image has been published, and a full container start is not verified yet.</div>
+            <div class="note note-warn">Source has an experimental Dockerfile with Node 24 and Poppler. An isolated Magarr HTTP start works on Linux under WSL. No Magarr image has been published, and container search/import is not verified yet.</div>
             <p>When an image exists, the useful layout is one shared volume: library and downloads as folders inside it, so moves stay on one filesystem. That compose file is not written yet.</p>
           </div>
 

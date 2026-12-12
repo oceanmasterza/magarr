@@ -24,6 +24,6 @@ That script uploads every file under `site/` with curl FTPS and checks that http
 
 - Keep download and support copy honest: no fake installer, Discord, donate, or package links
 - Windows is the supported path; Linux is “after Windows”; macOS is permanently out of scope
-- Poster images in `site/img/cover-*.jpg` are original fictional covers for sample titles, not real magazine art
+- Poster images in `site/img/cover-*.jpg` are display copies of covers already cited for mainstream-catalogue issues: Raspberry Pi Official Magazine 161 (the issue page in `data/verified-issues.json`), PC Gamer UK 406 and Linux Format 325 (the image URLs in the provenance notes), and BBC History Magazine January 2024 (the 2024 issues page cited for that seed). They are not drawn or generated art.
 - App UI screenshots that show real library covers stay off this public site unless separately cleared
 - Do not publish copyrighted magazine PDFs; metadata/catalogue JSON for mainstream titles is fine when intended for the public seed

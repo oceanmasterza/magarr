@@ -48,10 +48,14 @@ On 12 December 2026, `scripts/linux-arr-bridge-smoke.sh` installed into `~/magar
 
 Result: `LINUX_ARR_BRIDGE_OK` — both ArrBridge parser tests passed (magazine without TV IDs; API failure / XXE rejection).
 
+## Tarball install + fixture Newznab (12 December 2026)
+
+From `magarr-0.1.0-linux-x64.tar.gz`: `install-linux.sh --with-dotnet` into an isolated prefix, ArrBridge tests, HTTP UI, and `scripts/linux-newznab-fixture-smoke.sh` against a local fixture indexer all passed (`LINUX_NEWZNAB_FIXTURE_OK`). An experimental `.deb` can be built with `scripts/package-linux-deb.sh` (dotnet still installed separately).
+
 ## Still open
 
-- End-to-end indexer search/import against a live Newznab on Linux (beyond fixture XML)
-- Published Docker image after that end-to-end proof
-- `.deb` packaging
+- End-to-end search/import against a **live** Newznab (owner credentials) on Linux
+- Published Docker image after that proof
+- Claiming the `.deb` / tarball as supported (Windows remains supported)
 
-Experimental source tarball + ArrBridge: GitHub release `v0.1.0-linux-experimental` (not a supported product path; Windows remains supported).
+Experimental artifacts: GitHub release `v0.1.0-linux-experimental`.

@@ -45,12 +45,14 @@ sudo systemctl enable --now magarr
 
 - `LINUX_PHASE2_INSTALL_OK` — user-prefix install + HTTP + mainstream import list
 - `LINUX_ARR_BRIDGE_OK` — pinned .NET Runtime + ArrBridge fixture parse on Linux/WSL
+- `LINUX_NEWZNAB_FIXTURE_OK` — Newznab client + ArrBridge against a local fixture indexer
 - Experimental GitHub release: `v0.1.0-linux-experimental` (`magarr-0.1.0-linux-x64.tar.gz`)
+- Experimental `.deb` builder: `scripts/package-linux-deb.sh` (not a supported package path)
 
 ## Still open
 
-- Live Newznab search/import end-to-end on Linux
+- Live Newznab search/import with real indexer credentials on Linux
 - Docker image only after that proof
-- `.deb` packaging
+- Promoting `.deb`/tarball from experimental to supported
 
 Preservation rules are unchanged: no torrent deletion, no source moves, imports are verified copies only.

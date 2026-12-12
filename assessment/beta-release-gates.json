@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-12T05:40:00.000Z",
-  "status": "windows-unsigned-beta-published-catalogue-live-linux-phase-next",
+  "updatedAt": "2026-12-12T11:18:59.582Z",
+  "status": "windows-unsigned-beta-live-linux-experimental-tarball-arrbridge-fixture-newznab",
   "website": "https://magarr.media",
   "sequence": [
     "finish magazine-relevant app parity and installer validation",

@@ -228,9 +228,9 @@
           <div id="downloads-linux" class="platform-panel" role="tabpanel" data-panel="linux" aria-labelledby="tab-linux" hidden>
             <p class="maintainers">Package maintainers: none yet</p>
             <h3>Introduction</h3>
-            <p>Linux is experimental. An application tarball and install scripts exist after the Windows public beta. There is no .deb/.rpm yet. Windows remains the supported install.</p>
+            <p>Linux is experimental. An application tarball and install scripts exist after the Windows public beta. A generated .deb builder exists in source but is not a supported package. Windows remains the supported install.</p>
             <p><a class="download-link" href="https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-linux-experimental">Download Magarr 0.1.0 Linux x64 experimental tarball</a></p>
-            <div class="note note-warn">Experimental only. After extract, run <code>bash scripts/install-linux.sh --prefix "$HOME/magarr" --with-dotnet</code>. That installs the pinned Microsoft .NET Runtime for ArrBridge. Fixture indexer parsing is proven on Linux; live Newznab search/import and Docker are not claimed yet.</div>
+            <div class="note note-warn">Experimental only—not the supported path. After extract, run <code>bash scripts/install-linux.sh --prefix "$HOME/magarr" --with-dotnet</code>. Install, HTTP UI, ArrBridge parse, and fixture Newznab search are proven on Linux/WSL. Live indexer credentials, Docker, and a supported .deb are not claimed yet.</div>
             <p>Intended layout: application under <code>/opt/magarr</code>, data under <code>/var/lib/magarr</code>, optional systemd unit. Evidence: <a href="https://github.com/oceanmasterza/magarr/blob/main/docs/linux-path.md">docs/linux-path.md</a>.</p>
           </div>
 
@@ -238,7 +238,7 @@
             <p class="maintainers">Package maintainers: none</p>
             <h3>Introduction</h3>
             <p>macOS is permanently out of scope. Magarr will not ship a Mac app, zip, Homebrew formula, or codesign step.</p>
-            <div class="note note-warn">No Mac build is planned. Use Windows (supported) or wait for the later Linux installer.</div>
+            <div class="note note-warn">No Mac build is planned. Use Windows (supported) or the experimental Linux tarball on the Linux tab.</div>
           </div>
 
           <div id="downloads-nas" class="platform-panel" role="tabpanel" data-panel="nas" aria-labelledby="tab-nas" hidden>
@@ -259,7 +259,7 @@
           <div id="downloads-others" class="platform-panel" role="tabpanel" data-panel="others" aria-labelledby="tab-others" hidden>
             <p class="maintainers">Package maintainers: none yet</p>
             <h3>Introduction</h3>
-            <p>There is no FreeBSD port and no package for any other system. The personal beta is the Windows path on the Download tab.</p>
+            <p>There is no FreeBSD port and no package for any other system. Use the Windows public beta on the Download tab.</p>
           </div>
         </div>
       </div>

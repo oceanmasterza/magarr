@@ -24,8 +24,23 @@ export async function initializeInstall(root,settings={}){
  await mkdir(runtime,{recursive:true});
  await writeFile(path.join(runtime,'settings.json'),JSON.stringify(settings,null,2)+'\n',{flag:'wx',mode:0o600});
  await writeFile(path.join(runtime,'connections.json'),'{}\n',{flag:'wx',mode:0o600});
+ // Disabled-by-default Magarr mainstream catalogue feed. Refresh/import stays explicit.
+ const secrets=path.join(runtime,'connection-secrets');
+ await mkdir(secrets,{recursive:true,mode:0o700});
+ await writeFile(path.join(secrets,'import-lists.json'),JSON.stringify({
+  revision:0,
+  items:[{
+   id:'magarr-mainstream',
+   name:'Magarr mainstream catalogue',
+   url:'https://magarr.media/catalogue/mainstream-v1.json',
+   enabled:false,
+   autoImport:false,
+   intervalMinutes:1440,
+   exclusions:[]
+  }]
+ })+'\n',{flag:'wx',mode:0o600});
  for(const folder of [effective.downloadRoot,effective.libraryRoot,telegramRoot])await mkdir(folder,{recursive:true});
  for(const [Store,name]of [[MetadataStore,'metadata'],[JobStore,'magarr'],[ProfileStore,'profiles'],[MonitorStore,'monitors']]){const store=new Store(path.join(runtime,name+'.sqlite'));store.close();}
  const telegram=new TelegramStore(path.join(runtime,'telegram.sqlite'),{defaultRoot:telegramRoot,forbiddenRoots:[runtime,effective.downloadRoot,effective.libraryRoot]});telegram.close();
- return {initialized:true,publications:0,connections:0,automationEnabled:false,bindAddress:effective.bindAddress,port:effective.port};
+ return {initialized:true,publications:0,connections:0,automationEnabled:false,bindAddress:effective.bindAddress,port:effective.port,importLists:1};
 }

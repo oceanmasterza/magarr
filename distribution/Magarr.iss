@@ -14,7 +14,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 WizardStyle=modern
 OutputDir=..\output
-OutputBaseFilename=Magarr-0.1.0-windows-x64-candidate
+OutputBaseFilename=Magarr-0.1.0-windows-x64-beta
 Compression=lzma2/fast
 SolidCompression=yes
 LicenseFile={#PayloadDir}\LICENSE
@@ -22,6 +22,10 @@ UninstallFilesDir={app}\.magarr-installer
 CloseApplications=no
 RestartApplications=no
 SetupLogging=yes
+UsePreviousAppDir=no
+UsePreviousTasks=no
+UsePreviousSetupType=no
+UsePreviousGroup=no
 
 [Files]
 Source: "{#PayloadDir}\*"; DestDir: "{tmp}\magarr-payload"; Flags: recursesubdirs createallsubdirs deleteafterinstall

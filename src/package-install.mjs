@@ -4,8 +4,8 @@ import {mkdir,lstat,readFile,writeFile,rename,unlink,open} from 'node:fs/promise
 
 // Source-package transactions only. Runtime provisioning and service lifecycle
 // are separate installer steps; this module never writes into content folders.
-const directories=new Set(['src','web','test','schemas','licenses','config','dotnet','scripts','assessment','data','distribution']);
-const topFiles=new Set(['.gitignore','LICENSE','README.md','package.json','global.json','Start-Magarr.ps1','THIRD-PARTY-NOTICES.txt']);
+const directories=new Set(['src','web','test','schemas','licenses','config','dotnet','scripts','assessment','data','distribution','node_modules']);
+const topFiles=new Set(['.gitignore','LICENSE','README.md','package.json','package-lock.json','global.json','Start-Magarr.ps1','THIRD-PARTY-NOTICES.txt']);
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 function safeName(name){
  if(typeof name!=='string'||name.length>240||name.includes('\\')||name.includes(':')||name.startsWith('/')||name.split('/').some(p=>!p||p==='.'||p==='..'||/[. ]$|[<>"|?*\x00-\x1f]/.test(p)||/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(p)))throw Error('Unsafe package path');

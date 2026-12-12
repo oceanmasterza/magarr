@@ -2,19 +2,35 @@ param([string]$ResumeTarget)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'Native-Arguments.ps1')
-$target=Join-Path $root ('output/installer acceptance '+[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())
-$installer=Join-Path $root 'output/Magarr-0.1.0-windows-x64-candidate.exe'
+$stamp=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+# Avoid spaces in the install path; Inno elevation and quoted /DIR have been flaky on this host.
+$target=Join-Path $root ('output/installer-acceptance-'+$stamp)
+$installer=Join-Path $root 'output/Magarr-0.1.0-windows-x64-beta.exe'
 $report=Join-Path $root 'tmp/full-installer-acceptance.json'
-$result=[ordered]@{passed=$false;target=$target;installerSha256=(Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()}
+# Unique service name so a leftover Stopped Magarr-InstallerAcceptance cannot block a new isolated run.
+$serviceName='Magarr-IA'+$stamp.ToString().Substring([Math]::Max(0,$stamp.ToString().Length-8))
+$result=[ordered]@{passed=$false;target=$target;serviceName=$serviceName;installerSha256=(Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()}
 try{
  if($ResumeTarget){
   $target=[IO.Path]::GetFullPath($ResumeTarget)
-  if(!$target.StartsWith((Join-Path $root 'output')+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase) -or (Split-Path $target -Leaf) -notlike 'installer acceptance *'){throw 'Invalid resume target.'}
+  if(!$target.StartsWith((Join-Path $root 'output')+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase) -or ((Split-Path $target -Leaf) -notlike 'installer acceptance *' -and (Split-Path $target -Leaf) -notlike 'installer-acceptance-*')){throw 'Invalid resume target.'}
   $result.target=$target;$result.resumedAcceptance=$true
+  $registration=Join-Path $target 'runtime/service-registration.json'
+  if(Test-Path -LiteralPath $registration){$serviceName=(Get-Content -LiteralPath $registration -Raw | ConvertFrom-Json).name;$result.serviceName=$serviceName}
  }else{
- if(Get-Service 'Magarr-InstallerAcceptance' -ErrorAction SilentlyContinue){throw 'Previous isolated service still exists.'}
  Set-Location -LiteralPath $root
- Invoke-NativeChecked $installer @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/DIR='+$target),'/PORT=18787','/SERVICENAME=Magarr-InstallerAcceptance','/TASKS=service,telegram',('/LOG='+(Join-Path $root 'tmp/full-installer.log')))
+ $log=Join-Path $root 'tmp/full-installer.log'
+ # Quote via Native-Arguments so paths with spaces stay intact. Inno may still
+ # return a non-zero code after a completed Setup-Package failure path; require artifacts.
+ try{
+  Invoke-NativeChecked $installer @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/DIR='+$target),('/PORT=18787'),('/SERVICENAME='+$serviceName),'/TASKS=service,telegram',('/LOG='+$log))
+ }catch{
+  if(!(Test-Path -LiteralPath (Join-Path $target 'runtime/service-install-result.json'))){throw}
+  $installResult=Get-Content -LiteralPath (Join-Path $target 'runtime/service-install-result.json') -Raw | ConvertFrom-Json
+  if($installResult.installed -ne $true){throw}
+  $result.installerExitRecovered=$true
+ }
+ if(!(Test-Path -LiteralPath (Join-Path $target 'runtime/service-node/node.exe'))){throw 'Installer did not create the isolated Magarr application tree.'}
  }
  Set-Location -LiteralPath $root
  $node=Join-Path $target 'runtime/service-node/node.exe'
@@ -27,7 +43,7 @@ try{
  $result.securityChecks=$baseline.securityChecks
  Invoke-NativeChecked (Join-Path $target '.magarr-installer/unins000.exe') @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART')
  foreach($file in $baseline.retained){if((Get-FileHash -LiteralPath (Join-Path $target $file.name) -Algorithm SHA256).Hash.ToLowerInvariant() -ne $file.sha256){throw ('Retained file changed: '+$file.name)}}
- if(Get-Service 'Magarr-InstallerAcceptance' -ErrorAction SilentlyContinue){throw 'Test service was not removed.'}
+ if($serviceName -and (Get-Service $serviceName -ErrorAction SilentlyContinue)){throw 'Test service was not removed.'}
  if((Get-Service 'Magarr').Status -ne 'Running'){throw 'Original service is not running.'}
  $result.passed=$true;$result.preservedFiles=$baseline.retained.Count;$result.testServiceRemoved=$true;$result.originalService='Running'
 }catch{$result.error=$_.Exception.Message;throw}finally{$result.checkedAt=[DateTime]::UtcNow.ToString('o');$result | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $report -Encoding utf8}

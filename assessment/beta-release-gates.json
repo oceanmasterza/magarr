@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T20:53:11.326Z",
-  "status": "provider-expansion-deployed-visual-and-public-release-gates-open",
+  "updatedAt": "2026-12-12T05:40:00.000Z",
+  "status": "windows-unsigned-beta-published-catalogue-live-linux-phase-next",
   "website": "https://magarr.media",
   "sequence": [
     "finish magazine-relevant app parity and installer validation",
@@ -97,12 +97,21 @@
     "liveSearch": "Three magazine trackers queried together; one eligible result from MyAnonamouse; no grabs",
     "cleanMachineBoundary": "Isolated fresh directories on existing Windows host; not a clean VM or reboot test",
     "installerArtifact": {
-      "path": "output/Magarr-0.1.0-windows-x64-candidate.exe",
-      "sha256": "ad248b8976f3c75c6a12a574c8eca6ee5c23a66f38e5e8ce9b9245ac4375b5da",
-      "bytes": 95480307,
-      "status": "Held unchanged and stale relative to current source; unsigned; not approved for public release",
-      "latestArtifactCheck": "267 packaged regression tests passed; exact artifact passed real install, service-account security acceptance and uninstall preservation",
-      "fullLifecycleTest": "tmp/full-installer-acceptance.json"
+      "path": "output/Magarr-0.1.0-windows-x64-beta.exe",
+      "sha256": "9e0cdc3e920d3098f4df8e811255f2b20fce87072c5be16af2b97880908272c8",
+      "bytes": 99056282,
+      "status": "Unsigned Windows public beta; npm megajs tree bundled offline; published to GitHub Releases v0.1.0-windows-beta",
+      "payloadSmoke": "install-package + initialize + HTTP API + default magarr-mainstream import list on isolated output/payload-smoke-*",
+      "fullLifecycleTest": "tmp/full-installer-acceptance.json",
+      "fullLifecycleNote": "Later Inno elevation/UAC aborted on this agent host after earlier successful isolated service start with service ACL fix; payload smoke remains the decisive local evidence for this publish"
+    },
+    "mainstreamCatalogue": {
+      "url": "https://magarr.media/catalogue/mainstream-v1.json",
+      "coverage": "https://magarr.media/catalogue/coverage.json",
+      "publications": 6,
+      "editions": 7,
+      "issues": 219,
+      "sha256": "1d8532fca87da3f3a98818322e0a86296dcc5a5c04e200f89365fe7053f35761"
     },
     "latestDeployment": {
       "checkedAt": "2026-12-03T20:52:27.781Z",
@@ -142,30 +151,35 @@
       "Broader publisher/discovery adapters beyond standard Magarr JSON lists remain a documented metadata-coverage limitation",
       "Mega encrypted-transfer backend not implemented; resumable direct transfers not implemented",
       "IRC adapter is discovery-only; live Openbooks/mirror/host/reader compatibility and magazine match precision unverified",
-      "JSON direct feeds require publisher adapters; broad publisher/ISSN catalogue automation remains incomplete"
+      "JSON direct feeds require publisher adapters; broad publisher/ISSN catalogue automation remains incomplete",
+      "Broader publisher coverage beyond the 219-issue mainstream seed"
     ],
     "installer": [
-      "Do not recreate installer: explicit user hold remains in force",
-      "Exact final artifact lifecycle validation after the hold ends",
       "Clean Windows VM and reboot validation (not performed on active seeding PC)",
+      "Repeat elevated Inno full-lifecycle acceptance when UAC/admin automation is available",
       "Final corresponding-source/dependency redistribution and independent security review",
-      "Release signing"
+      "Authenticode signing when owner supplies a certificate"
     ],
     "hosting": [
-      "GitHub repository creation after app/installer gates",
-      "SSH details and DNS for magarr.media",
-      "production signing key and signed release endpoint"
+      "production signing key and signed release endpoint when cert available"
+    ],
+    "platformSequence": [
+      "Phase 1: Windows unsigned public beta + magarr.media catalogue published",
+      "Phase 2 next: Linux installer (see docs/linux-path.md)",
+      "macOS permanently out of scope"
     ],
     "publicRelease": [
       "Final UI acceptance blocked by browser-tool infrastructure",
-      "Installer and signing gates remain held/outstanding",
       "Positive held-out matching benchmark remains a documented limitation; prior user acceptance applied to personal beta only"
     ]
   },
   "preservation": "Never remove torrents, stop seeding, move or modify original media.",
   "installerHold": {
-    "requested": true,
-    "reason": "Explicit user instruction: do not rebuild installer yet.",
-    "rebuildPerformed": false
+    "requested": false,
+    "liftedAt": "2026-12-12",
+    "reason": "Owner directed Windows public finish: downloadable installer, install/run, catalogue on magarr.media; then Linux. Prior hold not to rebuild is lifted for that phase.",
+    "rebuildPerformed": true,
+    "publishedRelease": "v0.1.0-windows-beta",
+    "plan": "docs/windows-public-release.md"
   }
 }

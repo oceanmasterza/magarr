@@ -1,15 +1,21 @@
 # Magarr
 
-Windows-first personal magazine automation pilot, designed for a later public release.
+Windows-first magazine automation (*Arr-style). **macOS is not supported.** Linux packaging comes only after the Windows public installer path is finished.
 
 Website: https://magarr.media/. Source: https://github.com/oceanmasterza/magarr.
 
-Status: Personal beta accepted on 3 December 2026 with the user's explicit acceptance of the documented limitations. The running app is at http://127.0.0.1:8787/. It has 219 catalogue issues and eight verified acquisitions across five publications. See [personal-beta release notes](docs/personal-beta-release.md) and [completion gates and outstanding checks](docs/beta-checklist.md). Public release is not approved.
+**Agents / new chats:** start at [START-HERE.md](START-HERE.md) → [AGENTS.md](AGENTS.md) → [Windows public release plan](docs/windows-public-release.md).
 
+Status: Personal beta accepted on 3 December 2026. Public **unsigned** Windows x64 beta installer: [v0.1.0-windows-beta](https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-windows-beta). Mainstream catalogue seed: https://magarr.media/catalogue/mainstream-v1.json. See [personal-beta release notes](docs/personal-beta-release.md), [Windows public release plan](docs/windows-public-release.md), and [completion gates](docs/beta-checklist.md). Linux installer is phase 2; macOS is out of scope.
+
+- [START-HERE / next chat](START-HERE.md)
+- [AGENTS handoff](AGENTS.md)
+- [Windows public release plan](docs/windows-public-release.md)
 - [Feasibility assessment](docs/feasibility-assessment.md)
 - [MyAnonamouse results and runnable pilot](docs/mam-pilot-results.md)
 - [Metadata contract and implementation gates](docs/metadata-contract.md)
 - [Windows setup and internal source bundle](docs/windows-setup.md)
+- [Linux path smoke evidence](docs/linux-path.md)
 - [Marketing site publish notes](docs/website.md)
 - [Telegram channels, web settings and download controls](docs/telegram.md)
 - [Pilot catalogue](data/pilot-catalogue.json)
@@ -54,4 +60,4 @@ Run `node scripts/audit-imports.mjs` for a read-only checksum and torrent-retent
 
 See [arr workflow source audit](docs/arr-workflow-audit.md) for pinned upstream comparisons and remaining gaps. This is not full parity certification. External title discovery uses Pocketmags with a Google Books fallback; neither guarantees all magazines in circulation. Read-only [retailer issue previews](docs/publication-issue-preview.md) retain source provenance and do not automatically create verified issues. Publisher issue sources now include New Scientist and National Geographic, alongside the Raspberry Pi refresher. Edition bindings, reviewed imports and opt-in automatic publisher additions are configured under Settings → Metadata. Pocketmags remains review-only; unavailable sources are explicit.
 
-See runtime acceptance reports for deployment evidence. Existing-Chrome visual acceptance remains outstanding because the computer-control runtime cannot start. Installer rebuilding remains held. Dependency bundling and offline installation acceptance must pass before a future installer is produced.
+See runtime acceptance reports for deployment evidence. Existing-Chrome visual acceptance remains outstanding because the computer-control runtime cannot start. The earlier “do not rebuild installer” hold is **lifted** for the Windows public-release phase: rebuild when packaging is ready, keep SHA256 and site copy honest, prefer signing when a cert exists. Follow [docs/windows-public-release.md](docs/windows-public-release.md).

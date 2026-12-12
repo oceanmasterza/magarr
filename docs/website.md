@@ -2,13 +2,15 @@
 
 Public pages live in `site/` and are served at https://magarr.media/.
 
+Agents finishing the Windows release also use this host for static catalogue/seed assets when that fits the app design. See [windows-public-release.md](windows-public-release.md).
+
 ## Hosting
 
-- Source and later release files stay on GitHub: https://github.com/oceanmasterza/magarr
+- Source and release files stay on GitHub: https://github.com/oceanmasterza/magarr
 - The marketing site is published over FTPS to the domains.co.za web host
-- DNS for `magarr.media` points at the hosting account that also serves `readarr.media`
-- Document root for Magarr is `public_html/magarr.media`
-- FTPS credentials stay in local `deploy.local.json` (ignored by git). Copy `deploy.local.example.json` to create it
+- DNS for `magarr.media` is live (A → hosting IP); Magarr has its own addon domain document root `public_html/magarr.media` (not shared with readarr.media)
+- FTPS host for TLS/SNI is typically `cp65.domains.co.za`; credentials stay in local `deploy.local.json` (ignored by git). Copy `deploy.local.example.json` to create it
+- Standing approval allows FTPS publish without re-asking
 
 ## Publish
 
@@ -21,5 +23,7 @@ That script uploads every file under `site/` with curl FTPS and checks that http
 ## Content rules
 
 - Keep download and support copy honest: no fake installer, Discord, donate, or package links
+- Windows is the supported path; Linux is “after Windows”; macOS is permanently out of scope
 - Poster images in `site/img/cover-*.jpg` are original fictional covers for sample titles, not real magazine art
 - App UI screenshots that show real library covers stay off this public site unless separately cleared
+- Do not publish copyrighted magazine PDFs; metadata/catalogue JSON for mainstream titles is fine when intended for the public seed

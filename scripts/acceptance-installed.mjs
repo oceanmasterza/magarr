@@ -5,7 +5,7 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import assert from 'node:assert/strict';
 const target=path.resolve(process.argv[2]||''),boundary=path.join(process.cwd(),'output')+path.sep;
-if(!target.startsWith(boundary)||!path.basename(target).startsWith('installer acceptance '))throw Error('Only an isolated installer acceptance directory may be tested');
+const leaf=path.basename(target);if(!target.startsWith(boundary)||!(leaf.startsWith('installer acceptance ')||leaf.startsWith('installer-acceptance-')))throw Error('Only an isolated installer acceptance directory may be tested');
 const settings=JSON.parse(await readFile(path.join(target,'runtime/settings.json'),'utf8'));let token=(await readFile(path.join(target,'runtime/api-token'),'utf8')).trim();
 assert.equal(settings.port,18787);assert.deepEqual(JSON.parse(await readFile(path.join(target,'runtime/connections.json'),'utf8')),{});
 const base='http://127.0.0.1:'+settings.port,call=route=>fetch(base+'/api/v1/'+route,{headers:{Authorization:'Bearer '+token}});

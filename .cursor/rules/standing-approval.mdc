@@ -7,6 +7,18 @@ alwaysApply: true
 
 The Magarr owner has given standing permission for any changes needed to move the project forward. Do not stop to ask whether you may edit code, publish the marketing site over FTPS, commit, or push to `main` on github.com/oceanmasterza/magarr.
 
-Keep going until the assigned work is finished or a true hard gate blocks further local progress (missing live SaaS/NAS/MikroTik credentials the owner has not provided, unavailable signing cert, or no Linux/WSL/container path at all). Prefer executing the next best local action over summarizing and waiting.
+Keep going until the assigned work is finished or a true hard gate blocks further local progress (missing live SaaS/NAS/MikroTik credentials the owner has not provided, unavailable signing cert when unsigned beta is also refused, or no local path at all). Prefer executing the next best local action over summarizing and waiting.
 
-Do not paste secrets into chat. Keep `deploy.local.json` and runtime credentials out of git.
+## Current product sequence
+
+1. Finish **Windows** for public users: downloadable installer, install, run, and mainstream magazine catalogue delivery tied to https://magarr.media/.
+2. Then build a **Linux** installer (use `docs/linux-path.md` smoke evidence).
+3. **Do not support macOS.** Do not build a Mac app or promise a Mac download.
+
+Entry docs for a fresh chat: `AGENTS.md`, `START-HERE.md`, `docs/windows-public-release.md`.
+
+## Safety
+
+- Do not paste secrets into chat. Keep `deploy.local.json`, `runtime/`, and `assessment/private/` out of git.
+- Never delete torrents, stop seeding, move, or modify original media. Imports are separate verified copies only.
+- Do not fake installer, Discord, donate, wiki, or package links on the marketing site.

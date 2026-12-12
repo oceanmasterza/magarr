@@ -9,7 +9,14 @@ test('fresh installation contains no pilot catalogue, connections, credentials o
  await mkdir('runtime/test',{recursive:true});
  const root=await mkdtemp(path.resolve('runtime/test/fresh install '));const result=await initializeInstall(root);
  assert.equal(result.publications,0);assert.equal(result.automationEnabled,false);assert.equal(result.bindAddress,'127.0.0.1');
+ assert.equal(result.importLists,1);
  assert.deepEqual(JSON.parse(await readFile(path.join(root,'runtime/connections.json'),'utf8')),{});
+ const lists=JSON.parse(await readFile(path.join(root,'runtime/connection-secrets/import-lists.json'),'utf8'));
+ assert.equal(lists.items.length,1);
+ assert.equal(lists.items[0].id,'magarr-mainstream');
+ assert.equal(lists.items[0].enabled,false);
+ assert.equal(lists.items[0].autoImport,false);
+ assert.equal(lists.items[0].url,'https://magarr.media/catalogue/mainstream-v1.json');
  const metadata=new MetadataStore(path.join(root,'runtime/metadata.sqlite'));assert.deepEqual(metadata.list('publication'),[]);metadata.close();
  const telegram=new TelegramStore(path.join(root,'runtime/telegram.sqlite'),{defaultRoot:path.join(root,'telegram-downloads')});assert.equal(telegram.settings().enabled,false);telegram.close();
  await writeFile(path.join(root,'runtime/api-token'),'existing-test-secret');

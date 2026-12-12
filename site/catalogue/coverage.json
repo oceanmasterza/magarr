@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "format": "magarr-catalogue-coverage",
+  "catalogueUrl": "https://magarr.media/catalogue/mainstream-v1.json",
+  "generatedAt": "2026-12-12T04:55:16.327Z",
+  "sha256": "1d8532fca87da3f3a98818322e0a86296dcc5a5c04e200f89365fe7053f35761",
+  "publications": 6,
+  "editions": 7,
+  "issues": 219,
+  "note": "Partial beta seed for mainstream English-language titles already verified in Magarr development. Not a complete publisher archive. Import marks records local-import-unverified."
+}

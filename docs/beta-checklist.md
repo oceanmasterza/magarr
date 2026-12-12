@@ -1,6 +1,8 @@
 # Beta completion gates
 
-Personal beta accepted on 3 December 2026: the user explicitly accepted the outstanding limitations and instructed completion of the personal beta while leaving the remaining checks and public release review open. The unchecked items below remain outstanding evidence requirements, not claims of failed functionality or blockers to the accepted personal release. This decision supersedes earlier instructions here to keep the beta blocked. Full arr parity and a public hosted catalogue remain post-beta.
+Personal beta accepted on 3 December 2026: the user explicitly accepted the outstanding limitations and instructed completion of the personal beta while leaving the remaining checks and public release review open. The unchecked items below remain outstanding evidence requirements, not claims of failed functionality or blockers to the accepted personal release. This decision supersedes earlier instructions here to keep the beta blocked.
+
+**Public Windows phase (current):** see [windows-public-release.md](windows-public-release.md) and [AGENTS.md](../AGENTS.md). Owner sequence is Windows installer + mainstream catalogue on magarr.media → then Linux installer → no macOS. Full *Arr parity may still trail the first public Windows installer; do not block the Windows installer on every historical checklist row if the release plan’s success criteria are met and remaining gaps are documented honestly.
 
 - [x] Live qBittorrent download and verified copy import of identified MagPi issues 137 and 138.
 - [x] Both original files unchanged; torrents remain present, seed-capable and explicitly unlimited (rechecked 2026-12-02).

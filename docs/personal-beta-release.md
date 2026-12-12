@@ -1,6 +1,8 @@
 # Magarr personal beta 0.1.0
 
-Accepted scope: 3 December 2026. The user accepted the documented limitations for the personal beta and explicitly retained the remaining checks and public-release review as outstanding work. No public publication or redistribution is authorized.
+Accepted scope: 3 December 2026. The user accepted the documented limitations for the personal beta and explicitly retained the remaining checks and public-release review as outstanding work. No public publication or redistribution is authorized until the [Windows public release plan](windows-public-release.md) success criteria are met.
+
+**Public Windows beta (Dec 2026):** Unsigned installer [v0.1.0-windows-beta](https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-windows-beta); catalogue https://magarr.media/catalogue/mainstream-v1.json. Next: Linux installer. macOS permanently out of scope. New chats: [START-HERE.md](../START-HERE.md) and [AGENTS.md](../AGENTS.md).
 
 ## Ready for personal use
 

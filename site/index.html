@@ -208,35 +208,36 @@
           </div>
 
           <div id="downloads-windows" class="platform-panel" role="tabpanel" data-panel="windows" aria-labelledby="tab-windows">
-            <p class="maintainers">Package maintainers: none yet</p>
+            <p class="maintainers">Package maintainers: Magarr contributors</p>
             <h3>Introduction</h3>
-            <p>The personal beta runs on Windows. Start it from PowerShell with Node.js 24 or newer. A Windows service and a tray launcher exist in the source for the machine you already use. They are not a published installer, and there is no download button until that installer is approved.</p>
-            <div class="note note-warn">Supported today: 64-bit Windows with Node.js 24 or newer. A signed public installer is not published.</div>
-            <div class="note note-info">Imports are separate copies. Magarr does not delete source files, remove torrents, or stop seeding.</div>
+            <p>Windows is the supported platform. Download the unsigned public beta installer from GitHub Releases, install Magarr, then open the local web UI. Fresh installs include a disabled Magarr mainstream catalogue feed from this site.</p>
+            <p><a class="download-link" href="https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-windows-beta">Download Magarr 0.1.0 Windows x64 beta</a></p>
+            <div class="note note-warn">This build is an <strong>unsigned</strong> Windows x64 beta. Windows SmartScreen may warn before run. Prefer the SHA-256 on the release page. A signed installer is not available yet.</div>
+            <div class="note note-info">Imports are separate copies. Magarr does not delete source files, remove torrents, or stop seeding. Catalogue coverage is partial; see <a href="/catalogue/coverage.json">catalogue coverage</a>.</div>
             <ol class="steps">
-              <li><span>1</span><div><h4>Install Node.js</h4><p>Install Node.js 24 or newer. PDF inspection also needs Poppler <code>pdfinfo</code> and <code>pdftoppm</code> on the machine.</p></div></li>
-              <li><span>2</span><div><h4>Start Magarr</h4><p>From the application folder, run <code>Start-Magarr.ps1</code>.</p></div></li>
-              <li><span>3</span><div><h4>Open Magarr</h4><p>Browse to <code>http://127.0.0.1:8787</code>. The first unlock uses the API token stored on that PC.</p></div></li>
+              <li><span>1</span><div><h4>Download and install</h4><p>Get <code>Magarr-0.1.0-windows-x64-beta.exe</code> from the release. Run it as Administrator for the optional Windows service. Bundled Node, parser, and PDF tools are included.</p></div></li>
+              <li><span>2</span><div><h4>Start Magarr</h4><p>Use the Start Menu Magarr shortcut, or the installed Windows service if you selected that task.</p></div></li>
+              <li><span>3</span><div><h4>Open Magarr</h4><p>Browse to <code>http://127.0.0.1:8787</code>. Unlock with the API token under the install’s <code>runtime/api-token</code>. In Settings → Import Lists, refresh the Magarr mainstream catalogue when you want seed metadata.</p></div></li>
             </ol>
             <details class="advanced">
               <summary>Advanced setup</summary>
-              <p>The source includes a background launcher, an optional tray process, and a Windows service host. LAN access and HTTPS are configured in the app after it is running. None of these are a public package. Build and installer steps stay with the source until a release is approved.</p>
+              <p>Source installs remain available for development. LAN access and HTTPS are configured in the app after it is running. Linux packaging comes after this Windows beta; macOS is out of scope.</p>
             </details>
           </div>
 
           <div id="downloads-linux" class="platform-panel" role="tabpanel" data-panel="linux" aria-labelledby="tab-linux" hidden>
             <p class="maintainers">Package maintainers: none yet</p>
             <h3>Introduction</h3>
-            <p>There is no Linux package, install script, or systemd unit. Library paths, Poppler inspection, and an isolated Magarr HTTP start have been proven on Linux under WSL with Node 24. That is smoke evidence, not a supported install.</p>
+            <p>Linux packaging comes after the Windows public installer is finished. There is no Linux package, install script, or systemd unit yet. Library paths, Poppler inspection, and an isolated Magarr HTTP start have been proven on Linux under WSL with Node 24. That is smoke evidence, not a supported install.</p>
             <div class="note note-warn">Do not treat a Linux checkout as supported. Indexer parsing still needs a Linux .NET runtime, and systemd plus a package are not written yet.</div>
             <p>A later package would install under <code>/opt/Magarr</code>, keep configuration in <code>/var/lib/magarr</code>, and start with systemd, the same shape Sonarr uses. That package does not exist.</p>
           </div>
 
           <div id="downloads-macos" class="platform-panel" role="tabpanel" data-panel="macos" aria-labelledby="tab-macos" hidden>
-            <p class="maintainers">Package maintainers: none yet</p>
+            <p class="maintainers">Package maintainers: none</p>
             <h3>Introduction</h3>
-            <p>There is no macOS app, zip, or codesign step. The personal beta is Windows.</p>
-            <div class="note note-warn">A Mac build is not available. There is nothing to drag to Applications.</div>
+            <p>macOS is permanently out of scope. Magarr will not ship a Mac app, zip, Homebrew formula, or codesign step.</p>
+            <div class="note note-warn">No Mac build is planned. Use Windows (supported) or wait for the later Linux installer.</div>
           </div>
 
           <div id="downloads-nas" class="platform-panel" role="tabpanel" data-panel="nas" aria-labelledby="tab-nas" hidden>
@@ -281,7 +282,7 @@
           </article>
           <article class="support-item">
             <h3><a href="https://github.com/oceanmasterza/magarr/issues"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7C6.7 20 6 18.2 6 18.2c-.5-1.1-1.1-1.4-1.1-1.4-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.4 1.1 3 .8.1-.6.4-1 .7-1.3-2.2-.2-4.6-1.1-4.6-5A3.7 3.7 0 0 1 6.6 9S7.5 8 9.4 9.3a9 9 0 0 1 5.2 0C16.5 8 17.4 9 17.4 9a3.7 3.7 0 0 1 1 2.7c0 3.9-2.4 4.8-4.6 5 .4.3.7.9.7 1.8v2.8c0 .3.2.6.7.5A10 10 0 0 0 12 2z"/></svg>GitHub issues</a></h3>
-            <p>Report a problem on the public issue tracker. There is no installer download there yet.</p>
+            <p>Report a problem on the public issue tracker. Windows installer files are attached to GitHub Releases.</p>
           </article>
           <article class="support-item">
             <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4a6 6 0 0 0-5.2 9L4 18v2h2l1-1h2l1-1h1l.8-.8A6 6 0 1 0 14 4zm2.2 4.2a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4z"/></svg>Reddit</h3>

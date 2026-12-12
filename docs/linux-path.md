@@ -1,5 +1,7 @@
 # Linux library path proof
 
+**Phase:** input for the **Linux installer** work that starts only after the [Windows public release](windows-public-release.md) success criteria are met. This document is smoke evidence, not a supported product path.
+
 `previewPath` in `src/matcher.mjs` uses the host `path` module. Absolute library roots are accepted with the style of the machine Magarr is running on.
 
 ## Evidence

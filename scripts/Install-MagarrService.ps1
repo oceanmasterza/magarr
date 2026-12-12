@@ -34,8 +34,16 @@ try {
   else{$rule=[Security.AccessControl.FileSystemAccessRule]::new($sid,$Rights,'Allow')}
   $acl.AddAccessRule($rule);Set-Acl -LiteralPath $Target -AclObject $acl
  }
- Grant-MagarrAccess $applicationRoot 'ReadAndExecute' $false
- foreach($directory in @('src','web','scripts','config','schemas','data')){Grant-MagarrAccess (Join-Path $applicationRoot $directory) 'ReadAndExecute'}
+ # Inherit so package.json, node_modules and other app files are readable by the service account.
+ Grant-MagarrAccess $applicationRoot 'ReadAndExecute'
+ foreach($directory in @('src','web','scripts','config','schemas','data','node_modules','licenses','dotnet','distribution','test')){
+  $path=Join-Path $applicationRoot $directory
+  if(Test-Path -LiteralPath $path){Grant-MagarrAccess $path 'ReadAndExecute'}
+ }
+ foreach($name in @('package.json','package-lock.json','Start-Magarr.ps1','global.json','LICENSE','THIRD-PARTY-NOTICES.txt','README.md')){
+  $path=Join-Path $applicationRoot $name
+  if(Test-Path -LiteralPath $path){Grant-MagarrAccess $path 'ReadAndExecute' $false}
+ }
  Grant-MagarrAccess $NodePath 'ReadAndExecute'
  if($settings.sslEnabled){
   Grant-MagarrAccess $settings.sslCertificatePath 'Read' $false

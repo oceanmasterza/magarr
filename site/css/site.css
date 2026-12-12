@@ -101,6 +101,8 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 0.92em; backg
 .platform-panel { padding: 22px 36px 32px; background: var(--panel); }
 .maintainers { margin: 0 0 8px; text-align: right; font-style: italic; color: #777; font-size: 13px; }
 .platform-panel h3 { margin: 8px 0 10px; color: #222; font-size: 20px; font-weight: 700; }
+.download-link { display: inline-block; margin: 8px 0 16px; padding: 10px 16px; background: var(--accent); color: #fff; text-decoration: none; font-weight: 700; }
+.download-link:hover { filter: brightness(0.95); }
 .note { margin: 14px 0; padding: 12px 14px; }
 .note-warn { background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-ink); }
 .note-info { background: var(--info-bg); border: 1px solid var(--info-border); color: var(--info-ink); }

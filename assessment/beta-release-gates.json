@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-12T11:18:59.582Z",
+  "updatedAt": "2026-12-12T15:49:20.808Z",
   "status": "windows-unsigned-beta-live-linux-experimental-tarball-arrbridge-fixture-newznab",
   "website": "https://magarr.media",
   "sequence": [
@@ -98,8 +98,8 @@
     "cleanMachineBoundary": "Isolated fresh directories on existing Windows host; not a clean VM or reboot test",
     "installerArtifact": {
       "path": "output/Magarr-0.1.0-windows-x64-beta.exe",
-      "sha256": "9e0cdc3e920d3098f4df8e811255f2b20fce87072c5be16af2b97880908272c8",
-      "bytes": 99056282,
+      "sha256": "7b9ce63694bca8686de70d0cd94ac392e24848ab5f3e256288287ce365bde35a",
+      "bytes": 99572630,
       "status": "Unsigned Windows public beta; npm megajs tree bundled offline; published to GitHub Releases v0.1.0-windows-beta",
       "payloadSmoke": "install-package + initialize + HTTP API + default magarr-mainstream import list on isolated output/payload-smoke-*",
       "fullLifecycleTest": "tmp/full-installer-acceptance.json",

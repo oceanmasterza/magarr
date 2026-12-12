@@ -1,23 +1,24 @@
 # Magarr agent handoff
 
-**Start here in a new chat.** This file is the entry point. Read it fully, then follow [docs/windows-public-release.md](docs/windows-public-release.md).
+**Start here in a new chat.** This file is the entry point. Read it fully, then follow [docs/windows-public-release.md](docs/windows-public-release.md). For Linux packaging details see [docs/linux-installer.md](docs/linux-installer.md).
 
 ## Mission (current phase)
 
-**Windows public beta is live** (`v0.1.0-windows-beta` + https://magarr.media/catalogue/mainstream-v1.json). Continue hardening Windows (signing / clean-VM when owner provides) and finish **Linux** packaging honestly:
+**Windows unsigned public beta is live** (`v0.1.0-windows-beta` + https://magarr.media/catalogue/mainstream-v1.json). Next work:
 
-1. Keep the Windows download + install + run path working and documented.
+1. Keep the Windows download → install → run path working and documented; close remaining Windows gates when possible (signing / clean-VM need the owner).
 2. Keep the mainstream catalogue on **https://magarr.media/** in sync (metadata only—not user library PDFs).
-3. Linux: x64 tarball install is deployable (`v0.1.0-linux-experimental` + clean-room / ArrBridge / fixture Newznab smoke). Windows remains the primary supported desktop path. Next is live Newznab E2E (owner credentials), then a supported `.deb`/Docker only if proven. **Do not build or support macOS.**
+3. Continue **Linux** packaging honestly from the x64 tarball (`v0.1.0-linux-experimental`). Do not claim `.deb`/Docker as supported until proven. Live Newznab E2E needs owner credentials.
+4. **Do not build or support macOS.**
 
 ## Standing rules
 
-- Owner standing approval is in [.cursor/rules/standing-approval.mdc](.cursor/rules/standing-approval.mdc): edit, FTPS publish, commit, and push to `main` without asking. Keep going until finished or a hard gate.
-- Never paste secrets into chat. Never commit `deploy.local.json`, `runtime/`, library payloads, download clients credentials, or `assessment/private/`.
+- Owner standing approval is in [.cursor/rules/standing-approval.mdc](.cursor/rules/standing-approval.mdc): edit, FTPS publish, commit, and push to `main` on github.com/oceanmasterza/magarr without asking. Keep going until finished or a hard gate.
+- Never paste secrets into chat. Never commit `deploy.local.json`, `runtime/`, library payloads, download-client credentials, or `assessment/private/`.
 - Never delete torrents, stop seeding, move, or modify original media.
 - Imports are separate verified copies only.
 - Do not fake installer buttons, Discord, donate, wiki, or package links on the site.
-- Do not claim Docker or a `.deb` as supported until proven. The Linux x64 tarball install is deployable; Windows remains the primary supported desktop path.
+- Do not claim Docker or a supported `.deb` until proven. Windows remains the primary supported desktop path.
 - macOS is permanently out of scope.
 
 ## Where things live
@@ -25,28 +26,31 @@
 | What | Where |
 | --- | --- |
 | App source | `src/`, `web/`, `scripts/`, `Start-Magarr.ps1` |
-| Marketing site | `site/` → publish with `scripts/Publish-Site.ps1` → https://magarr.media/ |
+| Marketing site | `site/` → `scripts/Publish-Site.ps1` → https://magarr.media/ |
+| Mainstream catalogue (public) | `site/catalogue/mainstream-v1.json` (and coverage) |
 | Site deploy secrets | local `deploy.local.json` (gitignored); template `deploy.local.example.json` |
 | Site publish notes | [docs/website.md](docs/website.md) |
-| Linux install docs / smoke | [docs/linux-installer.md](docs/linux-installer.md), [docs/linux-path.md](docs/linux-path.md), `scripts/linux-clean-room-smoke.sh` |
+| Windows release plan | [docs/windows-public-release.md](docs/windows-public-release.md) |
+| Linux install docs / smoke | [docs/linux-installer.md](docs/linux-installer.md), [docs/linux-path.md](docs/linux-path.md) |
 | Windows setup (dev/source) | [docs/windows-setup.md](docs/windows-setup.md) |
 | Personal beta status | [docs/personal-beta-release.md](docs/personal-beta-release.md) |
 | Open beta gates | [docs/beta-checklist.md](docs/beta-checklist.md) |
 | Release gate inventory | [assessment/beta-release-gates.json](assessment/beta-release-gates.json) |
-| Installer script | [distribution/Magarr.iss](distribution/Magarr.iss), [distribution/README.md](distribution/README.md) |
+| Windows installer | [distribution/Magarr.iss](distribution/Magarr.iss), [distribution/README.md](distribution/README.md) |
 | GitHub | https://github.com/oceanmasterza/magarr (`main`) |
+| Releases | https://github.com/oceanmasterza/magarr/releases |
 | Live app (this machine) | http://127.0.0.1:8787/ (do not break seeding/runtime) |
 | Node for tests on this host | `runtime/service-node/node.exe` (or PATH after session refresh) |
-| Git / gh | `C:\Program Files\Git\cmd\git.exe`, `%LocalAppData%\Programs\gh\gh.exe` |
+| Git | `C:\Program Files\Git\cmd\git.exe` |
+| gh CLI | wherever `gh` is on PATH after install (`winget` / GitHub CLI) |
 
-## Non-goals this phase
+## Non-goals
 
 - macOS app or download tab as a real product path
-- Publishing a Docker Hub/linuxserver image as supported
+- Publishing a Docker Hub/linuxserver image as supported before proof
 - Requiring the user to re-approve routine publish/commit/push
+- Rebooting or disrupting the seeding host to prove installers
 
 ## First message for a new chat
 
-Use:
-
-> Read `AGENTS.md` and `docs/windows-public-release.md`. Execute with standing approval. Windows remains the primary supported desktop path. Linux x64 tarball is deployable; live Newznab credentials, signing, and clean-VM remain owner gates. Do not support macOS.
+Use the paste block in [START-HERE.md](START-HERE.md).

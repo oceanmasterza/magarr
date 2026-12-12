@@ -2,7 +2,7 @@
 
 This is a hosting experiment for the Linux tree. It is not a supported Docker image, not a Fly.io product, and not a download on https://magarr.media/. Windows remains the supported install. The container listens on `0.0.0.0:8787` inside the Fly Machine so Fly Proxy can connect. Public traffic enters only through Fly's proxy on ports 80 and 443. Nothing in this path starts or rebinds the Windows Magarr service on port 8787.
 
-`.dockerignore` allows `runtime/arr-bridge` and excludes the rest of `runtime/` (no Windows database, API token, or Windows `dotnet`). The image installs the pinned Linux .NET runtime and the entrypoint copies both onto the volume on first boot. That is still not a live Newznab proof. The smoke proves that the API process starts, stores state on a volume, and accepts a local HTTP request.
+`.dockerignore` allows `runtime/arr-bridge` and excludes the rest of `runtime/` (no Windows database, API token, or Windows `dotnet`). The image installs the pinned Linux .NET runtime and the entrypoint copies both onto the volume on first boot. The volume is bind-mounted onto `/opt/magarr/runtime` because Magarr rejects a symlinked runtime path. Local Docker needs `CAP_SYS_ADMIN` for that mount; a Fly Machine runs the entrypoint as root. That is still not a live Newznab proof. The smoke proves that the API process starts, stores state on a volume, and accepts a local HTTP request.
 
 ## What is already on this PC
 

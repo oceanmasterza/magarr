@@ -21,6 +21,7 @@ fi
 mkdir -p "$DATA/runtime" "$DATA/library" "$DATA/downloads/magazines" "$DATA/telegram-downloads"
 
 # The image may contain only runtime/arr-bridge. State stays on the volume.
+# Magarr rejects a symlinked runtime path, so this is a bind mount, not a symlink.
 # Never delete /data. Refuse if the image runtime holds anything else.
 if [[ -d "$APP/runtime" && ! -L "$APP/runtime" ]]; then
   unexpected="$(find "$APP/runtime" -mindepth 1 -maxdepth 1 ! -name arr-bridge -printf '%f\n')"
@@ -29,27 +30,30 @@ if [[ -d "$APP/runtime" && ! -L "$APP/runtime" ]]; then
     printf '%s\n' "$unexpected" >&2
     exit 1
   fi
-  if [[ -d "$APP/runtime/arr-bridge" && ! -f "$DATA/runtime/arr-bridge/ArrBridge.dll" ]]; then
-    mkdir -p "$DATA/runtime/arr-bridge"
-    cp -a "$APP/runtime/arr-bridge"/. "$DATA/runtime/arr-bridge"/
-    echo "Seeded ArrBridge onto the volume"
-  fi
-  rm -rf "$APP/runtime"
+fi
+if [[ -d "$APP/runtime/arr-bridge" && ! -f "$DATA/runtime/arr-bridge/ArrBridge.dll" ]]; then
+  mkdir -p "$DATA/runtime/arr-bridge"
+  cp -a "$APP/runtime/arr-bridge"/. "$DATA/runtime/arr-bridge"/
+  echo "Seeded ArrBridge onto the volume"
 fi
 if [[ -x /opt/magarr-dotnet/runtime/dotnet/dotnet && ! -x "$DATA/runtime/dotnet/dotnet" ]]; then
   mkdir -p "$DATA/runtime/dotnet"
   cp -a /opt/magarr-dotnet/runtime/dotnet/. "$DATA/runtime/dotnet"/
   echo "Seeded pinned .NET runtime onto the volume"
 fi
-if [[ -L "$APP/runtime" ]]; then
-  ln -sfn "$DATA/runtime" "$APP/runtime"
-elif [[ -e "$APP/runtime" ]]; then
-  echo "Refusing to replace a real $APP/runtime directory" >&2
-  exit 1
-else
-  ln -s "$DATA/runtime" "$APP/runtime"
+if [[ -d "$APP/runtime" && ! -L "$APP/runtime" ]]; then
+  rm -rf "$APP/runtime"
 fi
-ln -sfn "$DATA/telegram-downloads" "$APP/telegram-downloads"
+mkdir -p "$APP/runtime" "$APP/telegram-downloads"
+if ! mount --bind "$DATA/runtime" "$APP/runtime"; then
+  echo "Bind-mount of $DATA/runtime failed. Magarr will not follow a runtime symlink." >&2
+  echo "Local Docker needs CAP_SYS_ADMIN. A Fly Machine runs this entrypoint as root." >&2
+  exit 1
+fi
+if ! mount --bind "$DATA/telegram-downloads" "$APP/telegram-downloads"; then
+  echo "Bind-mount of telegram downloads failed." >&2
+  exit 1
+fi
 
 # First boot only. Later edits on the volume are kept, including proxy trust.
 if [[ ! -f "$DATA/runtime/settings.json" ]]; then

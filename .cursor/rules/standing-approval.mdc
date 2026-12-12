@@ -1,0 +1,12 @@
+---
+description: Standing approval for Magarr continuous local and hosting work
+alwaysApply: true
+---
+
+# Standing approval
+
+The Magarr owner has given standing permission for any changes needed to move the project forward. Do not stop to ask whether you may edit code, publish the marketing site over FTPS, commit, or push to `main` on github.com/oceanmasterza/magarr.
+
+Keep going until the assigned work is finished or a true hard gate blocks further local progress (missing live SaaS/NAS/MikroTik credentials the owner has not provided, unavailable signing cert, or no Linux/WSL/container path at all). Prefer executing the next best local action over summarizing and waiting.
+
+Do not paste secrets into chat. Keep `deploy.local.json` and runtime credentials out of git.

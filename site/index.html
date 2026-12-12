@@ -227,8 +227,8 @@
           <div id="downloads-linux" class="platform-panel" role="tabpanel" data-panel="linux" aria-labelledby="tab-linux" hidden>
             <p class="maintainers">Package maintainers: none yet</p>
             <h3>Introduction</h3>
-            <p>There is no Linux package, install script, or systemd unit. Source now builds library paths with the host path style, so a Linux absolute root is no longer rejected by the Windows-only check. That change has not been run on a Linux machine yet.</p>
-            <div class="note note-warn">Do not treat a Linux checkout as supported. Imports, Poppler, systemd, and a package still have to be proven on Linux before this tab can offer install steps.</div>
+            <p>There is no Linux package, install script, or systemd unit. Library path preview now uses the host path style. Naming and path regression tests pass on Linux under WSL with Node 24. That is path proof only, not a supported install.</p>
+            <div class="note note-warn">Do not treat a Linux checkout as supported. Poppler, a full app start, systemd, and a package still have to be proven on Linux before this tab can offer install steps.</div>
             <p>A later package would install under <code>/opt/Magarr</code>, keep configuration in <code>/var/lib/magarr</code>, and start with systemd, the same shape Sonarr uses. That package does not exist.</p>
           </div>
 

@@ -53,15 +53,19 @@ test('combined issue numbers do not match just their first issue', () => assert.
 test('supplement never silently replaces its parent issue', () => assert.equal(resolveRelease(release('The MagPi Issue 138 February 2024 Supplement [ENG / PDF]'), issues).decision, 'review'));
 test('contradictory language labels cannot establish an English match', () => assert.equal(resolveRelease(release('The MagPi Italian Issue 138 February 2024 [ENG / PDF]'), issues).decision, 'rejected'));
 
-test('Windows preview sanitizes reserved names, traversal and forbidden characters', () => {
-  const output = previewPath('C:\\Library', '..\\CON:<test>', { id: 'x', edition: '..\\US', coverLabel: '../January:2024', coverDate: '2024-01' });
-  assert.ok(output.startsWith('C:\\Library\\'));
+test('previewPath sanitizes reserved names, traversal and forbidden characters', () => {
+  const libraryRoot = process.platform === 'win32' ? 'C:\\Library' : '/tmp/magarr-library';
+  const output = previewPath(libraryRoot, '..\\CON:<test>', { id: 'x', edition: '..\\US', coverLabel: '../January:2024', coverDate: '2024-01' });
+  assert.ok(output.startsWith(libraryRoot + (process.platform === 'win32' ? '\\' : '/')));
   assert.equal(safeSegment('CON'), '_CON');
   assert.equal(safeSegment('..'), 'Unknown');
   assert.throws(() => previewPath('relative', 'Title', issues[0]));
-  assert.throws(() => previewPath('C:\\Library', 'Title', issues[0], '../pdf'));
+  assert.throws(() => previewPath(libraryRoot, 'Title', issues[0], '../pdf'));
 });
-test('stable IDs prevent filename collisions for same cover label', () => assert.notEqual(previewPath('C:\\Library', 'MagPi', issues[0]), previewPath('C:\\Library', 'MagPi', { ...issues[0], id: 'other' })));
+test('stable IDs prevent filename collisions for same cover label', () => {
+  const libraryRoot = process.platform === 'win32' ? 'C:\\Library' : '/tmp/magarr-library';
+  assert.notEqual(previewPath(libraryRoot, 'MagPi', issues[0]), previewPath(libraryRoot, 'MagPi', { ...issues[0], id: 'other' }));
+});
 test('retention policy fails closed if changed to delete or stop seeding', () => {
   validatePolicy(policy);
   for (const change of [{deleteTorrent:true},{deleteSourceFiles:true},{seedingTimeLimit:60},{importMode:'move'},{stopSeedingAfterImport:true},{mode:'live'}]) assert.throws(() => validatePolicy({...policy,...change}));

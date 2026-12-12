@@ -1,6 +1,6 @@
 # Windows public release plan
 
-**Status:** Windows unsigned public beta published (`v0.1.0-windows-beta`) with mainstream catalogue at https://magarr.media/catalogue/mainstream-v1.json. Linux phase 2: install helpers + ArrBridge smoke (`LINUX_ARR_BRIDGE_OK`); experimental tarball only—Windows remains the supported path. **No macOS.** Signing cert and clean-VM reboot remain owner gates.
+**Status:** Windows unsigned public beta published (`v0.1.0-windows-beta`) with mainstream catalogue at https://magarr.media/catalogue/mainstream-v1.json. Linux x64 tarball install is deployable (`v0.1.0-linux-experimental`, clean-room / ArrBridge / fixture Newznab proven). Windows remains the primary supported desktop path. **No macOS.** Signing cert, clean-VM reboot, and live Newznab credentials remain owner gates.
 
 ## Success criteria
 
@@ -43,7 +43,7 @@ Until those are true, do not mark Windows “done” and do not start a Linux in
 
 - Keep https://magarr.media/ in sync via FTPS (`deploy.local.json` local only).
 - Windows tab: real download link + checksum + requirements.
-- Linux tab: “coming after Windows” / experimental only—point at docs, not a fake .deb/.AppImage.
+- Linux tab: deployable x64 tarball link + honest limits (not a supported `.deb`/Docker image; live Newznab still owner-dependent).
 - macOS tab: permanently **out of scope** (not “coming soon”).
 - No fake Discord / donate / wiki / Docker Hub links.
 
@@ -53,10 +53,10 @@ Until those are true, do not mark Windows “done” and do not start a Linux in
 - Update README, personal-beta, distribution README, beta checklist gates as they close.
 - Tag a release when the installer is the approved public candidate.
 
-### 6. Only then: Linux installer phase
+### 6. Linux packaging (in progress after Windows beta)
 
-- Use [docs/linux-path.md](linux-path.md) and `scripts/linux-isolated-smoke.sh` as the starting evidence.
-- Productize Linux install (native package or documented tarball + service). Docker remains optional/experimental until proven.
+- Tarball install path is deployable; evidence in [docs/linux-installer.md](linux-installer.md) and [docs/linux-path.md](linux-path.md).
+- Live Newznab E2E needs owner credentials. A supported `.deb`/Docker image waits on that proof.
 - Still no macOS.
 
 ## Hard gates (may require owner)

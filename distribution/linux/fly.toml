@@ -1,0 +1,60 @@
+# Experimental Fly.io smoke for Magarr. Not a supported product image.
+# Do not link this from magarr.media. Windows remains the supported install.
+#
+# Run from the repository root so the Docker build context is the whole tree:
+#   fly deploy --config distribution/linux/fly.toml --dockerfile distribution/linux/Dockerfile.fly --remote-only --ha=false
+#
+# The Machine listens on 0.0.0.0:8787 for Fly Proxy only. Public ingress is
+# Fly's 80/443 proxy. This file does not bind a Windows Magarr service.
+#
+# Region: fra (Frankfurt). Johannesburg (jnb) still exists on 12 Dec 2026, but
+# Fly's 10 Dec 2026 consolidation moves jnb workloads to fra starting
+# 1 Feb 2027. A new volume should not be created in jnb.
+# Confirm with: fly platform regions
+
+app = "magarr-linux-smoke"
+primary_region = "fra"
+
+kill_signal = "SIGTERM"
+kill_timeout = 70
+
+[build]
+  dockerfile = "distribution/linux/Dockerfile.fly"
+
+[env]
+  MAGARR_PORT = "8787"
+  MAGARR_PDFINFO = "/usr/bin/pdfinfo"
+  NODE_ENV = "production"
+
+[http_service]
+  internal_port = 8787
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 20
+    hard_limit = 40
+
+# TCP only. HTTP checks require a 2xx response. Magarr returns 426 to
+# non-private peers until trustedProxies lists the Fly proxy address and
+# publicUrl is the https://<app>.fly.dev/ origin. A failing HTTP check would
+# block deploy before that owner step exists.
+[checks]
+  [checks.listen]
+    type = "tcp"
+    port = 8787
+    interval = "15s"
+    timeout = "5s"
+    grace_period = "60s"
+
+[mounts]
+  source = "magarr_data"
+  destination = "/data"
+  initial_size = "1gb"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"

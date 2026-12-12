@@ -230,7 +230,7 @@
             <h3>Introduction</h3>
             <p>The Linux x64 tarball install is deployable. Windows remains the primary supported desktop path. A <code>.deb</code> builder exists in source and is not a supported package.</p>
             <p><a class="download-link" href="https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-linux-experimental">Download Magarr 0.1.0 Linux x64 tarball</a></p>
-            <div class="note note-info">After extract, run <code>bash scripts/install-linux.sh --prefix "$HOME/magarr" --with-dotnet</code>. Clean-room install, the HTTP UI, ArrBridge parse, and fixture Newznab search are proven on Linux/WSL. Live Newznab credentials are still owner-dependent.</div>
+            <div class="note note-info">After extract, run <code>bash scripts/install-linux.sh --prefix "$HOME/magarr" --with-dotnet</code>. Clean-room install, the HTTP UI, ArrBridge parse, and fixture Newznab search are proven on Linux/WSL. Ubuntu needs <code>libicu</code> for ArrBridge. Live Newznab credentials are still owner-dependent.</div>
             <div class="note note-warn">Docker and a supported .deb are not claimed. The release tag is still <code>v0.1.0-linux-experimental</code>.</div>
             <p>Layout: application under <code>/opt/magarr</code> or <code>$HOME/magarr</code>, data under <code>/var/lib/magarr</code> or <code>$PREFIX/var</code>, optional systemd unit. Evidence: <a href="https://github.com/oceanmasterza/magarr/blob/main/docs/linux-installer.md">docs/linux-installer.md</a> and <a href="https://github.com/oceanmasterza/magarr/blob/main/docs/linux-path.md">docs/linux-path.md</a>.</p>
           </div>

@@ -55,8 +55,9 @@ sudo systemctl enable --now magarr
 ## Still open
 
 - Live Newznab search/import on Linux. That still needs owner-supplied indexer credentials.
-- A Docker image, and a supported `.deb` package.
-- Fly.io smoke under `distribution/linux/` and `scripts/fly-magarr-smoke.md`. Experimental only. It does not publish an image.
+- A published Docker image, and a supported `.deb` package. `distribution/linux/Dockerfile.install-smoke` is an install smoke only.
+- Fly.io / Render smoke under `distribution/linux/` and `scripts/fly-magarr-smoke.md` (owner Fly login required; not a published image).
+- Optional third-path proof: `scripts/linux-rootfs-smoke.sh` (Debian/Ubuntu minbase or alt-env fallback).
 
 The release tag stays `v0.1.0-linux-experimental`. The tarball install is deployable. It does not replace the Windows desktop installer.
 

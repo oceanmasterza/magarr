@@ -1,0 +1,36 @@
+# Experimental Render blueprint stub. Not a supported Magarr host.
+# Not wired from the repository root, so connecting this GitHub repo to Render
+# does not pick it up. Copy it to render.yaml at the repo root only when you
+# mean to create a service. Do not add a Render button on magarr.media.
+#
+# Uses the same image as Fly (distribution/linux/Dockerfile.fly):
+# - listens on MAGARR_PORT (8787 here), bind 0.0.0.0, volume at /data
+# - no ArrBridge / .NET runtime
+# - persistent disk (paid; starter instances often cannot attach a disk)
+#
+# Expected gap: Render's health check wants HTTP 200. Magarr returns 426 for
+# a non-private proxy peer until runtime/settings.json on the disk has
+# publicUrl set to the service https origin and trustedProxies set to that
+# proxy address. Treat a red health check as that policy, not as a crashed process.
+# Local proof inside the container is: curl -fsS http://127.0.0.1:8787/
+
+services:
+  - type: web
+    name: magarr-linux-smoke
+    runtime: docker
+    plan: starter
+    region: frankfurt
+    dockerfilePath: distribution/linux/Dockerfile.fly
+    dockerContext: .
+    healthCheckPath: /
+    envVars:
+      - key: MAGARR_PORT
+        value: "8787"
+      - key: MAGARR_PDFINFO
+        value: /usr/bin/pdfinfo
+      - key: NODE_ENV
+        value: production
+    disk:
+      name: magarr-data
+      mountPath: /data
+      sizeGB: 1

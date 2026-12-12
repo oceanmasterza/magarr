@@ -3,7 +3,7 @@
 Open a **new Agent chat** in this workspace (`C:\Dev\Magarr`) and paste:
 
 ```text
-Read AGENTS.md and docs/windows-public-release.md. Execute the Windows public-release plan with standing approval. Finish Windows first: public installer download + install + run, plus mainstream magazine catalogue on magarr.media. No macOS. Linux installer only after Windows is complete. Keep going until done or a hard gate.
+Read AGENTS.md and docs/windows-public-release.md. Execute with standing approval. Windows remains the primary supported desktop path (unsigned beta + magarr.media catalogue are live). Linux x64 tarball is deployable; keep hardening honestly. Live Newznab credentials, signing, and clean-VM are owner gates. No macOS. Keep going until done or a hard gate.
 ```
 
 Or click this Cursor prompt link (review before send):
@@ -25,6 +25,6 @@ This prior chat’s context is long (site hosting, DNS/SSL, Linux smoke). The ne
 
 ## Platform sequence
 
-1. **Windows** public installer + catalogue on magarr.media — current
-2. **Linux** installer — only after Windows success criteria met
+1. **Windows** public installer + catalogue on magarr.media — primary supported desktop path (signing / clean-VM still owner gates)
+2. **Linux** x64 tarball — deployable; live Newznab / supported `.deb` / Docker still open
 3. **macOS** — permanently out of scope

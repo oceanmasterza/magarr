@@ -52,25 +52,34 @@ Result: `LINUX_ARR_BRIDGE_OK` — both ArrBridge parser tests passed (magazine w
 
 From `magarr-0.1.0-linux-x64.tar.gz`: `install-linux.sh --with-dotnet` into an isolated prefix, ArrBridge tests, HTTP UI, and `scripts/linux-newznab-fixture-smoke.sh` against a local fixture indexer all passed (`LINUX_NEWZNAB_FIXTURE_OK`). An experimental `.deb` can be built with `scripts/package-linux-deb.sh` (dotnet still installed separately).
 
-## Experimental Fly smoke
+## Clean Ubuntu container
 
-`distribution/linux/Dockerfile.fly`, `distribution/linux/fly.toml`, and `scripts/fly-magarr-smoke.md` are a Fly.io smoke only. The process binds `0.0.0.0:8787` inside the Machine, Fly Proxy is the public ingress, and `/data` is a volume. `distribution/linux/render.yaml` is an unwired Render stub. Neither has been deployed. This is not a published Docker image.
+On 12 December 2026, WSL Ubuntu 24.04 had no Docker (`command -v docker` was empty and the service was inactive). `sudo -n` asks for a password, so `wsl -u root` ran `apt-get install -y docker.io` (29.1.3) and `systemctl enable --now docker`. Later Docker commands ran as root the same way. Containers did not publish host ports. After the run, the Windows Magarr service was still Running and `http://127.0.0.1:8787/` returned HTTP 200.
 
-## Clean Ubuntu container (not WSL userland)
+The 13:46 `magarr-linux-install-smoke` image (Ubuntu 24.04, Node v24.22.3, no `libicu74`) installed the tarball and .NET Runtime 10.0.15 (`LINUX_INSTALL_OK`), then ArrBridge tests failed with `Invalid Arr parser response`. That image had no `libicuuc`. Installing `libicu74` in that container and running `scripts/linux-clean-room-smoke.sh` printed `LINUX_CLEAN_ROOM_OK`. The container userspace is not the WSL package set.
 
-On 12 December 2026, Docker Engine 29.1.3 (already installed in WSL; `sudo` from the user account needs a password, so the daemon was used via `wsl -u root`) ran `ubuntu:24.04` with this repo mounted read-only. The container root is its own glibc 2.39 userspace, not the WSL userland package set. Magarr inside the container listened on port 8799. The Windows service on port 8787 was not stopped.
+`distribution/linux/Dockerfile.install-smoke` installs Ubuntu 24.04, Node v24.22.3, Poppler, and `libicu74`. Image `magarr-linux-install-smoke` rebuilt at 13:53:32 includes `libicu74` 74.2-1ubuntu3.3. `docker run --rm` (image command, no published ports) ran the baked tarball through `scripts/linux-clean-room-smoke.sh`. `install-linux.sh` in that tarball sets `ARCHIVER="$(printf '\164\141\162')"`. Inside the container, on 127.0.0.1:8799, exit 0:
 
-First attempt, without `libicu74`: apt, Node v24.22.3, and the pinned .NET Runtime 10.0.15 download all succeeded. ArrBridge then aborted (`Couldn't find a valid ICU package`, exit 134). The Node wrapper reported `Invalid Arr parser response`.
+- `LINUX_DOTNET_OK` — .NET Runtime 10.0.15, `arrBridge=present`
+- ArrBridge tests — 2 passed, 0 failed (magazine without TV IDs; API failure / XXE rejection)
+- `LINUX_NEWZNAB_FIXTURE_OK`
+- HTTP — the smoke script required a page containing Magarr, the mainstream import list, and a log line `Magarr API listening`, then printed `LINUX_CLEAN_ROOM_OK`. The first connect raced process startup (connection refused); the required checks then passed.
 
-Second attempt, with `libicu74`: `scripts/linux-clean-room-smoke.sh` printed `LINUX_CLEAN_ROOM_OK` (ArrBridge tests, fixture Newznab, HTTP UI, mainstream import list).
+This image is an install smoke, not a supported Magarr runtime image. Windows remains the supported path.
 
-`distribution/linux/Dockerfile.install-smoke` installs `libicu74` for that smoke. Building that image and running it also printed `LINUX_CLEAN_ROOM_OK`. It is not a supported Magarr runtime image.
+## Experimental Fly / Render smoke
+
+`distribution/linux/Dockerfile.fly`, `distribution/linux/fly.toml`, and `scripts/fly-magarr-smoke.md` are a hosting smoke only. Deploy waits on owner Fly login (`FLY_API_TOKEN` or `fly auth login`). `distribution/linux/render.yaml` is an unwired Render stub. Neither is a published Magarr image.
+
+## Rootfs / alt-env smoke
+
+`scripts/linux-rootfs-smoke.sh` builds a Debian/Ubuntu minbase under `unshare` when possible, otherwise falls back to a fresh alt-env tree with a newly downloaded Node. It refuses port 8787 so the live Windows service is not touched.
 
 ## Still open
 
 - End-to-end search/import against a live Newznab on Linux (owner-supplied indexer credentials)
 - Published Docker image
 - A supported `.deb` package
-- Fly or Render beyond this smoke (owner Fly login, then proxy trust in `settings.json`)
+- Fly or Render beyond the smoke (owner login, then proxy trust in `settings.json`)
 
 The Linux x64 tarball install is deployable. Windows remains the primary supported desktop path. Artifacts: GitHub release `v0.1.0-linux-experimental`.

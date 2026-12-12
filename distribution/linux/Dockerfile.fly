@@ -1,0 +1,50 @@
+# Experimental Fly.io / Render smoke image for Magarr on Linux.
+# Not a supported Magarr product image. Do not publish it as a Docker Hub
+# install path, and do not link it from magarr.media. Windows remains the
+# supported install.
+#
+# Build context is the repository root (see .dockerignore):
+#   docker build -f distribution/linux/Dockerfile.fly -t magarr-linux-fly-smoke .
+#
+# The process binds 0.0.0.0:8787 so a platform proxy can reach it. That listen
+# address is inside the container. It does not bind a Windows Magarr service.
+#
+# .dockerignore ships runtime/arr-bridge and excludes the rest of runtime/
+# (no Windows sqlite, token, or dotnet). The entrypoint copies ArrBridge and
+# the pinned Linux .NET runtime onto the /data volume. Indexer parsing is
+# still not proven against a live Newznab in this smoke.
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates curl xz-utils python3 rsync poppler-utils iproute2 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Same Node 24 build used by the Linux install-smoke image.
+RUN curl -fsSL https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-x64.tar.xz \
+    | tar -xJ -C /usr/local --strip-components=1
+
+RUN useradd --system --home /data --no-create-home --shell /usr/sbin/nologin magarr
+
+WORKDIR /opt/magarr
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts
+COPY . .
+RUN apt-get update && apt-get install -y --no-install-recommends libicu74 \
+    && rm -rf /var/lib/apt/lists/* \
+    && find scripts distribution/linux -name '*.sh' -exec sed -i 's/\r$//' {} + \
+    && chmod +x scripts/*.sh distribution/linux/*.sh \
+    && chmod -R a+rX /opt/magarr \
+    && bash scripts/install-linux-dotnet.sh --prefix /opt/magarr-dotnet
+
+ENV NODE_ENV=production
+ENV MAGARR_PORT=8787
+ENV MAGARR_PDFINFO=/usr/bin/pdfinfo
+EXPOSE 8787
+
+# Local process check only. Fly Proxy's public hostname is a separate step:
+# Magarr returns 426 to non-private peers until trustedProxies is set.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+  CMD curl -fsS -o /dev/null http://127.0.0.1:${MAGARR_PORT:-8787}/ || exit 1
+
+ENTRYPOINT ["bash", "/opt/magarr/distribution/linux/fly-entrypoint.sh"]

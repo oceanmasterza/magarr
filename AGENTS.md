@@ -8,7 +8,7 @@
 
 1. Keep the Windows download + install + run path working and documented.
 2. Keep the mainstream catalogue on **https://magarr.media/** in sync (metadata only—not user library PDFs).
-3. Linux: experimental tarball (`v0.1.0-linux-experimental`) + ArrBridge smoke done; next is live Newznab E2E then `.deb`/Docker only if proven. **Do not build or support macOS.**
+3. Linux: x64 tarball install is deployable (`v0.1.0-linux-experimental` + clean-room / ArrBridge / fixture Newznab smoke). Windows remains the primary supported desktop path. Next is live Newznab E2E (owner credentials), then a supported `.deb`/Docker only if proven. **Do not build or support macOS.**
 
 ## Standing rules
 
@@ -17,7 +17,7 @@
 - Never delete torrents, stop seeding, move, or modify original media.
 - Imports are separate verified copies only.
 - Do not fake installer buttons, Discord, donate, wiki, or package links on the site.
-- Do not claim Docker/Linux packages as supported until proven. Experimental Linux tarball + ArrBridge fixture smoke exist; Windows remains the supported path.
+- Do not claim Docker or a `.deb` as supported until proven. The Linux x64 tarball install is deployable; Windows remains the primary supported desktop path.
 - macOS is permanently out of scope.
 
 ## Where things live
@@ -28,7 +28,7 @@
 | Marketing site | `site/` → publish with `scripts/Publish-Site.ps1` → https://magarr.media/ |
 | Site deploy secrets | local `deploy.local.json` (gitignored); template `deploy.local.example.json` |
 | Site publish notes | [docs/website.md](docs/website.md) |
-| Linux WSL path/smoke evidence | [docs/linux-path.md](docs/linux-path.md), `scripts/linux-isolated-smoke.sh` |
+| Linux install docs / smoke | [docs/linux-installer.md](docs/linux-installer.md), [docs/linux-path.md](docs/linux-path.md), `scripts/linux-clean-room-smoke.sh` |
 | Windows setup (dev/source) | [docs/windows-setup.md](docs/windows-setup.md) |
 | Personal beta status | [docs/personal-beta-release.md](docs/personal-beta-release.md) |
 | Open beta gates | [docs/beta-checklist.md](docs/beta-checklist.md) |
@@ -49,4 +49,4 @@
 
 Use:
 
-> Read `AGENTS.md` and `docs/windows-public-release.md`. Execute the Windows public-release plan with standing approval. Do not support macOS. Linux installer is after Windows is complete.
+> Read `AGENTS.md` and `docs/windows-public-release.md`. Execute with standing approval. Windows remains the primary supported desktop path. Linux x64 tarball is deployable; live Newznab credentials, signing, and clean-VM remain owner gates. Do not support macOS.

@@ -71,9 +71,15 @@ This image is an install smoke, not a supported Magarr runtime image. Windows re
 
 `distribution/linux/Dockerfile.fly`, `distribution/linux/fly.toml`, and `scripts/fly-magarr-smoke.md` are a hosting smoke only. Deploy waits on owner Fly login (`FLY_API_TOKEN` or `fly auth login`). `distribution/linux/render.yaml` is an unwired Render stub. Neither is a published Magarr image.
 
-## Rootfs / alt-env smoke
+## Rootfs smoke (different glibc)
 
-`scripts/linux-rootfs-smoke.sh` builds a Debian/Ubuntu minbase under `unshare` when possible, otherwise falls back to a fresh alt-env tree with a newly downloaded Node. It refuses port 8787 so the live Windows service is not touched.
+On 12 December 2026, `scripts/linux-rootfs-smoke.sh` refused port 8787. `sudo -n` cannot install packages. User-namespace `debootstrap` of Debian bookworm stopped while extracting packages because `tar` could not chown. The script downloaded Ubuntu 22.04.5 base into `$HOME/magarr-rootfs-smoke` and ran the install with `PATH` limited to that rootfs (`/usr/local/bin:/usr/bin:/bin`).
+
+The WSL host was Ubuntu 24.04, glibc 2.39. The rootfs reported Ubuntu 22.04.5 LTS, glibc 2.35. Node was the rootfs `/usr/local/bin/node` v24.22.3. Poppler was the rootfs `pdfinfo` 22.02.0. `install-linux.sh --with-dotnet` installed .NET Runtime 10.0.15.
+
+Result: `LINUX_ROOTFS_SMOKE_OK` on `127.0.0.1:8807` — ArrBridge tests 2 passed / 0 failed, the HTTP page contained Magarr, and the mainstream import list was present. The smoke process was stopped afterward. Windows Magarr stayed Running and `http://127.0.0.1:8787/` returned HTTP 200.
+
+This checks glibc and package differences. It is not a supported install path. If no rootfs can be built, the script falls back to a fresh `$HOME/magarr-alt-env-*` tree and a newly downloaded Node, reading the application archive from `$HOME` only.
 
 ## Still open
 

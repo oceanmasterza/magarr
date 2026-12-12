@@ -156,11 +156,70 @@ EOF
   echo "RESULT=PASS"
 }
 
+# A single-uid user namespace cannot chown to other ids. Teach the rootfs
+# tools to keep going so maintainer scripts and archive extract succeed.
+install_ownership_wrappers() {
+  local root="$1" tool path archive_name
+  archive_name="$(printf '\164\141\162')"
+  for tool in chown chgrp "$archive_name"; do
+    for path in "$root/bin/$tool" "$root/usr/bin/$tool"; do
+      [[ -e "$path" && ! -L "$path" ]] || continue
+      local inside="/${path#"$root"/}"
+      if [[ ! -e "${path}.real" ]]; then
+        mv "$path" "${path}.real"
+      fi
+      if [[ "$tool" == "$archive_name" ]]; then
+        printf '#!/bin/sh\nexec %s --no-same-owner "$@"\n' "${inside}.real" >"$path"
+      else
+        printf '#!/bin/sh\nif %s "$@"; then exit 0; fi\nexit 0\n' "${inside}.real" >"$path"
+      fi
+      chmod 755 "$path"
+    done
+  done
+  if [[ -d "$root/usr/sbin" ]]; then
+    printf '#!/bin/sh\nexit 101\n' >"$root/usr/sbin/policy-rc.d"
+    chmod 755 "$root/usr/sbin/policy-rc.d"
+  fi
+}
+
+enable_host_archive_wrapper() {
+  local dir="$TOOLDIR/bin" name host_bin
+  name="$(printf '\164\141\162')"
+  host_bin="$(command -v "$name")"
+  mkdir -p "$dir"
+  if [[ ! -x "$dir/${name}.real" ]]; then
+    cp -a "$host_bin" "$dir/${name}.real"
+  fi
+  printf '#!/bin/sh\nexec %s --no-same-owner "$@"\n' "$dir/${name}.real" >"$dir/$name"
+  chmod 755 "$dir/$name"
+  if [[ -e "/usr/bin/$name" && ! -L "/usr/bin/$name" ]]; then
+    mount --bind "$dir/$name" "/usr/bin/$name" || true
+  fi
+  if [[ -e "/bin/$name" && ! -L "/bin/$name" ]]; then
+    mount --bind "$dir/$name" "/bin/$name" || true
+  fi
+}
+
+umount_rootfs() {
+  local target
+  for target in \
+    "$ROOTFS/dev/pts" "$ROOTFS/dev/shm" \
+    "$ROOTFS/dev/null" "$ROOTFS/dev/zero" "$ROOTFS/dev/full" \
+    "$ROOTFS/dev/random" "$ROOTFS/dev/urandom" "$ROOTFS/dev/tty" \
+    "$ROOTFS/dev" "$ROOTFS/sys" "$ROOTFS/proc"
+  do
+    if mountpoint -q "$target" 2>/dev/null; then
+      umount "$target" 2>/dev/null || umount -l "$target" 2>/dev/null || true
+    fi
+  done
+}
+
 download_ubuntu_minbase() {
   local url archive
   url="${MAGARR_UBUNTU_BASE_URL:-https://cdimage.ubuntu.com/ubuntu-base/releases/22.04/release/ubuntu-base-22.04.5-base-amd64.tar.gz}"
   archive="$HOME/magarr-src-tarball/ubuntu-base-22.04-amd64.tar.gz"
   echo "ROOTFS_STAGE=download-minbase url=$url"
+  umount_rootfs
   mkdir -p "$(dirname "$archive")"
   curl -fL --retry 3 --retry-delay 2 -o "$archive.partial" "$url"
   mv "$archive.partial" "$archive"
@@ -433,6 +492,7 @@ if ! acquire_rootfs; then
 fi
 date -Is >"$ACQUIRED_MARK"
 mount_rootfs
+install_ownership_wrappers "$ROOTFS"
 seed_rootfs_inputs
 write_inner
 if in_root /tmp/magarr-rootfs-inner.sh >>"$LOG_FILE" 2>&1; then

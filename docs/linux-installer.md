@@ -49,6 +49,7 @@ sudo systemctl enable --now magarr
 - `LINUX_ARR_BRIDGE_OK` — pinned .NET Runtime + ArrBridge fixture parse on Linux/WSL
 - `LINUX_NEWZNAB_FIXTURE_OK` — Newznab client + ArrBridge against a local fixture indexer
 - `LINUX_CLEAN_ROOM_OK` — release tarball install into a clean prefix, with ArrBridge tests, fixture Newznab, and the HTTP UI
+- `LINUX_ROOTFS_SMOKE_OK` — Ubuntu 22.04.5 minbase (glibc 2.35) against the WSL Ubuntu 24.04 user environment (glibc 2.39): `install-linux.sh --with-dotnet`, ArrBridge tests, and HTTP. Not a supported path.
 - GitHub release: `v0.1.0-linux-experimental` (`magarr-0.1.0-linux-x64.tar.gz` + `.sha256`)
 - `.deb` builder: `scripts/package-linux-deb.sh` (not a supported package path)
 
@@ -57,7 +58,7 @@ sudo systemctl enable --now magarr
 - Live Newznab search/import on Linux. That still needs owner-supplied indexer credentials.
 - A published Docker image, and a supported `.deb` package. `distribution/linux/Dockerfile.install-smoke` is an install smoke only.
 - Fly.io / Render smoke under `distribution/linux/` and `scripts/fly-magarr-smoke.md` (owner Fly login required; not a published image).
-- Optional third-path proof: `scripts/linux-rootfs-smoke.sh` (Debian/Ubuntu minbase or alt-env fallback).
+- `scripts/linux-rootfs-smoke.sh` records the glibc difference above. debootstrap in a single-uid user namespace still cannot chown, so that run used the downloaded Ubuntu minbase.
 
 The release tag stays `v0.1.0-linux-experimental`. The tarball install is deployable. It does not replace the Windows desktop installer.
 

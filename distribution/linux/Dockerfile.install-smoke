@@ -1,0 +1,26 @@
+# Clean Ubuntu proof for Magarr Linux tarball install.
+# Not a supported Magarr runtime image — install-smoke only.
+# Build context: repository root
+#   docker build -f distribution/linux/Dockerfile.install-smoke -t magarr-linux-install-smoke .
+#   docker run --rm magarr-linux-install-smoke
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates curl ca-certificates xz-utils python3 rsync tar \
+    poppler-utils \
+    && rm -rf /var/lib/apt/lists/*
+
+# Node 24 (official binary)
+RUN curl -fsSL https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-x64.tar.xz \
+    | tar -xJ -C /usr/local --strip-components=1
+
+WORKDIR /src
+COPY . /src
+RUN sed -i 's/\r$//' scripts/*.sh && chmod +x scripts/*.sh \
+ && bash scripts/package-linux-tarball.sh
+
+ENV MAGARR_REBUILD_TARBALL=0
+ENV MAGARR_PORT=8799
+ENV MAGARR_LINUX_TARBALL=/src/output/magarr-0.1.0-linux-x64.tar.gz
+CMD ["bash", "scripts/linux-clean-room-smoke.sh"]

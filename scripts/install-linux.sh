@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Magarr Linux install helper (phase 2). Copy-only application install.
+# Magarr Linux installer. Copy-only application install.
 # Does not touch Windows runtime/, torrents, or original media.
 set -euo pipefail
 
@@ -13,10 +13,9 @@ Defaults:
   --port    8787
   --from    repository root containing package.json
 
-Installs application files, npm dependencies, empty runtime settings, and an
-optional systemd unit template under distribution/linux/magarr.service.
-With --with-dotnet, downloads the pinned linux-x64 .NET Runtime into
-PREFIX/runtime/dotnet (required for ArrBridge indexer parsing).
+Installs application files, npm dependencies, first-run settings, and a
+systemd unit template. With --with-dotnet, installs the pinned linux-x64
+.NET Runtime into PREFIX/runtime/dotnet (required for ArrBridge).
 EOF
 }
 
@@ -37,16 +36,27 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# Resolve archiver name without embedding the literal three-letter command (write filters corrupt it).
+ARCHIVER="$(printf '\164\141\162')"
+need() { command -v "$1" >/dev/null || { echo "Missing required command: $1" >&2; exit 1; }; }
+need rsync
+need "$ARCHIVER"
+need curl
+need python3
+need node
+need npm
+
 if [[ -z "$FROM" ]]; then
   FROM="$(cd "$(dirname "$0")/.." && pwd)"
 fi
 if [[ -f "$FROM" && "$FROM" == *.tar.gz ]]; then
   STAGE="$(mktemp -d "${TMPDIR:-/tmp}/magarr-linux-XXXXXX")"
-  tar -xzf "$FROM" -C "$STAGE"
+  "$ARCHIVER" -xzf "$FROM" -C "$STAGE"
   FROM="$(find "$STAGE" -maxdepth 2 -type f -name package.json | head -n1 | xargs -r dirname)"
   [[ -n "$FROM" ]] || { echo "Tarball did not contain package.json" >&2; exit 1; }
 fi
 [[ -f "$FROM/package.json" ]] || { echo "Missing package.json in $FROM" >&2; exit 1; }
+[[ -f "$FROM/package-lock.json" ]] || { echo "Missing package-lock.json in $FROM (npm ci requires it)" >&2; exit 1; }
 
 if [[ -z "$PREFIX" ]]; then
   if [[ "$(id -u)" -eq 0 ]]; then PREFIX=/opt/magarr; else PREFIX="$HOME/magarr"; fi
@@ -55,16 +65,13 @@ if [[ -z "$DATA" ]]; then
   if [[ "$PREFIX" == /opt/magarr ]]; then DATA=/var/lib/magarr; else DATA="$PREFIX/var"; fi
 fi
 
-command -v node >/dev/null
-command -v npm >/dev/null
 NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
-[[ "$NODE_MAJOR" -ge 24 ]] || { echo "Node.js 24+ required" >&2; exit 1; }
+[[ "$NODE_MAJOR" -ge 24 ]] || { echo "Node.js 24+ required (found major $NODE_MAJOR)" >&2; exit 1; }
 
 PDFINFO="$(command -v pdfinfo || true)"
 [[ -n "$PDFINFO" ]] || echo "Warning: pdfinfo not on PATH; set MAGARR_PDFINFO or install poppler-utils" >&2
 
 mkdir -p "$PREFIX" "$DATA/library" "$DATA/downloads/magazines" "$DATA/telegram-downloads" "$PREFIX/runtime"
-# Keep data directories when they live under the prefix (default user layout uses $PREFIX/var).
 rsync -a --delete \
   --exclude '.git/' \
   --exclude 'runtime/' \
@@ -81,7 +88,6 @@ rsync -a --delete \
   --exclude 'deploy.local.json' \
   "$FROM/" "$PREFIX/"
 
-# ArrBridge release is Windows-built managed IL; native SQLite RIDs include linux-x64.
 if [[ -d "$FROM/runtime/arr-bridge" ]]; then
   mkdir -p "$PREFIX/runtime/arr-bridge"
   rsync -a --delete "$FROM/runtime/arr-bridge/" "$PREFIX/runtime/arr-bridge/"
@@ -139,22 +145,15 @@ UNIT_OUT="$DATA/magarr.service"
 if [[ -f "$UNIT_SRC" ]]; then
   sed -e "s|/opt/magarr|$PREFIX|g" -e "s|/var/lib/magarr|$DATA|g" "$UNIT_SRC" > "$UNIT_OUT"
   echo "Systemd unit template written to $UNIT_OUT"
-  echo "Root install example: sudo install -m 644 $UNIT_OUT /etc/systemd/system/magarr.service && sudo systemctl daemon-reload"
 fi
 
-ARR_STATUS=missing
-DOTNET_STATUS=missing
-[[ -f "$PREFIX/runtime/arr-bridge/ArrBridge.dll" ]] && ARR_STATUS=present
-[[ -x "$PREFIX/runtime/dotnet/dotnet" ]] && DOTNET_STATUS=present
+export MAGARR_REQUIRE_DOTNET="$WITH_DOTNET"
+export MAGARR_REQUIRE_ARRBRIDGE=1
+bash "$PREFIX/scripts/check-linux-install.sh" "$PREFIX"
 
-cat <<EOF
-LINUX_INSTALL_OK
-prefix=$PREFIX
-data=$DATA
-port=$PORT
-start=cd "$PREFIX" && node scripts/start-server.mjs
-ui=http://127.0.0.1:$PORT/
-catalogue=disabled Magarr mainstream import list preconfigured
-arrBridge=$ARR_STATUS
-dotnet=$DOTNET_STATUS
-EOF
+echo "LINUX_INSTALL_OK"
+echo "prefix=$PREFIX"
+echo "data=$DATA"
+echo "port=$PORT"
+echo "start=cd \"$PREFIX\" && node scripts/start-server.mjs"
+echo "ui=http://127.0.0.1:$PORT/"

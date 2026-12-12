@@ -1,6 +1,6 @@
-# Linux installer (phase 2)
+# Linux installer
 
-Starts after the [Windows public beta](windows-public-release.md). macOS remains out of scope.
+The Linux x64 tarball install is deployable. Windows remains the primary supported desktop path. macOS remains out of scope. See the [Windows public beta](windows-public-release.md).
 
 ## Layout
 
@@ -46,13 +46,15 @@ sudo systemctl enable --now magarr
 - `LINUX_PHASE2_INSTALL_OK` — user-prefix install + HTTP + mainstream import list
 - `LINUX_ARR_BRIDGE_OK` — pinned .NET Runtime + ArrBridge fixture parse on Linux/WSL
 - `LINUX_NEWZNAB_FIXTURE_OK` — Newznab client + ArrBridge against a local fixture indexer
-- Experimental GitHub release: `v0.1.0-linux-experimental` (`magarr-0.1.0-linux-x64.tar.gz`)
-- Experimental `.deb` builder: `scripts/package-linux-deb.sh` (not a supported package path)
+- `LINUX_CLEAN_ROOM_OK` — release tarball install into a clean prefix, with ArrBridge tests, fixture Newznab, and the HTTP UI
+- GitHub release: `v0.1.0-linux-experimental` (`magarr-0.1.0-linux-x64.tar.gz` + `.sha256`)
+- `.deb` builder: `scripts/package-linux-deb.sh` (not a supported package path)
 
 ## Still open
 
-- Live Newznab search/import with real indexer credentials on Linux
-- Docker image only after that proof
-- Promoting `.deb`/tarball from experimental to supported
+- Live Newznab search/import on Linux. That still needs owner-supplied indexer credentials.
+- A Docker image, and a supported `.deb` package.
+
+The release tag stays `v0.1.0-linux-experimental`. The tarball install is deployable. It does not replace the Windows desktop installer.
 
 Preservation rules are unchanged: no torrent deletion, no source moves, imports are verified copies only.

@@ -1,12 +1,12 @@
 # Magarr
 
-Windows-first magazine automation (*Arr-style). **macOS is not supported.** Linux packaging comes only after the Windows public installer path is finished.
+Windows-first magazine automation (*Arr-style). **macOS is not supported.** The Linux x64 tarball install is deployable; Windows remains the primary supported desktop path.
 
 Website: https://magarr.media/. Source: https://github.com/oceanmasterza/magarr.
 
 **Agents / new chats:** start at [START-HERE.md](START-HERE.md) → [AGENTS.md](AGENTS.md) → [Windows public release plan](docs/windows-public-release.md).
 
-Status: Personal beta accepted on 3 December 2026. Public **unsigned** Windows x64 beta installer: [v0.1.0-windows-beta](https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-windows-beta). Mainstream catalogue seed: https://magarr.media/catalogue/mainstream-v1.json. See [personal-beta release notes](docs/personal-beta-release.md), [Windows public release plan](docs/windows-public-release.md), and [completion gates](docs/beta-checklist.md). Linux installer is phase 2; macOS is out of scope.
+Status: Personal beta accepted on 3 December 2026. Public **unsigned** Windows x64 beta installer: [v0.1.0-windows-beta](https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-windows-beta). Mainstream catalogue seed: https://magarr.media/catalogue/mainstream-v1.json. See [personal-beta release notes](docs/personal-beta-release.md), [Windows public release plan](docs/windows-public-release.md), and [completion gates](docs/beta-checklist.md). Linux x64 tarball: [v0.1.0-linux-experimental](https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-linux-experimental) ([installer notes](docs/linux-installer.md)). Live Newznab credentials on Linux remain owner-dependent. macOS is out of scope.
 
 - [START-HERE / next chat](START-HERE.md)
 - [AGENTS handoff](AGENTS.md)

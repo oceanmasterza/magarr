@@ -54,8 +54,8 @@ From `magarr-0.1.0-linux-x64.tar.gz`: `install-linux.sh --with-dotnet` into an i
 
 ## Still open
 
-- End-to-end search/import against a **live** Newznab (owner credentials) on Linux
-- Published Docker image after that proof
-- Claiming the `.deb` / tarball as supported (Windows remains supported)
+- End-to-end search/import against a live Newznab on Linux (owner-supplied indexer credentials)
+- Published Docker image
+- A supported `.deb` package
 
-Experimental artifacts: GitHub release `v0.1.0-linux-experimental`.
+The Linux x64 tarball install is deployable. Windows remains the primary supported desktop path. Artifacts: GitHub release `v0.1.0-linux-experimental`.

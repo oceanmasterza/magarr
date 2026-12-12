@@ -221,31 +221,32 @@
             </ol>
             <details class="advanced">
               <summary>Advanced setup</summary>
-              <p>Source installs remain available for development. LAN access and HTTPS are configured in the app after it is running. Linux packaging comes after this Windows beta; macOS is out of scope.</p>
+              <p>Source installs remain available for development. LAN access and HTTPS are configured in the app after it is running. The Linux x64 tarball is a deployable install; Windows remains the primary supported desktop path. macOS is out of scope.</p>
             </details>
           </div>
 
           <div id="downloads-linux" class="platform-panel" role="tabpanel" data-panel="linux" aria-labelledby="tab-linux" hidden>
-            <p class="maintainers">Package maintainers: none yet</p>
+            <p class="maintainers">Package maintainers: Magarr contributors</p>
             <h3>Introduction</h3>
-            <p>Linux is experimental. An application tarball and install scripts exist after the Windows public beta. A generated .deb builder exists in source but is not a supported package. Windows remains the supported install.</p>
-            <p><a class="download-link" href="https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-linux-experimental">Download Magarr 0.1.0 Linux x64 experimental tarball</a></p>
-            <div class="note note-warn">Experimental only—not the supported path. After extract, run <code>bash scripts/install-linux.sh --prefix "$HOME/magarr" --with-dotnet</code>. Install, HTTP UI, ArrBridge parse, and fixture Newznab search are proven on Linux/WSL. Live indexer credentials, Docker, and a supported .deb are not claimed yet.</div>
-            <p>Intended layout: application under <code>/opt/magarr</code>, data under <code>/var/lib/magarr</code>, optional systemd unit. Evidence: <a href="https://github.com/oceanmasterza/magarr/blob/main/docs/linux-path.md">docs/linux-path.md</a>.</p>
+            <p>The Linux x64 tarball install is deployable. Windows remains the primary supported desktop path. A <code>.deb</code> builder exists in source and is not a supported package.</p>
+            <p><a class="download-link" href="https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-linux-experimental">Download Magarr 0.1.0 Linux x64 tarball</a></p>
+            <div class="note note-info">After extract, run <code>bash scripts/install-linux.sh --prefix "$HOME/magarr" --with-dotnet</code>. Clean-room install, the HTTP UI, ArrBridge parse, and fixture Newznab search are proven on Linux/WSL. Live Newznab credentials are still owner-dependent.</div>
+            <div class="note note-warn">Docker and a supported .deb are not claimed. The release tag is still <code>v0.1.0-linux-experimental</code>.</div>
+            <p>Layout: application under <code>/opt/magarr</code> or <code>$HOME/magarr</code>, data under <code>/var/lib/magarr</code> or <code>$PREFIX/var</code>, optional systemd unit. Evidence: <a href="https://github.com/oceanmasterza/magarr/blob/main/docs/linux-installer.md">docs/linux-installer.md</a> and <a href="https://github.com/oceanmasterza/magarr/blob/main/docs/linux-path.md">docs/linux-path.md</a>.</p>
           </div>
 
           <div id="downloads-macos" class="platform-panel" role="tabpanel" data-panel="macos" aria-labelledby="tab-macos" hidden>
             <p class="maintainers">Package maintainers: none</p>
             <h3>Introduction</h3>
             <p>macOS is permanently out of scope. Magarr will not ship a Mac app, zip, Homebrew formula, or codesign step.</p>
-            <div class="note note-warn">No Mac build is planned. Use Windows (supported) or the experimental Linux tarball on the Linux tab.</div>
+            <div class="note note-warn">No Mac build is planned. Use Windows, the primary supported desktop path, or the Linux x64 tarball on the Linux tab.</div>
           </div>
 
           <div id="downloads-nas" class="platform-panel" role="tabpanel" data-panel="nas" aria-labelledby="tab-nas" hidden>
             <p class="maintainers">Package maintainers: none yet</p>
             <h3>Introduction</h3>
             <p>There is no Synology package and no QNAP package. Those *Arr packages are maintained outside the app teams, and nobody has taken Magarr up.</p>
-            <div class="note note-info">A NAS install would wait on a supported Linux package or Docker image. Only an experimental Linux tarball exists today.</div>
+            <div class="note note-info">A NAS install would wait on a supported package or Docker image. A deployable Linux x64 tarball exists; it is not a NAS package.</div>
           </div>
 
           <div id="downloads-docker" class="platform-panel" role="tabpanel" data-panel="docker" aria-labelledby="tab-docker" hidden>

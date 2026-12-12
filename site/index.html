@@ -228,9 +228,9 @@
           <div id="downloads-linux" class="platform-panel" role="tabpanel" data-panel="linux" aria-labelledby="tab-linux" hidden>
             <p class="maintainers">Package maintainers: none yet</p>
             <h3>Introduction</h3>
-            <p>Linux packaging comes after the Windows public installer is finished. There is no Linux package, install script, or systemd unit yet. Library paths, Poppler inspection, and an isolated Magarr HTTP start have been proven on Linux under WSL with Node 24. That is smoke evidence, not a supported install.</p>
-            <div class="note note-warn">Do not treat a Linux checkout as supported. Indexer parsing still needs a Linux .NET runtime, and systemd plus a package are not written yet.</div>
-            <p>A later package would install under <code>/opt/Magarr</code>, keep configuration in <code>/var/lib/magarr</code>, and start with systemd, the same shape Sonarr uses. That package does not exist.</p>
+            <p>Linux packaging is underway after the Windows public beta. Source includes <code>scripts/install-linux.sh</code>, <code>scripts/package-linux-tarball.sh</code>, and a systemd unit template under <code>distribution/linux/</code>. There is no .deb/.rpm on this page yet.</p>
+            <div class="note note-warn">Experimental only. Use Windows for the supported install. Linux still needs a proven .NET ArrBridge host before indexer search/import is claimed.</div>
+            <p>Intended layout: application under <code>/opt/magarr</code>, data under <code>/var/lib/magarr</code>, optional systemd unit. Smoke evidence: <a href="https://github.com/oceanmasterza/magarr/blob/main/docs/linux-path.md">docs/linux-path.md</a>.</p>
           </div>
 
           <div id="downloads-macos" class="platform-panel" role="tabpanel" data-panel="macos" aria-labelledby="tab-macos" hidden>

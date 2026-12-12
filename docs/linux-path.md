@@ -31,8 +31,19 @@ On 12 December 2026, `scripts/linux-isolated-smoke.sh` copied the tree into `~/m
 
 Result: `LINUX_SMOKE_OK` — HTTP returned the Magarr page and the log showed `Magarr API listening at http://127.0.0.1:8791`. The process was stopped after the check. Arr indexer parsing still needs a Linux `runtime/dotnet` host before search/import is proven on Linux.
 
+## Installer scaffolding (12 December 2026)
+
+After the Windows unsigned beta published, phase 2 helpers landed:
+
+- `scripts/install-linux.sh` — application copy + `npm ci` + first-run settings/import list
+- `scripts/package-linux-tarball.sh` — source tarball without Windows `runtime/`
+- `distribution/linux/magarr.service` — systemd unit template
+- [linux-installer.md](linux-installer.md)
+
+WSL user-prefix install via `scripts/linux-install-smoke.sh` wrote `LINUX_PHASE2_INSTALL_OK` with Magarr listening and the disabled magarr.media mainstream import list present.
+
 ## Still open
 
 - Linux `runtime/dotnet` for ArrBridge indexer parsing
-- systemd unit and package layout
+- Published `.deb` / GitHub Linux release asset after ArrBridge proof
 - Published Docker image after search/import is proven on Linux

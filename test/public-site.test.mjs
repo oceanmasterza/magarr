@@ -23,7 +23,9 @@ test('public site has the Arr page sections and working platform tabs', async ()
   assert.match(await read('robots.txt'), /Sitemap: https:\/\/magarr\.media\/sitemap\.xml/);
   assert.match(await read('sitemap.xml'), /https:\/\/magarr\.media\//);
   assert.match(html, /M5 6h10a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3H9l-4 3v-3H5a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3z/);
-  assert.match(html, /281debdcf131a4de6bfa27332f137d1ebfc8c910b0dce46796fb910f7c938173/);
+  assert.match(html, /<a class="download-link" href="https:\/\/github.com\/oceanmasterza\/magarr\/releases\/download\/v0\.1\.0-windows-beta\/Magarr-0\.1\.0-windows-x64-beta\.exe">Download Magarr 0\.1\.0 Windows x64 beta<\/a>/);
+  assert.doesNotMatch(html, /download-link" href="https:\/\/github.com\/oceanmasterza\/magarr\/releases\/tag\/v0\.1\.0-windows-beta"/);
+  assert.match(html, /7b9ce63694bca8686de70d0cd94ac392e24848ab5f3e256288287ce365bde35a/);
   assert.match(html, /bac73a3f00971f191f6f947aaf3bbbff68df7e2b9c49347e7829110a6fcdc2cb/);
   assert.match(html, /unsigned/);
   assert.match(html, /not a supported package/);

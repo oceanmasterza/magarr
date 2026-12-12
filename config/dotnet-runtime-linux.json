@@ -1,0 +1,8 @@
+{
+  "name": "dotnet-runtime-linux-x64.tar.gz",
+  "version": "10.0.15",
+  "rid": "linux-x64",
+  "url": "https://builds.dotnet.microsoft.com/dotnet/Runtime/10.0.15/dotnet-runtime-10.0.15-linux-x64.tar.gz",
+  "sha512": "a90177d75bc891f71aa814dde3bcf76a356f5a506824669f1891754457954a3d13b72f3ca04c98fa0fe588514a5a781f8a87b17930ee802105c14f9edb28318a",
+  "metadataSource": "https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json"
+}

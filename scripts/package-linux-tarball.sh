@@ -24,6 +24,12 @@ rsync -a \
   --exclude 'deploy.local.json' \
   "$ROOT/" "$DEST/"
 
+# Include ArrBridge release (managed IL + multi-RID natives). Never ship Windows runtime/dotnet.
+if [[ -d "$ROOT/runtime/arr-bridge" ]]; then
+  mkdir -p "$DEST/runtime/arr-bridge"
+  rsync -a "$ROOT/runtime/arr-bridge/" "$DEST/runtime/arr-bridge/"
+fi
+
 # Keep Linux packaging helpers in the tarball.
 chmod +x "$DEST/scripts/"*.sh || true
 ARCHIVE="$OUT_DIR/${NAME}.tar.gz"

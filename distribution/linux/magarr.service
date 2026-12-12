@@ -1,14 +1,14 @@
 [Unit]
-Description=Magarr magazine manage
+Description=Magarr magazine manager
 Documentation=https://magarr.media/
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-User=magar
-Group=magar
-WorkingDirectory=/opt/magar
+User=magarr
+Group=magarr
+WorkingDirectory=/opt/magarr
 Environment=NODE_ENV=production
 Environment=MAGARR_PDFINFO=/usr/bin/pdfinfo
 ExecStart=/usr/bin/node /opt/magarr/scripts/start-server.mjs

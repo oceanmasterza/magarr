@@ -1,6 +1,6 @@
 # Windows public release plan
 
-**Status:** Windows unsigned public beta published (`v0.1.0-windows-beta`) with mainstream catalogue at https://magarr.media/catalogue/mainstream-v1.json. Next: Linux installer phase. **No macOS.** Signing cert and clean-VM reboot remain owner gates.
+**Status:** Windows unsigned public beta published (`v0.1.0-windows-beta`) with mainstream catalogue at https://magarr.media/catalogue/mainstream-v1.json. Linux phase 2: install helpers + ArrBridge smoke (`LINUX_ARR_BRIDGE_OK`); experimental tarball only—Windows remains the supported path. **No macOS.** Signing cert and clean-VM reboot remain owner gates.
 
 ## Success criteria
 

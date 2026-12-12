@@ -5,7 +5,7 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: install-linux.sh [--prefix DIR] [--data DIR] [--port N] [--from DIR|TARBALL]
+Usage: install-linux.sh [--prefix DIR] [--data DIR] [--port N] [--from DIR|TARBALL] [--with-dotnet]
 
 Defaults:
   --prefix  $HOME/magarr   (use /opt/magarr when installing as root)
@@ -15,6 +15,8 @@ Defaults:
 
 Installs application files, npm dependencies, empty runtime settings, and an
 optional systemd unit template under distribution/linux/magarr.service.
+With --with-dotnet, downloads the pinned linux-x64 .NET Runtime into
+PREFIX/runtime/dotnet (required for ArrBridge indexer parsing).
 EOF
 }
 
@@ -22,12 +24,14 @@ PREFIX=""
 DATA=""
 PORT=8787
 FROM=""
+WITH_DOTNET=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --prefix) PREFIX="$2"; shift 2 ;;
     --data) DATA="$2"; shift 2 ;;
     --port) PORT="$2"; shift 2 ;;
     --from) FROM="$2"; shift 2 ;;
+    --with-dotnet) WITH_DOTNET=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown argument: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -77,8 +81,18 @@ rsync -a --delete \
   --exclude 'deploy.local.json' \
   "$FROM/" "$PREFIX/"
 
+# ArrBridge release is Windows-built managed IL; native SQLite RIDs include linux-x64.
+if [[ -d "$FROM/runtime/arr-bridge" ]]; then
+  mkdir -p "$PREFIX/runtime/arr-bridge"
+  rsync -a --delete "$FROM/runtime/arr-bridge/" "$PREFIX/runtime/arr-bridge/"
+fi
+
 cd "$PREFIX"
 npm ci --ignore-scripts
+
+if [[ "$WITH_DOTNET" -eq 1 ]]; then
+  bash "$PREFIX/scripts/install-linux-dotnet.sh" --prefix "$PREFIX"
+fi
 
 if [[ ! -f runtime/settings.json ]]; then
   cat > runtime/settings.json <<EOF
@@ -128,6 +142,11 @@ if [[ -f "$UNIT_SRC" ]]; then
   echo "Root install example: sudo install -m 644 $UNIT_OUT /etc/systemd/system/magarr.service && sudo systemctl daemon-reload"
 fi
 
+ARR_STATUS=missing
+DOTNET_STATUS=missing
+[[ -f "$PREFIX/runtime/arr-bridge/ArrBridge.dll" ]] && ARR_STATUS=present
+[[ -x "$PREFIX/runtime/dotnet/dotnet" ]] && DOTNET_STATUS=present
+
 cat <<EOF
 LINUX_INSTALL_OK
 prefix=$PREFIX
@@ -136,4 +155,6 @@ port=$PORT
 start=cd "$PREFIX" && node scripts/start-server.mjs
 ui=http://127.0.0.1:$PORT/
 catalogue=disabled Magarr mainstream import list preconfigured
+arrBridge=$ARR_STATUS
+dotnet=$DOTNET_STATUS
 EOF

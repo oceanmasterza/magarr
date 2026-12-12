@@ -42,8 +42,16 @@ After the Windows unsigned beta published, phase 2 helpers landed:
 
 WSL user-prefix install via `scripts/linux-install-smoke.sh` wrote `LINUX_PHASE2_INSTALL_OK` with Magarr listening and the disabled magarr.media mainstream import list present.
 
+## ArrBridge on Linux
+
+On 12 December 2026, `scripts/linux-arr-bridge-smoke.sh` installed into `~/magarr-arr-smoke-8795`, downloaded the pinned linux-x64 .NET Runtime 10.0.15 (`config/dotnet-runtime-linux.json`), copied `runtime/arr-bridge`, and ran `test/arr-bridge.test.mjs`.
+
+Result: `LINUX_ARR_BRIDGE_OK` — both ArrBridge parser tests passed (magazine without TV IDs; API failure / XXE rejection).
+
 ## Still open
 
-- Linux `runtime/dotnet` for ArrBridge indexer parsing
-- Published `.deb` / GitHub Linux release asset after ArrBridge proof
-- Published Docker image after search/import is proven on Linux
+- End-to-end indexer search/import against a live Newznab on Linux (beyond fixture XML)
+- Published Docker image after that end-to-end proof
+- `.deb` packaging
+
+Experimental source tarball + ArrBridge: GitHub release `v0.1.0-linux-experimental` (not a supported product path; Windows remains supported).

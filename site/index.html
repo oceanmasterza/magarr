@@ -228,9 +228,10 @@
           <div id="downloads-linux" class="platform-panel" role="tabpanel" data-panel="linux" aria-labelledby="tab-linux" hidden>
             <p class="maintainers">Package maintainers: none yet</p>
             <h3>Introduction</h3>
-            <p>Linux packaging is underway after the Windows public beta. Source includes <code>scripts/install-linux.sh</code>, <code>scripts/package-linux-tarball.sh</code>, and a systemd unit template under <code>distribution/linux/</code>. There is no .deb/.rpm on this page yet.</p>
-            <div class="note note-warn">Experimental only. Use Windows for the supported install. Linux still needs a proven .NET ArrBridge host before indexer search/import is claimed.</div>
-            <p>Intended layout: application under <code>/opt/magarr</code>, data under <code>/var/lib/magarr</code>, optional systemd unit. Smoke evidence: <a href="https://github.com/oceanmasterza/magarr/blob/main/docs/linux-path.md">docs/linux-path.md</a>.</p>
+            <p>Linux is experimental. An application tarball and install scripts exist after the Windows public beta. There is no .deb/.rpm yet. Windows remains the supported install.</p>
+            <p><a class="download-link" href="https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-linux-experimental">Download Magarr 0.1.0 Linux x64 experimental tarball</a></p>
+            <div class="note note-warn">Experimental only. After extract, run <code>bash scripts/install-linux.sh --prefix "$HOME/magarr" --with-dotnet</code>. That installs the pinned Microsoft .NET Runtime for ArrBridge. Fixture indexer parsing is proven on Linux; live Newznab search/import and Docker are not claimed yet.</div>
+            <p>Intended layout: application under <code>/opt/magarr</code>, data under <code>/var/lib/magarr</code>, optional systemd unit. Evidence: <a href="https://github.com/oceanmasterza/magarr/blob/main/docs/linux-path.md">docs/linux-path.md</a>.</p>
           </div>
 
           <div id="downloads-macos" class="platform-panel" role="tabpanel" data-panel="macos" aria-labelledby="tab-macos" hidden>

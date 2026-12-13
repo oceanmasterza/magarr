@@ -8,9 +8,10 @@ import {inspectPdf,verifiedCopy,isWithin,sha256} from './importer.mjs';
 import {previewPath} from './matcher.mjs';
 import {mapSourcePath} from './path-mapping.mjs';
 import {sabFailureCode} from './job-diagnostics.mjs';
+import {recordUsenetFailure} from './usenet-failure.mjs';
 import {checkPayloadPolicy} from './payload-policy.mjs';
 export class SabWorker {
-  constructor({jobs,sab,metadata,root,pdfinfo,rarInspector=null,minimumFreeSpaceMiB=1024,metadataSidecars=false,namingTemplate=null,sourceMappings=[],clock=Date.now,downloadClients=null,extraFiles=null}){Object.assign(this,{rarInspector,metadataSidecars,minimumFreeSpaceMiB,jobs,sab,metadata,root,pdfinfo,namingTemplate,sourceMappings,clock,downloadClients,extraFiles});this.running=null;this.timer=null;}
+  constructor({jobs,sab,metadata,root,pdfinfo,rarInspector=null,minimumFreeSpaceMiB=1024,metadataSidecars=false,namingTemplate=null,sourceMappings=[],clock=Date.now,downloadClients=null,extraFiles=null,blocklist=null,monitors=null,failedPolicy={}}){Object.assign(this,{rarInspector,metadataSidecars,minimumFreeSpaceMiB,jobs,sab,metadata,root,pdfinfo,namingTemplate,sourceMappings,clock,downloadClients,extraFiles,blocklist,monitors,failedPolicy});this.running=null;this.timer=null;}
   tick(){if(this.running)return this.running;this.running=this.run().finally(()=>{this.running=null;});return this.running;}
   async run(){
     const pending=this.jobs.all().filter(j=>j.protocol==='usenet'&&['submitting','downloading','importing'].includes(j.state)&&!(j.nextAttemptAt>this.clock()));if(!pending.length)return;
@@ -26,7 +27,7 @@ export class SabWorker {
       if(queued.length>1||completed.length>1)throw new Error('ambiguous-client-job');
       const item=completed[0]||queued[0];if(!item)throw new Error('client-job-missing');
       if(!job.clientId){job.clientId=item.nzo_id;this.jobs.save(job,'SAB job reconciled by deterministic name');}
-      if(completed[0]?.status==='Failed'){job.state='failed';job.workerError=sabFailureCode(item.fail_message);job.failure={message:item.fail_message,stageLog:item.stage_log};this.jobs.save(job,'SAB failure retained; no job or source deletion');continue;}
+      if(completed[0]?.status==='Failed'){job.state='failed';job.workerError=sabFailureCode(item.fail_message);job.failure={message:item.fail_message,stageLog:item.stage_log};this.jobs.save(job,'Usenet failure retained; no job or source deletion');recordUsenetFailure({job,jobs:this.jobs.all(),blocklist:this.blocklist,monitors:this.monitors,failedPolicy:this.failedPolicy,clock:this.clock,reason:item.fail_message||'Usenet download failed'});continue;}
       if(completed[0]?.status!=='Completed'){if(job.state==='submitting'){job.state='downloading';this.jobs.save(job,'SAB submission reconciled');}continue;}
       const base=await realpath(mapSourcePath(job.downloadRoot||path.join(this.root,'downloads','sab-complete'),this.sourceMappings)),storage=await realpath(mapSourcePath(item.storage,this.sourceMappings));
       if(!isWithin(base,storage))throw new Error('storage-outside-download-root');

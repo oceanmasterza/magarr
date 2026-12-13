@@ -40,9 +40,20 @@ function Update-TrayState {
             return
         }
         $owned=Get-MagarrBackgroundProcess $applicationRoot
-        $state.Text=if($owned){'Magarr process is running'}else{'Magarr is stopped'}
-        $start.Enabled=!$owned;$stop.Enabled=[bool]$owned;$open.Enabled=[bool]$owned
-        $icon.Text=if($owned){'Magarr — running'}else{'Magarr — stopped'}
+        $listening=$false
+        if(!$owned){
+            $settingsPath=Join-Path $applicationRoot 'runtime\settings.json'
+            if(Test-Path -LiteralPath $settingsPath){
+                $settings=Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json
+                $port=if($settings.port){[int]$settings.port}else{8787}
+                $listenUrl='http://127.0.0.1:'+$port+(Get-MagarrUrlBase ([string]$settings.urlBase))+'/'
+                try{$probe=[System.Net.HttpWebRequest]::Create($listenUrl);$probe.Method='GET';$probe.Timeout=1500;$probe.ReadWriteTimeout=1500;$response=$probe.GetResponse();$listening=([int]$response.StatusCode -ge 200 -and [int]$response.StatusCode -lt 500);$response.Close()}catch{$web=$_.Exception.InnerException;if($web -is [System.Net.WebException] -and $web.Response){$listening=([int]$web.Response.StatusCode -ge 200 -and [int]$web.Response.StatusCode -lt 500);$web.Response.Close()}}
+            }
+        }
+        $running=[bool]$owned -or $listening
+        $state.Text=if($owned){'Magarr process is running'}elseif($listening){'Magarr is already running'}else{'Magarr is stopped'}
+        $start.Enabled=-not $running;$stop.Enabled=[bool]$owned;$open.Enabled=$running
+        $icon.Text=if($running){'Magarr — running'}else{'Magarr — stopped'}
     }catch{$state.Text='Magarr process needs attention';$start.Enabled=$false;$stop.Enabled=$false;$open.Enabled=$false;$icon.Text='Magarr — check process ownership'}
 }
 function Invoke-MagarrControl([string]$scriptName){

@@ -12,8 +12,8 @@ if($PdfInfo){
     $resolved=(Resolve-Path -LiteralPath $PdfInfo).Path
     $env:MAGARR_PDFINFO=$resolved
 }
-& $node scripts/check-install.mjs
-if($LASTEXITCODE -ne 0){throw 'Magarr prerequisites are incomplete. See docs/windows-setup.md.'}
+$check=& $node scripts/check-install.mjs 2>&1 | Out-String
+if($LASTEXITCODE -ne 0){throw ("Magarr prerequisites are incomplete.`n"+$check.Trim())}
 Write-Host 'Starting Magarr on its configured interfaces. Press Ctrl+C to stop the app; qBittorrent continues seeding.'
 & $node scripts/start-server.mjs
 exit $LASTEXITCODE

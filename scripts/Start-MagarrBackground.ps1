@@ -10,13 +10,22 @@ Set-Location -LiteralPath $applicationRoot
 $node=Join-Path $applicationRoot 'runtime/service-node/node.exe'
 if(!(Test-Path -LiteralPath $node)){$node=(Get-Command node -ErrorAction Stop).Source}
 if($PdfInfo){$env:MAGARR_PDFINFO=(Resolve-Path -LiteralPath $PdfInfo).Path}
-& $node scripts/check-install.mjs
-if($LASTEXITCODE -ne 0){throw 'Magarr prerequisites are incomplete. See docs/windows-setup.md.'}
+$check=& $node scripts/check-install.mjs 2>&1 | Out-String
+if($LASTEXITCODE -ne 0){throw ("Magarr prerequisites are incomplete.`n"+$check.Trim())}
 $startupText=& $node (Join-Path $PSScriptRoot 'read-startup-config.mjs')
 if($LASTEXITCODE -ne 0){throw 'Could not read Magarr settings.'}
 $startup=$startupText | ConvertFrom-Json
 $port=[int]$startup.port
 $urlBase=Get-MagarrUrlBase $startup.urlBase
+$readyUrl='http://127.0.0.1:'+$port+$urlBase+'/'
+try{
+ $probe=[System.Net.HttpWebRequest]::Create($readyUrl);$probe.Method='GET';$probe.Timeout=2000;$probe.ReadWriteTimeout=2000
+ $response=$probe.GetResponse();$code=[int]$response.StatusCode;$response.Close()
+ if($code -ge 200 -and $code -lt 500){Write-Output ('Magarr is already running at '+$readyUrl);exit 0}
+}catch{
+ $web=$_.Exception.InnerException
+ if($web -is [System.Net.WebException] -and $web.Response){$code=[int]$web.Response.StatusCode;$web.Response.Close();if($code -ge 200 -and $code -lt 500){Write-Output ('Magarr is already running at '+$readyUrl);exit 0}}
+}
 $scriptPath=Join-Path $applicationRoot 'scripts/start-server.mjs'
 $stamp=[guid]::NewGuid().ToString('N')
 $stdout=Join-Path $applicationRoot ('runtime/background-'+$stamp+'.stdout.log')

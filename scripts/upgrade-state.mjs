@@ -1,17 +1,31 @@
 import {createBackup,restoreBackup} from '../src/backup.mjs';
 import {acquireInstanceLock} from '../src/instance-lock.mjs';
-import {readFile,writeFile,mkdir,rename,copyFile,lstat} from 'node:fs/promises';
+import {readFile,writeFile,mkdir,rename,copyFile,lstat,rm} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import path from 'node:path';
 const [action,target]=process.argv.slice(2);
 if(!path.isAbsolute(target)||!['backup','restore'].includes(action))throw Error('Invalid upgrade state operation');
 const runtime=path.join(target,'runtime'),state=path.join(target,'.magarr-installer');
-for(const dir of [runtime,state])if((await lstat(dir)).isSymbolicLink())throw Error('Linked upgrade state directory');
-const release=acquireInstanceLock(path.join(runtime,'instance.sqlite'));
+async function realDirectory(dir){
+ try{const info=await lstat(dir);if(info.isSymbolicLink())throw Error('Linked upgrade state directory');if(!info.isDirectory())throw Error('Upgrade state path is not a directory');return true;}
+ catch(error){if(error.code==='ENOENT')return false;throw error;}
+}
+const runtimeExists=await realDirectory(runtime);
+if(!await realDirectory(state))throw Error('Upgrade state directory is missing');
+const release=runtimeExists?acquireInstanceLock(path.join(runtime,'instance.sqlite')):()=>{};
 try{
  if(action==='backup'){
-  const name='state-backup-'+randomUUID();await createBackup(runtime,path.join(state,name));
-  await writeFile(path.join(state,'last-state-backup.json'),JSON.stringify({name}));console.log('Application database snapshot verified.');
+  const name='state-backup-'+randomUUID(),destination=path.join(state,name);
+  try{
+   if(!runtimeExists)throw Error('No databases found to back up');
+   await createBackup(runtime,destination);
+   await writeFile(path.join(state,'last-state-backup.json'),JSON.stringify({name}));
+   console.log('Application database snapshot verified.');
+  }catch(error){
+   if(error.message!=='No databases found to back up')throw error;
+   await rm(destination,{recursive:true,force:true});
+   console.log('No application databases yet; continuing without a snapshot.');
+  }
  }else{
   const {name}=JSON.parse(await readFile(path.join(state,'last-state-backup.json'),'utf8'));if(!/^state-backup-[a-f0-9-]{36}$/.test(name))throw Error('Invalid state backup');
   const source=path.join(state,name),staged=path.join(state,'state-restore-'+randomUUID());await restoreBackup(source,staged);

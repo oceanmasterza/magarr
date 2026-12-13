@@ -29,7 +29,7 @@ export class SabAcquisition {
       const bytes=await this.client.getNzb(candidate.release,candidate.source),nzbPath=path.join(this.root,'runtime',id+'.nzb'),downloadRoot=path.join(this.root,'downloads','sab-complete');
       await mkdir(downloadRoot,{recursive:true});await mkdir(path.join(this.root,'runtime'),{recursive:true});
       await writeFile(nzbPath,bytes,{flag:'wx'}).catch(error=>{if(error.code!=='EEXIST')throw error;});
-      const job={id,protocol:'usenet',issueId:match.issueId,title:candidate.release.title,name:`Magarr-${match.issueId}-${id.slice(4,16)}`,state:'submitting',nzbPath,downloadRoot,libraryRoot:this.rootFolders?await this.rootFolders.resolveIssue(match.issueId,this.search.metadata):this.libraryRoot,createdAt:new Date().toISOString()};
+      const job={id,protocol:'usenet',issueId:match.issueId,title:candidate.release.title,releaseTitle:candidate.release.title,releaseSize:candidate.release.size,name:`Magarr-${match.issueId}-${id.slice(4,16)}`,state:'submitting',nzbPath,downloadRoot,libraryRoot:this.rootFolders?await this.rootFolders.resolveIssue(match.issueId,this.search.metadata):this.libraryRoot,createdAt:new Date().toISOString()};
       job.qualityProfile=structuredClone(profile);if(replacement.failedIds.length)job.replacementFor=replacement.failedIds;
       if(plan.upgrade)job.upgrade=plan.upgrade;
       if(candidate.review)job.review=candidate.review;

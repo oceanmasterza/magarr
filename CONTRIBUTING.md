@@ -4,7 +4,7 @@ Magarr follows the same contribution shape as Sonarr, Radarr, and Prowlarr. The 
 
 ## Documentation
 
-Setup notes are in `docs/`. A public wiki is not open. Do not add links to a Discord, forum, donate page, or package that does not exist.
+Setup notes are in `docs/`. The public wiki is [https://magarr.media/wiki/](https://magarr.media/wiki/). Do not add a Discord, forum, donate, or package link that does not exist.
 
 ## Development
 

@@ -64,7 +64,7 @@ New-Item -ItemType Directory -Path (Join-Path $ApplicationRoot '.magarr-installe
 Start-Transcript -LiteralPath (Join-Path $ApplicationRoot ('.magarr-installer/setup-'+[DateTime]::UtcNow.ToString('yyyyMMddHHmmss')+'.log')) | Out-Null
 try{
  Write-SetupProgress 'prepare' 0 1 'Preparing installation…'
- if($upgrading){Write-SetupProgress 'backup' 0 1 'Backing up your existing configuration…';Invoke-NativeChecked $node @((Join-Path $PSScriptRoot 'upgrade-state.mjs'),'backup',$ApplicationRoot);$snapshotReady=$true}
+ if($upgrading){Write-SetupProgress 'backup' 0 1 'Backing up your existing configuration…';Invoke-NativeChecked $node @((Join-Path $PSScriptRoot 'upgrade-state.mjs'),'backup',$ApplicationRoot);$snapshotReady=Test-Path -LiteralPath (Join-Path $ApplicationRoot '.magarr-installer\last-state-backup.json')}
  $manifest=Get-Content -LiteralPath (Join-Path $packageRoot 'source-manifest.json') -Raw | ConvertFrom-Json
  Write-SetupProgress 'files' 0 $manifest.files.Count 'Copying application files…'
  $installArgs=@((Join-Path $PSScriptRoot 'install-package.mjs'),'install',$packageRoot,$ApplicationRoot)

@@ -2,7 +2,7 @@ blank_issues_enabled: false
 contact_links:
   - name: Wiki
     url: https://magarr.media/wiki/
-    about: Installation, FAQ, and system pages.
+    about: Installation, first login, FAQ, and the user guide.
   - name: Forums
     url: https://github.com/oceanmasterza/magarr/discussions
     about: Questions and discussion. Bugs and feature requests stay in issues.

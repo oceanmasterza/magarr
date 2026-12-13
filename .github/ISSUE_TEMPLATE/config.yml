@@ -1,8 +1,11 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Documentation
-    url: https://github.com/oceanmasterza/magarr/tree/main/docs
-    about: Setup notes in this repository. A separate wiki is not open.
-  - name: Website
-    url: https://magarr.media/
-    about: Downloads and the public catalogue. There is no Discord, forum, or subreddit.
+  - name: Wiki
+    url: https://magarr.media/wiki/
+    about: Installation, FAQ, and system pages.
+  - name: Forums
+    url: https://github.com/oceanmasterza/magarr/discussions
+    about: Questions and discussion. Bugs and feature requests stay in issues.
+  - name: IRC
+    url: https://web.libera.chat/?channels=%23magarr
+    about: "#magarr on Libera. There is no Discord server or subreddit."

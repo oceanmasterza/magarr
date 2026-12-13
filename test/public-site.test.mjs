@@ -32,6 +32,10 @@ test('public site has the Arr page sections and working platform tabs', async ()
   assert.doesNotMatch(html, /cover-sample-weekly|Sample Weekly|Field Journal|City Review|North Notes|Prefer the SHA-256 on the release page/);
   const css = await read('css/site.css');
   assert.doesNotMatch(css, /cover-sample-weekly|cover-field-journal|cover-city-review|cover-north-notes/);
+  assert.match(css, /--slide-art-w:\s*280px/);
+  assert.match(css, /\.slide-art img \{[^}]*width:\s*100%/);
+  assert.equal(html.match(/class="slide-art"/g).length, 4);
+  assert.doesNotMatch(html, /Publication posters and issue progress|Review a release, then send it on|Issues by cover month/);
   for (const cover of ['cover-magpi-161.jpg', 'cover-pc-gamer-406.jpg', 'cover-linux-format-325.jpg', 'cover-bbc-history-2024-01.jpg']) {
     const bytes = await readFile(path.join(root, 'img', cover));
     assert.ok(bytes.length > 10000, cover);

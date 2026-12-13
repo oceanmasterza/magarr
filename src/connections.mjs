@@ -1,6 +1,7 @@
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {localProwlarrConfig,QbitClient} from './clients.mjs';
+import {normalizeSeedPolicy} from './qbittorrent-policy.mjs';
 import {NewznabClient} from './usenet.mjs';
 import {readConnectionSecrets} from './connection-secrets.mjs';
 export async function loadConnections(root,env=process.env,provided){
@@ -10,7 +11,7 @@ export async function loadConnections(root,env=process.env,provided){
  if(!config||Array.isArray(config)||typeof config!=='object'||Object.keys(config).some(k=>!['prowlarr','qbittorrent','sabnzbd','newznab'].includes(k)))throw new Error('Invalid connection fields');
  const result={};
  for(const [name,value] of Object.entries(config)){
-  const fields=name==='prowlarr'?['baseUrl','apiKeyEnv','indexerId','category']:name==='qbittorrent'?['baseUrl','cookieEnv','usernameEnv','passwordEnv']:name==='newznab'?['baseUrl','apiKeyEnv','apiPath']:['baseUrl','apiKeyEnv'];
+  const fields=name==='prowlarr'?['baseUrl','apiKeyEnv','indexerId','category']:name==='qbittorrent'?['baseUrl','cookieEnv','usernameEnv','passwordEnv','directory','seedRatio','seedTimeMinutes','removeCompleted','remoteMappings']:name==='newznab'?['baseUrl','apiKeyEnv','apiPath']:['baseUrl','apiKeyEnv'];
   if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!fields.includes(k)))throw new Error('Invalid connection settings');
   if(name==='prowlarr'&&value.category!==undefined&&(!Number.isSafeInteger(value.category)||value.category<1||value.category>999999))throw new Error('Invalid Prowlarr category');
   // A local tracker selection does not require copying the existing Prowlarr key.
@@ -25,6 +26,8 @@ export async function loadConnections(root,env=process.env,provided){
    if(!!value.usernameEnv!==!!value.passwordEnv||value.cookieEnv&&value.usernameEnv)throw new Error('Invalid qBittorrent authentication settings');
    if(value.usernameEnv){entry.username=secret(value.usernameEnv,env);entry.password=secret(value.passwordEnv,env,false);}
    if(value.cookieEnv)entry.cookie=secret(value.cookieEnv,env);
+   try{const policy=normalizeSeedPolicy(value);Object.assign(entry,{directory:policy.directory,seedRatio:policy.seedRatio,seedTimeMinutes:policy.seedTimeMinutes,removeCompleted:policy.removeCompleted,remoteMappings:policy.remoteMappings});}
+   catch{throw new Error('Invalid qBittorrent seed policy');}
   }else entry.apiKey=secret(value.apiKeyEnv,env);
   if(name==='prowlarr'){if(!Number.isSafeInteger(value.indexerId)||value.indexerId<1)throw new Error('Invalid Prowlarr indexer');entry.indexerId=value.indexerId;entry.category=value.category||7010;}
   if(name==='newznab'){

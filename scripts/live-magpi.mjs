@@ -44,8 +44,8 @@ try {
         for(let i=0;i<10&&!current;i++){await new Promise(r=>setTimeout(r,500));current=await qbit.get(job.id);}
       }
       if(!current){console.log(JSON.stringify({issueId:job.issueId,state:job.state,message:'Awaiting client reconciliation; no automatic re-submission'}));continue;}
-      await qbit.preserveForever(job.id);
-      if(job.state!=='imported')job.state='downloading';store.save(job,'Torrent present; unlimited share limits verified');
+      await qbit.enforceSeedPolicy(job.id);
+      if(job.state!=='imported')job.state='downloading';store.save(job,'Torrent present; category, tags, save path, and seed policy verified');
       console.log(JSON.stringify({issueId:job.issueId,state:job.state,clientState:current.state,progress:current.progress}));
     }
   }
@@ -54,11 +54,11 @@ try {
       const current=await qbit.get(job.id);
       if(!current){console.log(JSON.stringify({issueId:job.issueId,state:job.state,clientPresent:false}));continue;}
       if(mode==='poll') {
-        await qbit.preserveForever(job.id);
+        await qbit.enforceSeedPolicy(job.id);
         if(current.progress===1&&current.amount_left===0&&job.state!=='imported') {
           const files=await qbit.files(job.id);const pdfs=files.filter(f=>/\.pdf$/i.test(f.name));
           if(pdfs.length!==1||pdfs[0].progress!==1)throw new Error('Completed PDF is ambiguous or incomplete');
-          const source=await sourceFile(current.save_path,pdfs[0].name);
+          const source=await sourceFile(typeof qbit.mapSavePath==='function'?qbit.mapSavePath(current.save_path,[],job.id):current.save_path,pdfs[0].name);
           if((await stat(source)).size!==pdfs[0].size)throw new Error('Client/source size mismatch');
           const issue=issues.find(i=>i.id===job.issueId);
           const destination=previewPath(job.libraryRoot,'Raspberry Pi Official Magazine',issue);

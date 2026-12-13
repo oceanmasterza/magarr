@@ -50,6 +50,18 @@ test('missing torrent retries are bounded and never re-add or remove a torrent',
  for(let i=0;i<5;i++){await worker.tick();time=job.nextAttemptAt;}
  assert.equal(job.state,'attention');assert.equal(job.resumeState,'submitting');assert.equal(job.attempts,5);await worker.tick();assert.equal(calls,5);
 });
+test('completed import maps a docker save path and removes the torrent only after the seed goal',async()=>{
+ await mkdir('runtime/test',{recursive:true});const root=await mkdtemp(path.resolve('runtime/test/qbit-remove-'));const sourceDir=path.join(root,'host-downloads'),bytes='%PDF-1.4\nseeded';await mkdir(sourceDir);await writeFile(path.join(sourceDir,'issue.pdf'),bytes);
+ const jobs=new JobStore(':memory:');try{jobs.save({id:'hash',issueId:'137',protocol:'torrent',state:'downloading',libraryRoot:path.join(root,'library')},'Prepared');
+ const metadata={get:kind=>kind==='issue'?{id:'137',document:{editionId:'en',coverDate:'2024-01',coverLabel:'January 2024'}}:kind==='edition'?{document:{publicationId:'magpi',label:'English'}}:{document:{title:'MagPi'}}};
+ const torrent={hash:'hash',progress:1,amount_left:0,save_path:'/downloads/magarr',state:'stalledUP',category:'magarr',tags:'magarr',ratio:0,ratio_limit:-1,seeding_time:0,seeding_time_limit:-1};
+ let removed=0;const qbit={get:async()=>torrent,enforceSeedPolicy:async()=>{},files:async()=>[{name:'issue.pdf',size:Buffer.byteLength(bytes),progress:1}],mapSavePath:(savePath,mappings,id)=>{assert.equal(savePath,'/downloads/magarr');assert.equal(id,'hash');assert.equal(mappings[0].remote,'/downloads/magarr');return sourceDir;},removalDecision:()=>torrent.ratio_limit===0?'remove':'wait',removeAfterImport:async id=>{assert.equal(id,'hash');removed++;torrent.state='missing';}};
+ await new TorrentWorker({jobs,qbit,metadata,inspect:async()=>({pages:1}),sourceMappings:[{remote:'/downloads/magarr',local:sourceDir}]}).tick();
+ let job=jobs.get('hash');assert.equal(job.state,'imported');assert.equal(job.pendingTorrentRemoval,true);assert.equal(removed,0);assert.equal(await readFile(job.import.destination,'utf8'),bytes);
+ torrent.ratio_limit=0;torrent.state='pausedUP';await new TorrentWorker({jobs,qbit,metadata,inspect:async()=>({pages:1}),sourceMappings:[{remote:'/downloads/magarr',local:sourceDir}]}).tick();
+ job=jobs.get('hash');assert.equal(job.torrentRemoved,true);assert.equal(job.pendingTorrentRemoval,false);assert.equal(removed,1);assert.equal(await readFile(job.import.destination,'utf8'),bytes);
+ }finally{jobs.close();}
+});
 test('worker overlap shares the same cycle and completed imports are not reprocessed',async()=>{
  let release;const gate=new Promise(r=>release=r);let calls=0;const job={id:'hash',protocol:'torrent',state:'downloading'};
  const worker=new TorrentWorker({jobs:{all:()=>[job],save:()=>{}},qbit:{get:async()=>{calls++;await gate;return {progress:.5};},preserveForever:async()=>{}}});

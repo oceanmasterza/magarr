@@ -49,7 +49,8 @@ test('new submissions set unlimited limits and keep automatic file management di
   await q.submit(Buffer.from('fixture'),{hash:'a'.repeat(40),savePath:'C:\\downloads'});
   const form=calls.at(-1).options.body;
   for(const key of ['ratioLimit','seedingTimeLimit','inactiveSeedingTimeLimit'])assert.equal(form.get(key),'-1');
-  assert.equal(form.get('autoTMM'),'false');assert.equal(form.get('stopped'),'false');
+  assert.equal(form.get('autoTMM'),'false');assert.equal(form.get('stopped'),'false');assert.equal(form.get('paused'),'false');
+  assert.equal(form.get('category'),'magarr');assert.equal(form.get('tags'),'magarr');assert.equal(form.get('savepath'),'C:\\downloads');
 });
 test('existing torrent is never submitted again',async()=>{let calls=0;const q=new QbitClient({},async()=>{calls++;return new Response(JSON.stringify([{hash:'a'.repeat(40)}]));});assert.deepEqual(await q.submit(Buffer.alloc(0),{hash:'a'.repeat(40),savePath:'C:\\download'}),{existing:true});assert.equal(calls,1);});
 test('torrent URL cannot redirect credentials to another host',async()=>{let calls=0;const p=new ProwlarrClient({baseUrl:'http://localhost:9696',apiKey:'test'},async()=>{calls++;});await assert.rejects(p.fetchTorrent({indexerId:49,downloadUrl:'https://example.org/49/download'}));assert.equal(calls,0);});

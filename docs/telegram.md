@@ -14,7 +14,7 @@ Run `scripts/Install-TelegramSupport.ps1 -Python PATH_TO_PYTHON` once with Pytho
 
 API credentials, pending sign-in state and the Telethon session stay in runtime/telegram, whose Windows ACL is restricted to the app user, SYSTEM and administrators before credentials/session use. They are excluded from source packages and database backups. The API returns only configured state and API ID, never API hash/session/code/password. Restoring the non-secret Telegram database does not restore the Telegram account.
 
-The requested first pilot channel is `https://t.me/enmagazine`. Channel access and a MagPi search were verified in the user's existing Telegram Web tab on 2 December 2026. Magarr's API credentials are saved, but its separate account sign-in and worker history/download acceptance are still pending. Signing into Telegram Web does not authenticate the background worker. Use List my channels or add the accessible channel by username/link/ID after sign-in. Magarr does not join channels or send messages. Restricted-saving content remains visible but is refused for download.
+The requested first pilot channel is `https://t.me/enmagazine`. Channel access and a MagPi search were verified in the user's existing Telegram Web tab on 2 December 2026. The local worker uses its own saved API credentials and Telethon session. Signing into Telegram Web does not authenticate that worker. List my channels reads dialogs the account can already access; it does not join channels or send messages. Indexing history and downloading media stay explicit actions on each channel. Restricted-saving content remains visible but is refused for download.
 
 ## Browsing and downloading
 

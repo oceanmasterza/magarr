@@ -259,7 +259,7 @@
             <p><a class="download-link" href="https://github.com/oceanmasterza/magarr/releases/download/v0.1.0-linux-experimental/magarr-0.1.0-linux-x64.tar.gz">Download Magarr 0.1.0 Linux x64 tarball</a></p>
             <p class="checksum">SHA-256 of <code>magarr-0.1.0-linux-x64.tar.gz</code>: <code>bac73a3f00971f191f6f947aaf3bbbff68df7e2b9c49347e7829110a6fcdc2cb</code>. <a href="https://github.com/oceanmasterza/magarr/releases/download/v0.1.0-linux-experimental/magarr-0.1.0-linux-x64.tar.gz.sha256">Checksum file</a>. <a href="https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-linux-experimental">Release page</a>.</p>
             <div class="note note-info">After extract, run <code>bash scripts/install-linux.sh --prefix "$HOME/magarr" --with-dotnet</code>. Clean-room install, the HTTP UI, ArrBridge parse, and fixture Newznab search are proven on Linux/WSL. Ubuntu needs <code>libicu</code> for ArrBridge. Live Newznab credentials are still owner-dependent.</div>
-            <div class="note note-warn">Docker is not claimed, and a <code>.deb</code> is not a supported package. The experimental release page also has a <code>.deb</code> file; that file is not the download above. The release tag is still <code>v0.1.0-linux-experimental</code>.</div>
+            <div class="note note-warn">A <code>.deb</code> is not a supported package. The experimental release page also has a <code>.deb</code> file; that file is not the download above. The release tag is still <code>v0.1.0-linux-experimental</code>. A local Docker image is on the Docker tab. It is not a Docker Hub image.</div>
             <p>Layout: application under <code>/opt/magarr</code> or <code>$HOME/magarr</code>, data under <code>/var/lib/magarr</code> or <code>$PREFIX/var</code>, optional systemd unit. Evidence: <a href="https://github.com/oceanmasterza/magarr/blob/main/docs/linux-installer.md">docs/linux-installer.md</a> and <a href="https://github.com/oceanmasterza/magarr/blob/main/docs/linux-path.md">docs/linux-path.md</a>.</p>
           </div>
 
@@ -271,18 +271,33 @@
           </div>
 
           <div id="downloads-nas" class="platform-panel" role="tabpanel" data-panel="nas" aria-labelledby="tab-nas" hidden>
-            <p class="maintainers">Package maintainers: none yet</p>
+            <p class="maintainers">Package maintainers: Magarr contributors</p>
             <h3>Introduction</h3>
-            <p>There is no Synology package and no QNAP package. Those *Arr packages are maintained outside the app teams, and nobody has taken Magarr up.</p>
-            <div class="note note-info">A NAS install would wait on a supported package or Docker image. A deployable Linux x64 tarball exists; it is not a NAS package.</div>
+            <p>The NAS download is two archives you build from this repository: a Synology-style <code>.spk</code> and a QNAP-style install archive. On 13 December 2026 a container installed each archive with its own install and start script, then the Magarr web UI answered on <code>http://127.0.0.1:8787</code>.</p>
+            <p><a class="download-link" href="https://github.com/oceanmasterza/magarr/blob/main/docs/nas-installer.md">Magarr NAS install notes</a></p>
+            <p>Build both files with <code>bash scripts/package-nas.sh</code>. They are written to <code>output/</code>. They are not GitHub Release files. The notes record the checksum of the archive each container installed.</p>
+            <div class="note note-info">The Synology-style test used <code>/var/packages/magarr</code>. The QNAP-style test used <code>/share/CACHEDEV1_DATA/.qpkg/Magarr</code>. Each page included the first-run login, the mainstream import list was present, and the log said <code>Magarr API listening</code>. <a href="https://github.com/oceanmasterza/magarr/blob/main/scripts/package-nas.sh">Package script</a>.</div>
+            <div class="note note-warn">Package Center has not installed the <code>.spk</code>. App Center has not installed the QNAP archive. The QNAP file is not a <code>qbuild</code> package. Windows remains the primary supported desktop path.</div>
+            <ol class="steps">
+              <li><span>1</span><div><h4>Build the archive</h4><p>Clone the repository and run <code>bash scripts/package-nas.sh</code>. The Synology-style file is <code>magarr-0.1.0-synology-x64.spk</code>. The QNAP-style file is <code>magarr-0.1.0-qnap-x64.tar</code>.</p></div></li>
+              <li><span>2</span><div><h4>Install and start</h4><p>The <code>.spk</code> scripts install into the package target and start Magarr. The QNAP archive’s <code>install.sh</code> and <code>Magarr.sh</code> do the same for the <code>.qpkg</code> directory. The container test ran those scripts. A NAS package manager did not.</p></div></li>
+              <li><span>3</span><div><h4>Open Magarr and create your login</h4><p>Browse to <code>http://127.0.0.1:8787</code> on the machine that is running it. Invent a username and password (12+ characters). That login is not a Magarr cloud account.</p></div></li>
+            </ol>
           </div>
 
           <div id="downloads-docker" class="platform-panel" role="tabpanel" data-panel="docker" aria-labelledby="tab-docker" hidden>
-            <p class="maintainers">Package maintainers: none yet</p>
+            <p class="maintainers">Package maintainers: Magarr contributors</p>
             <h3>Introduction</h3>
-            <p>There is no Magarr image, and no linuxserver.io or hotio image either. The *Arr projects do not publish an official image themselves. Their Docker installs are third-party.</p>
-            <div class="note note-warn">Source has an experimental Dockerfile with Node 24 and Poppler. An isolated Magarr HTTP start works on Linux under WSL. No Magarr image has been published, and container search/import is not verified yet.</div>
-            <p>When an image exists, the useful layout is one shared volume: library and downloads as folders inside it, so moves stay on one filesystem. That compose file is not written yet.</p>
+            <p>The Docker download is the compose file in this repository. It builds a local image and starts Magarr with library and download folders on one data volume. On 13 December 2026 that compose file built <code>magarr:0.1.0-local</code>, started the container, and the web UI answered on <code>http://127.0.0.1:8787</code>.</p>
+            <p><a class="download-link" href="https://github.com/oceanmasterza/magarr/blob/main/distribution/docker/docker-compose.yml">Magarr Docker compose file</a></p>
+            <p>There is no Docker Hub image and no linuxserver.io or hotio image. Compose builds from <a href="https://github.com/oceanmasterza/magarr/blob/main/distribution/docker/Dockerfile"><code>distribution/docker/Dockerfile</code></a>. It does not pull a published Magarr image.</p>
+            <div class="note note-info">The test page included the first-run login, the mainstream import list was present, ArrBridge parsed a fixture feed, and the log said <code>Magarr API listening</code>. <a href="https://github.com/oceanmasterza/magarr/blob/main/docs/docker-installer.md">docs/docker-installer.md</a>.</div>
+            <div class="note note-warn">Windows remains the primary supported desktop path. The image exists on the machine that built it. A registry push was not part of the test.</div>
+            <ol class="steps">
+              <li><span>1</span><div><h4>Build and start</h4><p>Clone the repository. From the repository root run <code>docker compose -f distribution/docker/docker-compose.yml up --build</code>.</p></div></li>
+              <li><span>2</span><div><h4>Open Magarr and create your login</h4><p>Browse to <code>http://127.0.0.1:8787</code>. Invent a username and password (12+ characters). That login is not a Magarr cloud account.</p></div></li>
+              <li><span>3</span><div><h4>Keep library and downloads together</h4><p>The compose file stores the library and downloads on the <code>magarr-data</code> volume, and application state on <code>magarr-runtime</code>.</p></div></li>
+            </ol>
           </div>
 
           <div id="downloads-others" class="platform-panel" role="tabpanel" data-panel="others" aria-labelledby="tab-others" hidden>

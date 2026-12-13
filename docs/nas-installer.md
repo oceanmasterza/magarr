@@ -1,0 +1,52 @@
+# NAS installer
+
+Two archives can be built from this repository. A container installed and started each one, and the Magarr web UI answered. Synology Package Center and QNAP App Center were not used. DSM and QTS were not used. Windows remains the primary supported desktop path.
+
+## What the archives are
+
+| Archive | Style | Install path in the test |
+| --- | --- | --- |
+| `magarr-0.1.0-synology-x64.spk` | Synology package tar: `INFO`, `package.tgz`, `scripts/postinst`, `scripts/start-stop-status` | `/var/packages/magarr/target` and `/var/packages/magarr/var` |
+| `magarr-0.1.0-qnap-x64.tar` | QNAP-style archive: `qpkg.cfg`, `install.sh`, `Magarr.sh`, `package.tgz` | `/share/CACHEDEV1_DATA/.qpkg/Magarr` |
+
+Build them with:
+
+```bash
+bash scripts/package-nas.sh
+```
+
+The files land in `output/`. They are not GitHub Release assets. Rebuilding changes the checksum because the tar stores file times.
+
+ArrBridge inside the archive is taken from the published Linux tarball `magarr-0.1.0-linux-x64.tar.gz` (SHA-256 `bac73a3f00971f191f6f947aaf3bbbff68df7e2b9c49347e7829110a6fcdc2cb`) when this tree has no `runtime/arr-bridge`. The package install runs `scripts/install-linux.sh --bind 0.0.0.0 --with-dotnet`, which downloads the pinned .NET Runtime 10.0.15. The test container supplied Node v24.22.3, Poppler, and `libicu74`.
+
+`preuninst` and `Magarr.sh stop` stop the process. They do not delete the library or download directories.
+
+## Evidence
+
+On 13 December 2026 (Africa/Johannesburg), `scripts/prove-nas-docker-install.sh` built both archives and started each in its own container. The host opened `http://127.0.0.1:8787/` for each one.
+
+Synology-style container:
+
+- Archive SHA-256 `a487def69308b25b09a2794590d2df076f12102dc4c503282b7887c6482e1532`
+- `SYNO_INSTALL_OK` at `/var/packages/magarr/target`, data `/var/packages/magarr/var`, bind `0.0.0.0`
+- Page contained “Create your Magarr login” and “Magazine library”
+- `/api/v1/auth/options` reported `setupRequired: true`
+- Import list `magarr-mainstream` was present
+- Log line `Magarr API listening at http://127.0.0.1:8787`
+- ArrBridge tests 2 passed / 0 failed, then `LINUX_NEWZNAB_FIXTURE_OK`
+- Script line `NAS_SYNOLOGY_UI_OK`
+
+QNAP-style container:
+
+- Archive SHA-256 `d98a17b7a07e78e00ed5deac5d240b25c4d87032fc8522da2adda11090d7a06e`
+- `QPKG_INSTALL_OK` at `/share/CACHEDEV1_DATA/.qpkg/Magarr`, bind `0.0.0.0`
+- The same page, auth, import-list, listening log, ArrBridge, and fixture Newznab checks
+- Script line `NAS_QNAP_UI_OK`
+
+The first HTTP attempts during startup saw a connection reset. The checks above ran after the server was listening.
+
+## Still open
+
+- Package Center has not installed the `.spk`.
+- App Center has not installed the QNAP archive. It is not a `qbuild` `.qpkg`.
+- Live Newznab search still needs owner-supplied indexer credentials.

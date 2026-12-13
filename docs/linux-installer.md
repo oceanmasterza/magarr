@@ -56,7 +56,7 @@ sudo systemctl enable --now magarr
 ## Still open
 
 - Live Newznab search/import on Linux. That still needs owner-supplied indexer credentials.
-- A published Docker image, and a supported `.deb` package. `distribution/linux/Dockerfile.install-smoke` is an install smoke only.
+- A Docker Hub image, and a supported `.deb` package. A local compose install is in [docker-installer.md](docker-installer.md). `distribution/linux/Dockerfile.install-smoke` is still an install smoke only.
 - Fly.io / Render smoke under `distribution/linux/` and `scripts/fly-magarr-smoke.md` (owner Fly login required; not a published image).
 - `scripts/linux-rootfs-smoke.sh` records the glibc difference above. debootstrap in a single-uid user namespace still cannot chown, so that run used the downloaded Ubuntu minbase.
 

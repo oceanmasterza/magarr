@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# DSM calls this with start, stop, or status. The container harness does the same.
+set -euo pipefail
+
+DEST="${SYNOPKG_PKGDEST:-/var/packages/magarr/target}"
+VAR="${SYNOPKG_PKGVAR:-/var/packages/magarr/var}"
+if [[ ! -f "$DEST/scripts/magarr-service.sh" ]]; then
+  if [[ "${1:-}" == "status" ]]; then
+    echo "stopped"
+    exit 3
+  fi
+  echo "Magarr is not installed in $DEST" >&2
+  exit 1
+fi
+exec bash "$DEST/scripts/magarr-service.sh" "${1:-}" --app "$DEST" --data "$VAR"

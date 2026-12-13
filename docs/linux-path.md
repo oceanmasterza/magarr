@@ -84,7 +84,7 @@ This checks glibc and package differences. It is not a supported install path. I
 ## Still open
 
 - End-to-end search/import against a live Newznab on Linux (owner-supplied indexer credentials)
-- Published Docker image
+- A Docker Hub image. A local compose install that was started in a container is in [docker-installer.md](docker-installer.md).
 - A supported `.deb` package
 - Fly or Render beyond the smoke (owner login, then proxy trust in `settings.json`)
 

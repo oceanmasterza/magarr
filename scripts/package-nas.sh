@@ -35,6 +35,10 @@ rsync -a \
   --exclude 'src/ServiceHelpers/' \
   --exclude 'src/Libraries/' \
   --exclude 'src/Targets/' \
+  --exclude 'dotnet/ArrBridge/obj/' \
+  --exclude 'dotnet/ArrBridge/bin/' \
+  --exclude 'dotnet/ServiceHost/obj/' \
+  --exclude 'dotnet/ServiceHost/bin/' \
   "$ROOT/" "$APP/"
 
 bash "$ROOT/scripts/fetch-published-arr-bridge.sh" "$APP/runtime/arr-bridge"
@@ -54,9 +58,9 @@ for name in postinst preuninst start-stop-status; do
   sed 's/\r$//' "$ROOT/distribution/nas/synology/scripts/$name" > "$SYN/scripts/$name"
   chmod 755 "$SYN/scripts/$name"
 done
-tar -C "$APP" -czf "$SYN/package.tgz" .
+tar --owner=0 --group=0 --numeric-owner -C "$APP" -czf "$SYN/package.tgz" .
 SPK="$OUT_DIR/magarr-${VERSION}-synology-x64.spk"
-tar -C "$SYN" -cf "$SPK" INFO package.tgz scripts
+tar --owner=0 --group=0 --numeric-owner -C "$SYN" -cf "$SPK" INFO package.tgz scripts
 
 QPKG="$STAGE/qnap"
 mkdir -p "$QPKG"
@@ -65,9 +69,9 @@ sed -e "s/^QPKG_VER=.*/QPKG_VER=\"${VERSION}\"/" \
 sed 's/\r$//' "$ROOT/distribution/nas/qnap/install.sh" > "$QPKG/install.sh"
 sed 's/\r$//' "$ROOT/distribution/nas/qnap/Magarr.sh" > "$QPKG/Magarr.sh"
 chmod 755 "$QPKG/install.sh" "$QPKG/Magarr.sh"
-tar -C "$APP" -czf "$QPKG/package.tgz" .
+tar --owner=0 --group=0 --numeric-owner -C "$APP" -czf "$QPKG/package.tgz" .
 QARCHIVE="$OUT_DIR/magarr-${VERSION}-qnap-x64.tar"
-tar -C "$QPKG" -cf "$QARCHIVE" qpkg.cfg install.sh Magarr.sh package.tgz
+tar --owner=0 --group=0 --numeric-owner -C "$QPKG" -cf "$QARCHIVE" qpkg.cfg install.sh Magarr.sh package.tgz
 
 (
   cd "$OUT_DIR"

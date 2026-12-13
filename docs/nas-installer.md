@@ -15,9 +15,9 @@ Build them with:
 bash scripts/package-nas.sh
 ```
 
-The files land in `output/`. They are not GitHub Release assets. Rebuilding changes the checksum because the tar stores file times.
+The files land in `output/`. The current archives are also on the experimental GitHub release `v0.1.0-linux-experimental`. Rebuilding changes the checksum because the tar stores file times. Package Center and App Center do not list them.
 
-ArrBridge inside the archive is taken from the published Linux tarball `magarr-0.1.0-linux-x64.tar.gz` (SHA-256 `bac73a3f00971f191f6f947aaf3bbbff68df7e2b9c49347e7829110a6fcdc2cb`) when this tree has no `runtime/arr-bridge`. The package install runs `scripts/install-linux.sh --bind 0.0.0.0 --with-dotnet`, which downloads the pinned .NET Runtime 10.0.15. The test container supplied Node v24.22.3, Poppler, and `libicu74`.
+ArrBridge inside a newly built archive is taken from `runtime/arr-bridge` when that directory exists, otherwise from the published Linux tarball `magarr-0.1.0-linux-x64.tar.gz` (SHA-256 `c1ad6c8ae95a0fcb2eb2fd8509c866f74e40931843e08c7f3cf6c238d9f45d46`). The 13 December container test used earlier archives. The package install runs `scripts/install-linux.sh --bind 0.0.0.0 --with-dotnet`, which downloads the pinned .NET Runtime 10.0.15. The test container supplied Node v24.22.3, Poppler, and `libicu74`.
 
 `preuninst` and `Magarr.sh stop` stop the process. They do not delete the library or download directories.
 

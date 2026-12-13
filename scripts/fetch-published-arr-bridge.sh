@@ -21,7 +21,7 @@ if [[ -f "$ROOT/runtime/arr-bridge/ArrBridge.dll" ]]; then
 fi
 
 URL="https://github.com/oceanmasterza/magarr/releases/download/v0.1.0-linux-experimental/magarr-0.1.0-linux-x64.tar.gz"
-SHA="bac73a3f00971f191f6f947aaf3bbbff68df7e2b9c49347e7829110a6fcdc2cb"
+SHA="c1ad6c8ae95a0fcb2eb2fd8509c866f74e40931843e08c7f3cf6c238d9f45d46"
 CACHE="${MAGARR_LINUX_CACHE:-/tmp/magarr-cache}"
 mkdir -p "$CACHE"
 ARCHIVE="$CACHE/magarr-0.1.0-linux-x64.tar.gz"

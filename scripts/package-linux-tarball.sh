@@ -31,6 +31,10 @@ rsync -a \
   --exclude 'src/ServiceHelpers/' \
   --exclude 'src/Libraries/' \
   --exclude 'src/Targets/' \
+  --exclude 'dotnet/ArrBridge/obj/' \
+  --exclude 'dotnet/ArrBridge/bin/' \
+  --exclude 'dotnet/ServiceHost/obj/' \
+  --exclude 'dotnet/ServiceHost/bin/' \
   "$ROOT/" "$DEST/"
 
 # Include ArrBridge release (managed IL + multi-RID natives). Never ship Windows runtime/dotnet.
@@ -42,7 +46,7 @@ fi
 # Keep Linux packaging helpers in the tarball.
 chmod +x "$DEST/scripts/"*.sh || true
 ARCHIVE="$OUT_DIR/${NAME}.tar.gz"
-tar -C "$STAGE" -czf "$ARCHIVE" "$NAME"
+tar --owner=0 --group=0 --numeric-owner -C "$STAGE" -czf "$ARCHIVE" "$NAME"
 rm -rf "$STAGE"
 (
   cd "$OUT_DIR"

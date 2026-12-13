@@ -37,6 +37,10 @@ rsync -a \
   --exclude 'src/ServiceHelpers/' \
   --exclude 'src/Libraries/' \
   --exclude 'src/Targets/' \
+  --exclude 'dotnet/ArrBridge/obj/' \
+  --exclude 'dotnet/ArrBridge/bin/' \
+  --exclude 'dotnet/ServiceHost/obj/' \
+  --exclude 'dotnet/ServiceHost/bin/' \
   "${ROOT}/" "${DEST}/opt/magarr/"
 
 if [[ -d "${ROOT}/runtime/arr-bridge" ]]; then
@@ -86,7 +90,7 @@ chmod 755 "${DEST}/DEBIAN/postinst"
 
 DEB="${OUT_DIR}/${PKG}.deb"
 if command -v dpkg-deb >/dev/null 2>&1; then
-  dpkg-deb --build "$DEST" "$DEB"
+  dpkg-deb --root-owner-group --build "$DEST" "$DEB"
 else
   tar -C "$STAGE" -czf "${DEB%.deb}.tar.gz" "$PKG"
   echo "dpkg-deb not found; wrote ${DEB%.deb}.tar.gz instead" >&2

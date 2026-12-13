@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {QbitClient} from '../src/clients.mjs';
+test('qBittorrent accepts a real SID that contains slashes',async()=>{
+ const client=new QbitClient({username:'user',password:'secret'},async(url,options)=>{
+  if(url.pathname.endsWith('/login'))return new Response('Ok.',{headers:{'Set-Cookie':'SID=/pOM09Xwfu4yD8D86/AtzSuwacrpA9mS; HttpOnly; path=/; SameSite=Strict'}});
+  assert.equal(options.headers.Cookie,'SID=/pOM09Xwfu4yD8D86/AtzSuwacrpA9mS');
+  return new Response('v4.6.3');
+ });
+ assert.equal(await client.request('app/version'),'v4.6.3');
+});
 test('qBittorrent shares a login and uses the returned session cookie name',async()=>{
  let logins=0;const client=new QbitClient({username:'user',password:' secret '},async(url,options)=>{
   assert.equal(options.redirect,'error');if(url.pathname.endsWith('/login')){logins++;assert.equal(options.body.get('password'),' secret ');return new Response('Ok.',{headers:{'Set-Cookie':'QBT_SID_8080=token123; HttpOnly; Path=/'}});}

@@ -2,8 +2,8 @@ const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
 const infohash=value=>typeof value==='string'&&/^[a-f0-9]{40}$/i.test(value);
 function torrentJob(jobs,hash){if(!infohash(hash))throw fail('invalid_client_hash');const job=jobs.get(hash)||jobs.get(hash.toLowerCase());if(!job||job.protocol!=='torrent'||job.id.toLowerCase()!==hash.toLowerCase())throw fail('client_job_not_found',404);return job;}
 
-// The write-capable methods deliberately expose only existing add and permanent
-// retention operations. Generic request cannot mutate clients or inspect all jobs.
+// Writes are add, the configured seed policy, and removal of one imported
+// magarr torrent after its ratio or seed-time goal. Generic request stays read-only.
 export function createTorrentRouter({registry,jobs}){
  const client=hash=>registry.forJob(torrentJob(jobs,hash));
  return {
@@ -11,6 +11,10 @@ export function createTorrentRouter({registry,jobs}){
   get(hash){return client(hash).get(hash);},
   files(hash){return client(hash).files(hash);},
   preserveForever(hash){return client(hash).preserveForever(hash);},
+  enforceSeedPolicy(hash){return client(hash).enforceSeedPolicy(hash);},
+  removalDecision(hash,torrent){if(torrent?.hash&&String(torrent.hash).toLowerCase()!==String(hash).toLowerCase())throw fail('invalid_client_hash');return client(hash).removalDecision(torrent);},
+  removeAfterImport(hash,torrent){return client(hash).removeAfterImport(hash,torrent);},
+  mapSavePath(savePath,fallback,hash){return client(hash).mapSavePath(savePath,fallback);},
   async request(route,params={},method='GET'){
    if(route!=='torrents/info'||method!=='GET'||!params||Object.keys(params).some(k=>k!=='hashes')||typeof params.hashes!=='string')throw fail('client_route_not_allowed');
    const hashes=params.hashes.split('|');if(!hashes.length||hashes.length>200||hashes.some(h=>!infohash(h))||new Set(hashes.map(h=>h.toLowerCase())).size!==hashes.length)throw fail('invalid_client_hashes');

@@ -98,8 +98,8 @@
     "cleanMachineBoundary": "Isolated fresh directories on existing Windows host; not a clean VM or reboot test",
     "installerArtifact": {
       "path": "output/Magarr-0.1.0-windows-x64-beta.exe",
-      "sha256": "6385685bbdc23c41b6db85562e7b47eb8777c71b817717668f8398ce6a831847",
-      "bytes": 99572630,
+      "sha256": "dd65e00094ec3019b5d68e0ad35cb78c75578512c5a83ab492cfdc6ca04deca4",
+      "bytes": 99659509,
       "status": "Unsigned Windows public beta; npm megajs tree bundled offline; published to GitHub Releases v0.1.0-windows-beta",
       "payloadSmoke": "install-package + initialize + HTTP API + default magarr-mainstream import list on isolated output/payload-smoke-*",
       "fullLifecycleTest": "tmp/full-installer-acceptance.json",

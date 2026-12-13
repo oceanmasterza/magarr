@@ -1,10 +1,10 @@
 import {installSourcePackage,uninstallSourcePackage,rollbackPackage} from '../src/package-install.mjs';
+import {writeSetupProgress} from './setup-progress.mjs';
 import {readFile,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 const [action,source,target,progressPath]=process.argv.slice(2);
 async function writeProgress(phase,current,total,message){
- if(!progressPath)return;
- await writeFile(progressPath,`${phase}|${current}|${total}|${message}`,'utf8');
+ await writeSetupProgress(progressPath,`${phase}|${current}|${total}|${message}`);
 }
 if(action==='install'&&source&&target){
  const manifest=JSON.parse(await readFile(path.join(source,'source-manifest.json'),'utf8'));

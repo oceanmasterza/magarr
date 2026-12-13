@@ -12,6 +12,20 @@ function Invoke-NativeChecked([string]$Executable,[string[]]$ArgumentList) {
  $info.Arguments=($ArgumentList | ForEach-Object {ConvertTo-NativeArgument $_}) -join ' '
  $info.UseShellExecute=$false
  $info.CreateNoWindow=$true
+ $info.RedirectStandardOutput=$true
+ $info.RedirectStandardError=$true
  $process=[Diagnostics.Process]::Start($info)
- try {$process.WaitForExit();if($process.ExitCode -ne 0){throw "Native command failed with exit code $($process.ExitCode)."}} finally {$process.Dispose()}
+ try {
+  $stdoutTask=$process.StandardOutput.ReadToEndAsync()
+  $stderrTask=$process.StandardError.ReadToEndAsync()
+  $process.WaitForExit()
+  $stdout=$stdoutTask.GetAwaiter().GetResult()
+  $stderr=$stderrTask.GetAwaiter().GetResult()
+  if($process.ExitCode -ne 0){
+   $detail=((($stderr+' '+$stdout).Trim()) -replace '[\r\n]+',' ')
+   if($detail.Length -gt 800){$detail=$detail.Substring(0,800)}
+   if($detail){throw "Native command failed with exit code $($process.ExitCode). $detail"}
+   throw "Native command failed with exit code $($process.ExitCode)."
+  }
+ } finally {$process.Dispose()}
 }

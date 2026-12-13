@@ -5,7 +5,9 @@ function Write-SetupProgress([string]$Phase,[int]$Current,[int]$Total,[string]$M
  $parent=[IO.Path]::GetDirectoryName($ProgressFile)
  if($parent -and !(Test-Path -LiteralPath $parent)){New-Item -ItemType Directory -Path $parent -Force | Out-Null}
  $Message=(($Message -replace '\|','/') -replace '[\r\n]+',' ')
- [IO.File]::WriteAllText($ProgressFile,"${Phase}|${Current}|${Total}|${Message}")
+ $line="${Phase}|${Current}|${Total}|${Message}"
+ # The wizard reads this file with a deny-write share. Retry, then continue.
+ for($attempt=0;$attempt -lt 8;$attempt++){try{[IO.File]::WriteAllText($ProgressFile,$line);return}catch{Start-Sleep -Milliseconds 40}}
 }
 function Write-SetupSidecar([string]$Suffix,[string]$Text){
  if(!$ProgressFile -or !$Text){return}

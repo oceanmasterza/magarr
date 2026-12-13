@@ -87,7 +87,7 @@ end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
-  Port, ResultCode: Integer;
+  Port: Integer;
   ServiceName: String;
 begin
   Result := '';
@@ -102,9 +102,9 @@ begin
     Result := 'This folder contains an existing unregistered installation. Choose a separate empty folder. Existing settings and media will not be overwritten.';
     Exit;
   end;
-  { Same as Radarr/Prowlarr/Sonarr PrepareToInstall: stop and delete the existing service, then recreate it. }
-  Exec('net', 'stop ' + ServiceName, '', 0, ewWaitUntilTerminated, ResultCode);
-  Exec('sc', 'delete ' + ServiceName, '', 0, ewWaitUntilTerminated, ResultCode);
+  { Stop, delete, and create stay together in Install-MagarrService, after the
+    new files are in place. Deleting here removed the service when a later
+    copy step failed. }
 end;
 
 function ParseProgressField(const Line: String; FieldIndex: Integer): String;

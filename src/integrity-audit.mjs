@@ -20,6 +20,7 @@ export async function auditImports(jobs,qbit){
    else{result.torrentState=torrent.state;
     if(torrent.progress!==1||torrent.amount_left!==0)result.errors.push('torrent-incomplete');
     if(torrent.clientKind==='transmission'){if(torrent.activity!=='seeding'||torrent.paused)result.errors.push('torrent-not-seed-capable');if(Number(torrent.seedRatioMode)!==2||Number(torrent.seedIdleMode)!==2)result.errors.push('torrent-sharing-limit-not-unlimited');}
+    else if(torrent.clientKind==='deluge'){if(torrent.activity!=='seeding'||torrent.paused)result.errors.push('torrent-not-seed-capable');if(torrent.stop_at_ratio!==false||torrent.remove_at_ratio!==false)result.errors.push('torrent-sharing-limit-not-unlimited');}
     else{if(!['uploading','stalledUP','forcedUP','queuedUP'].includes(torrent.state))result.errors.push('torrent-not-seed-capable');if(['ratio_limit','seeding_time_limit','inactive_seeding_time_limit'].some(k=>torrent[k]!==-1))result.errors.push('torrent-sharing-limit-not-unlimited');}
     result.torrentVerified=!result.errors.some(e=>e.startsWith('torrent-'));
    }

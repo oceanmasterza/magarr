@@ -5,7 +5,7 @@ alwaysApply: true
 
 # Standing approval
 
-The Magarr owner has given standing permission for any changes needed to move the project forward. Do not stop to ask whether you may edit code, publish the marketing site over FTPS, commit, or push to `main` on github.com/oceanmasterza/magarr.
+The Magarr owner has given standing permission for any changes needed to move the project forward. Do not stop to ask whether you may edit code, publish the website over FTPS, commit, or push to `main` on github.com/oceanmasterza/magarr.
 
 Keep going until the assigned work is finished or a true hard gate blocks further local progress (missing live SaaS/NAS/MikroTik credentials the owner has not provided, unavailable signing cert when unsigned beta is also refused, or no local path at all). Prefer executing the next best local action over summarizing and waiting.
 
@@ -21,4 +21,4 @@ Entry docs for a fresh chat: `AGENTS.md`, `START-HERE.md`, `docs/windows-public-
 
 - Do not paste secrets into chat. Keep `deploy.local.json`, `runtime/`, and `assessment/private/` out of git.
 - Never delete torrents, stop seeding, move, or modify original media. Imports are separate verified copies only.
-- Do not fake installer, Discord, donate, wiki, or package links on the marketing site.
+- Do not fake installer, Discord, donate, wiki, or package links on the website.

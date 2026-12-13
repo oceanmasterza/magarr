@@ -1,18 +1,37 @@
 # Magarr
 
-Magarr is a magazine manager for Usenet and BitTorrent, in the same family of applications as Sonarr and Radarr. It runs on your computer, with a local web UI, indexers, download clients, a queue, and a library. **macOS is not supported.** Windows is the supported desktop install. The Linux x64 tarball is deployable and still experimental.
+Magarr is a magazine collection manager for Usenet and BitTorrent users. It can monitor multiple RSS feeds for new issues of your magazines and will grab, sort, and rename them. It can also be configured to automatically upgrade the quality of files already downloaded when a better quality format becomes available.
 
-Indexer feeds are parsed by Sonarr's Newznab parser. That code is the Sonarr tree in `src/NzbDrone.Core`, under the GPL-3.0. Magazine identity, Telegram, IRC, and the rule that an import is a copy and the original torrent keeps seeding are Magarr's. Do not add a second copy of a job that tree already does.
+Imports are copies. Completed torrents stay in the download client. macOS is not supported.
 
-## Download
+## Getting Started
 
-- [Windows x64 public beta](https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-windows-beta) (unsigned)
-- [Linux x64 tarball](https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-linux-experimental) (experimental)
-- Website: https://magarr.media/
+- [Download](https://magarr.media/#download)
+- [API Documentation](https://magarr.media/docs/api/)
+- [Website](https://magarr.media/)
+
+## Support
+
+Note: GitHub Issues are for Bugs and Feature Requests Only
+
+- [GitHub - Bugs and Feature Requests Only](https://github.com/oceanmasterza/magarr/issues)
+
+## Features
+
+### Current Features
+
+- Supported on Windows. A Linux `.tar.gz` is a manual install. macOS is not supported.
+- Can scan your existing library
+- Manual search so you can pick any release or to see why a release was not downloaded automatically
+- Fully configurable quality profiles
+- SABnzbd and qBittorrent
+- A local web UI
 
 ## Contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md). GitHub issues are for bugs and feature requests. There is no Discord, forum, or public wiki.
+This project exists thanks to all the people who contribute. [Contribute](CONTRIBUTING.md).
+
+Indexer feeds are parsed by Sonarr's Newznab parser. That code is the Sonarr tree in `src/NzbDrone.Core`, under the GPL-3.0. Magazine identity, Telegram, IRC, and the rule that an import is a copy and the original torrent keeps seeding are Magarr's. Do not add a second copy of a job that tree already does.
 
 ## Project status
 
@@ -54,7 +73,7 @@ On **Magazines → Files**, **Refresh & Scan** lists the folder. **Identify untr
 - [Metadata contract and implementation gates](docs/metadata-contract.md)
 - [Windows setup and internal source bundle](docs/windows-setup.md)
 - [Linux path smoke evidence](docs/linux-path.md)
-- [Marketing site publish notes](docs/website.md)
+- [Website](docs/website.md)
 - [Telegram channels, web settings and download controls](docs/telegram.md)
 - [Pilot catalogue](data/pilot-catalogue.json)
 - [Pinned upstream source manifest](assessment/upstream-manifest.json)

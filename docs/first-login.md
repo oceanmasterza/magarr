@@ -25,7 +25,7 @@ Only for scripts or old unlock flows. Magarr creates a random key in:
 
 Example install path: `C:\Program Files\Magarr\runtime\api-token`.
 
-Copy the whole file contents into **Advanced: local API key** on the sign-in page. That key is not a Windows password and is not published on the marketing site.
+Copy the whole file contents into **Advanced: local API key** on the sign-in page. That key is not a Windows password and is not published on the website.
 
 ## What this is not
 

@@ -1,4 +1,4 @@
-# Marketing site
+# Website
 
 Public pages live in `site/` and are served at https://magarr.media/.
 
@@ -7,7 +7,7 @@ Agents finishing the Windows release also use this host for static catalogue/see
 ## Hosting
 
 - Source and release files stay on GitHub: https://github.com/oceanmasterza/magarr
-- The marketing site is published over FTPS to the domains.co.za web host
+- The website is published over FTPS to the domains.co.za web host
 - DNS for `magarr.media` is live (A → hosting IP); Magarr has its own addon domain document root `public_html/magarr.media` (not shared with readarr.media)
 - FTPS host for TLS/SNI is typically `cp65.domains.co.za`; credentials stay in local `deploy.local.json` (ignored by git). Copy `deploy.local.example.json` to create it
 - Standing approval allows FTPS publish without re-asking
@@ -24,7 +24,7 @@ That script uploads every file under `site/` with curl FTPS and checks that http
 
 `site/docs/api/` is the public reference for the HTTP API a Magarr install serves under `/api/v1`. The default address in the examples is `http://127.0.0.1:8787`. The machine-readable description is `site/docs/api/openapi.json`.
 
-The marketing site does not proxy those routes and does not accept an API token. Calls go to the install. The listed routes are the ones the application implements. Publishing the site does not add application endpoints.
+The website does not proxy those routes and does not accept an API token. Calls go to the install. The listed routes are the ones the application implements. Publishing the site does not add application endpoints.
 
 ## Content rules
 

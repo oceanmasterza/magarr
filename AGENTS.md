@@ -26,7 +26,7 @@
 | What | Where |
 | --- | --- |
 | App source | `src/`, `web/`, `scripts/`, `Start-Magarr.ps1` |
-| Marketing site | `site/` → `scripts/Publish-Site.ps1` → https://magarr.media/ |
+| Website | `site/` → `scripts/Publish-Site.ps1` → https://magarr.media/ |
 | Mainstream catalogue (public) | `site/catalogue/mainstream-v1.json` (and coverage) |
 | Site deploy secrets | local `deploy.local.json` (gitignored); template `deploy.local.example.json` |
 | Site publish notes | [docs/website.md](docs/website.md) |

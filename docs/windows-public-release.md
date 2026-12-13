@@ -19,7 +19,7 @@ A stranger on a clean Windows x64 PC can:
 - GitHub Release `v0.1.0-windows-beta` → linked from the site Windows tab
 - Catalogue JSON: `site/catalogue/mainstream-v1.json` (+ coverage) published on magarr.media
 - Fresh installs can use Settings → Import Lists for the Magarr mainstream feed
-- Marketing copy: Windows supported; Linux experimental tarball; macOS out of scope
+- Website copy: Windows supported; Linux .tar.gz manual install; macOS not supported
 
 ## Remaining Windows work
 
@@ -57,7 +57,7 @@ A stranger on a clean Windows x64 PC can:
 # App tests (from repo root)
 node --test tests/*.test.mjs
 
-# Publish marketing site (requires local deploy.local.json)
+# Publish the website (requires local deploy.local.json)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Publish-Site.ps1
 
 # GitHub

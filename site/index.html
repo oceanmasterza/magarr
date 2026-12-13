@@ -90,13 +90,13 @@
           </div>
           <div>
             <h3><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>Calendar</h3>
-            <p>See issues by cover month in one place. Known months stay on the month. Unknown dates stay unknown.</p>
+            <p>See all your upcoming issues in one convenient location. Known months stay on the month. Unknown dates stay unknown.</p>
           </div>
         </article>
         <article class="feature flip">
           <div>
-            <h3><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>Manual search</h3>
-            <p>Find the releases, choose the one you want, and send it to your download client. qBittorrent and SABnzbd are the clients Magarr talks to.</p>
+            <h3><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>Manual Search</h3>
+            <p>Find all the releases, choose the one you want and send it right to your download client. SABnzbd and qBittorrent are integrated.</p>
           </div>
           <div class="product-shot" role="img" aria-label="Search sample">
             <div class="ps-bar"><i></i><i></i><i></i><span>Search</span></div>
@@ -135,14 +135,14 @@
             </div>
           </div>
           <div>
-            <h3><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>Missing issues</h3>
-            <p>Keep the issues you do not have yet on a wanted list. Search one issue, or leave a monitor to look on its schedule. Failed grabs are recorded and another release can be tried.</p>
+            <h3><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>Wanted</h3>
+            <p>See the issues you do not have yet. Search one issue, or leave it monitored. Automatic failed download handling records a failed grab and can try another release.</p>
           </div>
         </article>
         <article class="feature flip">
           <div>
-            <h3><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>Quality profiles</h3>
-            <p>Prefer or reject words in a release name, set size limits, and stop upgrading once a copy reaches the cutoff. Completed torrents stay available to share. The imported copy is a separate file.</p>
+            <h3><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>Quality Profiles</h3>
+            <p>Fully configurable quality profiles. Prefer or reject words in a release name, set size limits, and stop upgrading once a copy reaches the cutoff. Completed torrents stay available to share. The imported copy is a separate file.</p>
           </div>
           <div class="product-shot" aria-label="Library posters">
             <div class="ps-bar"><i></i><i></i><i></i><span>Library</span></div>
@@ -198,29 +198,26 @@
           </div>
 
           <div id="downloads-windows" class="platform-panel" role="tabpanel" data-panel="windows" aria-labelledby="tab-windows">
-            <p class="maintainers">Package maintainers: Magarr contributors</p>
+            <p class="maintainers">Package maintainers: Magarr</p>
             <h3>Introduction</h3>
-            <p>Windows is the supported platform. Download the unsigned public beta installer from GitHub Releases, install Magarr, then open the local web UI. Fresh installs include a disabled Magarr mainstream catalogue feed from this site. Indexer feeds are parsed with Sonarr's Newznab parser, under the GPL-3.0.</p>
-            <p><a class="download-link" href="https://github.com/oceanmasterza/magarr/releases/download/v0.1.0-windows-beta/Magarr-0.1.0-windows-x64-beta.exe">Download Magarr 0.1.0 Windows x64 beta</a></p>
+            <p>Magarr is supported on Windows. Magarr can be installed as a Windows Service or started from the Start Menu. Fresh installs include a disabled Magarr import list from this site. Indexer feeds are parsed with Sonarr's Newznab parser, under the GPL-3.0.</p>
+            <p><a class="download-link" href="https://github.com/oceanmasterza/magarr/releases/download/v0.1.0-windows-beta/Magarr-0.1.0-windows-x64-beta.exe">Download Windows (x64) Installer</a></p>
             <p class="checksum">SHA-256 of <code>Magarr-0.1.0-windows-x64-beta.exe</code>: <code>7b9ce63694bca8686de70d0cd94ac392e24848ab5f3e256288287ce365bde35a</code>. <a href="https://github.com/oceanmasterza/magarr/releases/download/v0.1.0-windows-beta/Magarr-0.1.0-windows-x64-beta.exe.sha256">Checksum file</a>.</p>
             <div class="note note-warn">This build is an <strong>unsigned</strong> Windows x64 beta. Windows SmartScreen may warn before run. Check the file you download against the SHA-256 above. A signed installer is not available yet.</div>
-            <div class="note note-info">Imports are separate copies. Magarr does not delete source files, remove torrents, or stop seeding. Catalogue coverage is partial; see <a href="/catalogue/coverage.json">catalogue coverage</a>.</div>
+            <div class="note note-info">Imports are copies. Magarr does not delete source files, remove torrents, or stop seeding. Import list coverage is partial; see <a href="/catalogue/coverage.json">import list coverage</a>.</div>
             <ol class="steps">
-              <li><span>1</span><div><h4>Download and install</h4><p>Save <a href="https://github.com/oceanmasterza/magarr/releases/download/v0.1.0-windows-beta/Magarr-0.1.0-windows-x64-beta.exe"><code>Magarr-0.1.0-windows-x64-beta.exe</code></a>. Run it as Administrator for the optional Windows service. Bundled Node, parser, and PDF tools are included.</p></div></li>
-              <li><span>2</span><div><h4>Start Magarr</h4><p>Use the Start Menu Magarr shortcut, or the installed Windows service if you selected that task.</p></div></li>
-              <li><span>3</span><div><h4>Open Magarr and create your login</h4><p>Browse to <code>http://127.0.0.1:8787</code>. On first run Magarr asks you to invent a username and password (12+ characters). There is no Magarr cloud account and nothing to download from this site — that login is not your Windows login. Optional: scripts can still use the local <code>runtime\api-token</code> file under the install folder. In Settings → Import Lists, refresh the Magarr mainstream catalogue when you want seed metadata.</p></div></li>
+              <li><span>1</span><div><h4>Install Magarr</h4><p>Download the Windows Installer and execute it. Run it as Administrator for the optional Windows Service. Bundled Node, parser, and PDF tools are included.</p></div></li>
+              <li><span>2</span><div><h4>View Magarr</h4><p>Browse to <code>http://localhost:8787</code> to start using Magarr. On first open, create a username and password on this computer. There is no Magarr account on this website. In Settings → Import Lists, refresh the Magarr import list when you want the seed metadata.</p></div></li>
             </ol>
-            <details class="advanced">
-              <summary>Advanced setup</summary>
-              <p>Source installs remain available for development. LAN access and HTTPS are configured in the app after it is running. The Linux x64 tarball is a deployable install; Windows remains the primary supported desktop path. macOS is out of scope.</p>
-            </details>
+            <h4>Manual Install</h4>
+            <p>It is possible to install Magarr from source. In that case you must manually deal with dependencies, installation and permissions. LAN access and HTTPS are configured in the app after it is running. macOS is not supported.</p>
           </div>
 
           <div id="downloads-linux" class="platform-panel" role="tabpanel" data-panel="linux" aria-labelledby="tab-linux" hidden>
             <p class="maintainers">Package maintainers: Magarr contributors</p>
             <h3>Introduction</h3>
             <p>The Linux x64 tarball install is deployable. Windows remains the primary supported desktop path. A <code>.deb</code> builder exists in source and is not a supported package.</p>
-            <p><a class="download-link" href="https://github.com/oceanmasterza/magarr/releases/download/v0.1.0-linux-experimental/magarr-0.1.0-linux-x64.tar.gz">Download Magarr 0.1.0 Linux x64 tarball</a></p>
+            <p><a class="download-link" href="https://github.com/oceanmasterza/magarr/releases/download/v0.1.0-linux-experimental/magarr-0.1.0-linux-x64.tar.gz">Download Linux .tar.gz</a></p>
             <p class="checksum">SHA-256 of <code>magarr-0.1.0-linux-x64.tar.gz</code>: <code>bac73a3f00971f191f6f947aaf3bbbff68df7e2b9c49347e7829110a6fcdc2cb</code>. <a href="https://github.com/oceanmasterza/magarr/releases/download/v0.1.0-linux-experimental/magarr-0.1.0-linux-x64.tar.gz.sha256">Checksum file</a>. <a href="https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-linux-experimental">Release page</a>.</p>
             <div class="note note-info">After extract, run <code>bash scripts/install-linux.sh --prefix "$HOME/magarr" --with-dotnet</code>. Clean-room install, the HTTP UI, ArrBridge parse, and fixture Newznab search are proven on Linux/WSL. Ubuntu needs <code>libicu</code> for ArrBridge. Live Newznab credentials are still owner-dependent.</div>
             <div class="note note-warn">A <code>.deb</code> is not a supported package. The experimental release page also has a <code>.deb</code> file; that file is not the download above. The release tag is still <code>v0.1.0-linux-experimental</code>. A local Docker image is on the Docker tab. It is not a Docker Hub image.</div>
@@ -252,7 +249,7 @@
           <div id="downloads-docker" class="platform-panel" role="tabpanel" data-panel="docker" aria-labelledby="tab-docker" hidden>
             <p class="maintainers">Package maintainers: Magarr contributors</p>
             <h3>Introduction</h3>
-            <p>The Docker download is the compose file in this repository. It builds a local image and starts Magarr with library and download folders on one data volume. On 13 December 2026 that compose file built <code>magarr:0.1.0-local</code>, started the container, and the web UI answered on <code>http://127.0.0.1:8787</code>.</p>
+            <p>Magarr does not offer an official Docker image. A compose file in this repository builds a local image and starts Magarr with library and download folders on one data volume. On 13 December 2026 that compose file built <code>magarr:0.1.0-local</code>, started the container, and the web UI answered on <code>http://localhost:8787</code>.</p>
             <p><a class="download-link" href="https://github.com/oceanmasterza/magarr/blob/main/distribution/docker/docker-compose.yml">Magarr Docker compose file</a></p>
             <p>There is no Docker Hub image and no linuxserver.io or hotio image. Compose builds from <a href="https://github.com/oceanmasterza/magarr/blob/main/distribution/docker/Dockerfile"><code>distribution/docker/Dockerfile</code></a>. It does not pull a published Magarr image.</p>
             <div class="note note-info">The test page included the first-run login, the mainstream import list was present, ArrBridge parsed a fixture feed, and the log said <code>Magarr API listening</code>. <a href="https://github.com/oceanmasterza/magarr/blob/main/docs/docker-installer.md">docs/docker-installer.md</a>.</div>
@@ -267,7 +264,7 @@
           <div id="downloads-others" class="platform-panel" role="tabpanel" data-panel="others" aria-labelledby="tab-others" hidden>
             <p class="maintainers">Package maintainers: none yet</p>
             <h3>Introduction</h3>
-            <p>There is no FreeBSD port and no package for any other system. Use the Windows public beta on the Download tab.</p>
+            <p>Please contact us if you wish to port Magarr for any other platform than the ones already listed. There is no FreeBSD port. Use the Windows installer on the Download tab.</p>
           </div>
         </div>
       </div>

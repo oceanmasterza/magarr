@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>API · Magarr</title>
+  <meta name="description" content="HTTP API reference for a Magarr install. Routes under /api/v1 on the computer running Magarr.">
+  <link rel="icon" href="../../img/magarr-icon.png">
+  <link rel="alternate" type="application/json" href="openapi.json" title="Magarr HTTP API">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;1,300;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../css/site.css?v=20261213-api">
+</head>
+<body>
+  <a class="skip" href="#api-docs">Skip to content</a>
+  <header class="site-nav">
+    <div class="nav-inner">
+      <a class="brand" href="../../index.html#home"><img src="../../img/magarr-icon.png" alt="">magarr</a>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links">Menu</button>
+      <nav id="nav-links" class="nav-links" aria-label="Magarr">
+        <a href="../../index.html#home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 3 12h3v8h5v-5h2v5h5v-8h3z"/></svg>Home</a>
+        <a href="../../index.html#features"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.4 5.7L20.5 9.5l-4.4 4 1.2 6.1L12 16.8 6.7 19.6 7.9 13.5 3.5 9.5l6.1-.8z"/></svg>Features</a>
+        <a href="../../index.html#download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11l4-4 1.4 1.4L12 17.8 6.6 11.4 8 10l4 4V3zM5 19h14v2H5z"/></svg>Download</a>
+        <a href="../../index.html#support"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a8 8 0 0 0-8 8h3a5 5 0 0 1 10 0h3a8 8 0 0 0-8-8zm-1 9h2v5h-2zm0 6h2v2h-2z"/></svg>Support</a>
+        <a href="./" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.2 4.5 3.2 12l5 7.5-1.7 1.1L1 12l5.5-8.6zm7.6 0L23 12l-5.5 8.6-1.7-1.1 5-7.5-5-7.5z"/></svg>API</a>
+        <a href="../../donate.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.2C5 8 6.8 6.2 9 6.2c1.3 0 2.4.6 3 1.6.6-1 1.7-1.6 3-1.6 2.2 0 4 1.8 4 4.6C19 15.6 12 20 12 20z"/></svg>Donate</a>
+        <a href="https://github.com/oceanmasterza/magarr"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.2-3.4-1.2-.4-1.1-1.1-1.4-1.1-1.4-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.4 1.1 3 .8.1-.6.4-1.1.6-1.3-2.2-.3-4.6-1.1-4.6-5a3.9 3.9 0 0 1 1-2.7 3.6 3.6 0 0 1 .1-2.6s.8-.3 2.8 1a9.6 9.6 0 0 1 5 0c2-1.3 2.8-1 2.8-1a3.6 3.6 0 0 1 .1 2.6 3.9 3.9 0 0 1 1 2.7c0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.9v2.8c0 .3.2.6.7.5A10 10 0 0 0 12 2z"/></svg>GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <main class="api-page" id="api-docs" data-api-docs data-spec="openapi.json">
+    <h1>API</h1>
+    <p class="api-lead">Magarr answers these routes on the computer where it is running. A default install listens at <code>http://127.0.0.1:8787</code>. This page is the reference. It does not forward a request, and it does not ask for your token.</p>
+    <div class="note note-info">
+      <p>Send the local API token as <code>Authorization: Bearer</code> plus the contents of <code>runtime/api-token</code> on the install. After you create a login, a browser on that same origin can use the <code>magarr_session_</code> cookie instead. The cookie name ends with the listening port. Calls that change state with the cookie also send <code>Origin</code> equal to the install origin.</p>
+      <p>A page on another site cannot call the API. Magarr refuses a browser request marked cross-site, token or not. Run curl on the install, or call from the install’s own origin. If a URL base is configured, put that prefix in front of <code>/api/v1</code>.</p>
+    </div>
+    <h2>Call the install</h2>
+    <pre class="api-sample">curl -sS http://127.0.0.1:8787/api/v1/status \
+  -H 'Authorization: Bearer YOUR_API_TOKEN'</pre>
+    <p>Login is the other public entry. It sets the session cookie. <code>GET /api/v1/auth/options</code> needs no token and says whether first-run setup is still waiting.</p>
+    <pre class="api-sample">curl -sS http://127.0.0.1:8787/api/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -H 'Origin: http://127.0.0.1:8787' \
+  -d '{"username":"reader","password":"replace-with-your-password"}'</pre>
+    <p>The machine-readable list is <a href="openapi.json">openapi.json</a>. The same routes are below. A route is answered when that part of Magarr is loaded. Otherwise the install usually responds <code>not_found</code>. Errors are JSON <code>{"error":"&lt;code&gt;"}</code>.</p>
+    <div class="api-bar">
+      <label>Install address <input id="api-host" type="url" value="http://127.0.0.1:8787" spellcheck="false" autocomplete="off"></label>
+      <label>Find a route <input id="api-search" type="search" placeholder="status, calendar, grab" autocomplete="off"></label>
+    </div>
+    <div class="api-tags" id="api-tags" role="group" aria-label="Route groups"></div>
+    <p id="api-count">Loading routes.</p>
+    <div id="api-results"></div>
+  </main>
+  <footer class="footer">
+    <p>© 2026 Magarr. <a href="../../privacy.html">Privacy</a></p>
+    <p>Sonarr, Radarr, Lidarr, Readarr, Prowlarr, and Whisparr are separate applications.</p>
+  </footer>
+  <script src="../../js/site.js"></script>
+  <script src="../../js/api-docs.js?v=20261213-api"></script>
+</body>
+</html>

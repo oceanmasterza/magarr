@@ -20,6 +20,12 @@ Agents finishing the Windows release also use this host for static catalogue/see
 
 That script uploads every file under `site/` with curl FTPS and checks that https://magarr.media/ still returns Magarr.
 
+## API reference
+
+`site/docs/api/` is the public reference for the HTTP API a Magarr install serves under `/api/v1`. The default address in the examples is `http://127.0.0.1:8787`. The machine-readable description is `site/docs/api/openapi.json`.
+
+The marketing site does not proxy those routes and does not accept an API token. Calls go to the install. The listed routes are the ones the application implements. Publishing the site does not add application endpoints.
+
 ## Content rules
 
 - Keep download and support copy honest: no fake installer, Discord, donate, or package links

@@ -64,12 +64,12 @@ export class TorrentWorker {
   async settleSeedRemoval(job){
     try{
       const current=await this.qbit.get(job.id);
-      if(!current){job.pendingTorrentRemoval=false;this.jobs.save(job,'Imported torrent is no longer in qBittorrent; library copy kept');return;}
+      if(!current){job.pendingTorrentRemoval=false;this.jobs.save(job,'Imported torrent is no longer in the download client; library copy kept');return;}
       if(typeof this.qbit.enforceSeedPolicy==='function')await this.qbit.enforceSeedPolicy(job.id);
       const fresh=await this.qbit.get(job.id);
       const decision=this.qbit.removalDecision(job.id,fresh);
       if(decision==='remove'){await this.qbit.removeAfterImport(job.id,fresh);job.pendingTorrentRemoval=false;job.torrentRemoved=true;this.jobs.save(job,'Seeding goals met; torrent and download data removed; library copy kept');}
-      else if(decision!=='wait'){job.pendingTorrentRemoval=false;this.jobs.save(job,'Torrent remains in qBittorrent; library copy kept');}
+      else if(decision!=='wait'){job.pendingTorrentRemoval=false;this.jobs.save(job,'Torrent remains in the download client; library copy kept');}
     }catch{job.removalAttempts=(job.removalAttempts||0)+1;job.nextAttemptAt=this.clock()+Math.min(300000,15000*2**Math.min(job.removalAttempts,5));this.jobs.save(job,'Seed-goal removal will be retried; library copy kept');}
   }
   start(){if(this.timer)return;this.timer=setInterval(()=>this.tick().catch(()=>{}),15000);this.timer.unref();return this.tick();}

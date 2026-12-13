@@ -21,7 +21,7 @@ export function createTorrentRouter({registry,jobs}){
    const selected=hashes.map(hash=>torrentJob(jobs,hash)),groups=registry.groups(selected);
    // Resolve every binding before any request; never fall back to another client.
    const routes=groups.map(group=>({...group,client:registry.forJob(group.jobs[0])})),rows=[];
-   for(const group of routes){const allowed=new Set(group.jobs.map(j=>j.id.toLowerCase())),response=await group.client.request('torrents/info',{hashes:group.jobs.map(j=>j.id).join('|')},'GET');if(!Array.isArray(response)||response.length>1000)throw fail('invalid_client_response',502);for(const row of response)if(infohash(row?.hash)&&allowed.has(row.hash.toLowerCase()))rows.push({...row,downloadClientId:group.downloadClientId});}
+   for(const group of routes){const allowed=new Set(group.jobs.map(j=>j.id.toLowerCase())),response=typeof group.client.listTorrents==='function'?await group.client.listTorrents(group.jobs.map(j=>j.id)):await group.client.request('torrents/info',{hashes:group.jobs.map(j=>j.id).join('|')},'GET');if(!Array.isArray(response)||response.length>1000)throw fail('invalid_client_response',502);for(const row of response)if(infohash(row?.hash)&&allowed.has(row.hash.toLowerCase()))rows.push({...row,downloadClientId:group.downloadClientId});}
    return rows;
   }
  };

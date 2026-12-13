@@ -45,7 +45,7 @@ try {
       }
       if(!current){console.log(JSON.stringify({issueId:job.issueId,state:job.state,message:'Awaiting client reconciliation; no automatic re-submission'}));continue;}
       await qbit.enforceSeedPolicy(job.id);
-      if(job.state!=='imported')job.state='downloading';store.save(job,'Torrent present; category, tags, save path, and seed policy verified');
+      if(job.state!=='imported')job.state='downloading';store.save(job,'Torrent present; placement and seed policy verified');
       console.log(JSON.stringify({issueId:job.issueId,state:job.state,clientState:current.state,progress:current.progress}));
     }
   }

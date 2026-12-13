@@ -26,18 +26,24 @@
   <main class="page">
     <h1>Settings</h1>
     <p><a href="index.html">Wiki</a></p>
-    <p>Settings is grouped the same way as the other Arr applications, with magazine fields where a series or album field would be.</p>
+    <p>Settings follows the Arr settings list. Magazine pages sit where a series or movie page would be.</p>
     <ul>
-      <li>Media Management — library naming and root folders.</li>
-      <li>Profiles — document preferences and the upgrade cutoff.</li>
-      <li>Quality — size limits for the Magazine PDF profile. The default accepts PDF from 1 MiB to 256 MiB, prefers <code>truepdf</code> and <code>retail</code>, and stops upgrading at score 30.</li>
-      <li>Custom Formats — preferred and rejected words in a release name.</li>
-      <li>Indexers — Prowlarr and Usenet.</li>
-      <li>Download Clients — SABnzbd and qBittorrent.</li>
-      <li>Connect — webhook, Discord, Gotify, ntfy, and Telegram notifications. A Discord notification is a webhook to a channel you already have. It is not a Magarr Discord server.</li>
-      <li>Import Lists, Metadata, Monitoring, Tags, General, and UI.</li>
+      <li><strong>Media Management.</strong> Download folder, library root folder, and issue naming template. Library watch and extra-file rules are on this page.</li>
+      <li><strong>Profiles.</strong> Quality profiles, including the Magazine PDF profile.</li>
+      <li><strong>Quality.</strong> Size and format rules for magazine files.</li>
+      <li><strong>Custom Formats.</strong> Shared format definitions. A profile stores the score for each definition it uses.</li>
+      <li><strong>Indexers.</strong> Newznab and Prowlarr connections used for searches.</li>
+      <li><strong>Download Clients.</strong> qBittorrent, Transmission, Deluge, rTorrent, Aria2, Flood, and SABnzbd. See <a href="download-clients.html">Download clients</a>.</li>
+      <li><strong>Sources.</strong> Shortcuts to discovery providers, direct download providers, IRC transfer settings, OPDS reader access, and magazine metadata sources.</li>
+      <li><strong>Metadata.</strong> Import catalogue JSON and refresh a publisher catalogue.</li>
+      <li><strong>Monitoring.</strong> Publication monitors and issue monitors.</li>
+      <li><strong>Tags.</strong> Labels on publications. Removing a tag keeps the publications and files.</li>
+      <li><strong>Import Lists.</strong> A fresh install includes a disabled Magarr import list from this site.</li>
+      <li><strong>Connect.</strong> Notifications through a generic webhook, Discord, Gotify, ntfy, or Telegram. This is not the support chat.</li>
+      <li><strong>General.</strong> Torrent retention and the copy-only import rule. Browser sessions last 30 days. Lock revokes the current session.</li>
+      <li><strong>UI.</strong> Display preferences for the library and calendar.</li>
     </ul>
-    <p>The first login is a username and password stored on this computer. There is no account on magarr.media.</p>
+    <p>Status, tasks, backups, updates, and logs are under <a href="system.html">System</a>, not Settings.</p>
   </main>
   <footer class="footer">
     <p>© 2026 Magarr. <a href="../privacy.html">Privacy</a></p>

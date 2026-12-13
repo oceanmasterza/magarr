@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Download clients · Wiki · Magarr</title>
+  <link rel="icon" href="../img/magarr-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;1,300;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/site.css">
+</head>
+<body>
+  <header class="site-nav">
+    <div class="nav-inner">
+      <a class="brand" href="../index.html#home"><img src="../img/magarr-icon.png" alt="">magarr</a>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links">Menu</button>
+      <nav id="nav-links" class="nav-links" aria-label="Magarr">
+        <a href="../index.html#home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 3 12h3v8h5v-5h2v5h5v-8h3z"/></svg>Home</a>
+        <a href="../index.html#download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11l4-4 1.4 1.4L12 17.8 6.6 11.4 8 10l4 4V3zM5 19h14v2H5z"/></svg>Download</a>
+        <a href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l5 5v13H6zM14 3v6h6"/></svg>Wiki</a>
+        <a href="https://github.com/oceanmasterza/magarr"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.2-3.4-1.2-.4-1.1-1.1-1.4-1.1-1.4-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.4 1.1 3 .8.1-.6.4-1.1.6-1.3-2.2-.3-4.6-1.1-4.6-5a3.9 3.9 0 0 1 1-2.7 3.6 3.6 0 0 1 .1-2.6s.8-.3 2.8 1a9.6 9.6 0 0 1 5 0c2-1.3 2.8-1 2.8-1a3.6 3.6 0 0 1 .1 2.6 3.9 3.9 0 0 1 1 2.7c0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.9v2.8c0 .3.2.6.7.5A10 10 0 0 0 12 2z"/></svg>GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <main class="page">
+    <h1>Download clients</h1>
+    <p><a href="index.html">Wiki</a></p>
+    <p>Settings → Download Clients can store more than one client. Each client has an enabled flag, a priority, and optional publication tags. The lowest priority number wins. A tagged client matches a publication that has one of those tags. An untagged client can serve every publication.</p>
+    <p>Torrent clients are qBittorrent, Transmission, Deluge, rTorrent, Aria2, and Flood. The Usenet client is SABnzbd. This is the integrated set. It is not a plugin catalogue.</p>
+    <h2>Seeding</h2>
+    <p>The default seed policy is unlimited, and the torrent is kept. A client can set a ratio limit, a seed-time limit in minutes, or both. The original torrent stays in the download client. An import is a separate verified copy.</p>
+    <p>qBittorrent adds use category <code>magarr</code> and tag <code>magarr</code>. Transmission, Deluge, rTorrent, and Flood use the label or tag <code>magarr</code> when that client supports one. Aria2 has no label, so it is isolated by the download folder.</p>
+    <h2>Removing a download</h2>
+    <p>An optional removal control can delete one Magarr torrent and its downloaded data only after the verified library copy exists and a configured ratio or seed-time goal is met. A torrent outside the Magarr category or label is left alone. Pack review keeps the parent torrent. Turning a client off stops new grabs. It does not remove existing downloads.</p>
+    <p>Credentials are write-only. Leave the field blank to keep the saved secret. Use the clear control to remove it. Test asks the client for its version and does not send a download.</p>
+  </main>
+  <footer class="footer">
+    <p>© 2026 Magarr. <a href="../privacy.html">Privacy</a></p>
+  </footer>
+  <script src="../js/site.js"></script>
+</body>
+</html>

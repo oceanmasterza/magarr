@@ -26,8 +26,13 @@
   <main class="page">
     <h1>Wanted</h1>
     <p><a href="index.html">Wiki</a></p>
-    <p>Wanted has two lists. Missing shows monitored issues that are not in the library. Cutoff Unmet shows issues that are in the library but have not reached the quality cutoff.</p>
-    <p>Search one issue, or leave it monitored so RSS and automatic searches can try later. A failed download is recorded and Magarr can try another release. The file already in the library, and the torrent still seeding, stay where they are.</p>
+    <p>Wanted has two pages: Missing and Cutoff Unmet.</p>
+    <h2>Missing</h2>
+    <p>Missing compares catalogued issues with saved import records. It is not a prediction of every issue a publisher has released, and it is not a fresh disk scan. Counts are available, missing, in-progress, and attention.</p>
+    <p>Search monitored missing queues searches for monitored issues that are missing. Searches run one at a time, every 30 seconds. An eligible match downloads with that issue’s profile and source.</p>
+    <h2>Cutoff Unmet</h2>
+    <p>Cutoff Unmet lists imported issues that are still below an enabled upgrade cutoff. The score is shown against the cutoff. A format cutoff is shown when the profile has one. Unknown quality stays for review.</p>
+    <p>Upgrade searches use the quality profile and monitoring settings. Existing copies and torrents stay where they are. Search upgrade is available only while the issue is monitored.</p>
   </main>
   <footer class="footer">
     <p>© 2026 Magarr. <a href="../privacy.html">Privacy</a></p>

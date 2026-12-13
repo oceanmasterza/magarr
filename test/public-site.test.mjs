@@ -22,6 +22,11 @@ test('public site has the Arr page sections and working platform tabs', async ()
   }
   assert.match(await read('robots.txt'), /Sitemap: https:\/\/magarr\.media\/sitemap\.xml/);
   assert.match(await read('sitemap.xml'), /https:\/\/magarr\.media\//);
+  const sitemap = await read('sitemap.xml');
+  for (const loc of sitemap.matchAll(/https:\/\/magarr\.media\/wiki\/([^<]*)/g)) {
+    const file = loc[1] ? `wiki/${loc[1]}` : 'wiki/index.html';
+    assert.match(await read(file), /<h1>/, file);
+  }
   assert.match(html, /M5 6h10a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3H9l-4 3v-3H5a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3z/);
   assert.match(html, /<a class="download-link" href="https:\/\/github.com\/oceanmasterza\/magarr\/releases\/download\/v0\.1\.0-windows-beta\/Magarr-0\.1\.0-windows-x64-beta\.exe">Download Windows \(x64\) Installer<\/a>/);
   assert.doesNotMatch(html, /download-link" href="https:\/\/github.com\/oceanmasterza\/magarr\/releases\/tag\/v0\.1\.0-windows-beta"/);
@@ -40,7 +45,7 @@ test('public site has the Arr page sections and working platform tabs', async ()
   assert.match(html, /href="https:\/\/web\.libera\.chat\/\?channels=#magarr"/);
   assert.doesNotMatch(html, /discord\.gg/);
   const wiki = await read('wiki/index.html');
-  for (const page of ['library.html', 'calendar.html', 'activity.html', 'wanted.html', 'settings.html']) {
+  for (const page of ['library.html', 'calendar.html', 'activity.html', 'wanted.html', 'settings.html', 'first-login.html', 'download-clients.html', 'asking-for-help.html']) {
     assert.match(wiki, new RegExp(`href="${page}"`));
     assert.match(await read('wiki/' + page), /<h1>/);
   }

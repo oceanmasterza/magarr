@@ -26,8 +26,16 @@
   <main class="page">
     <h1>System</h1>
     <p><a href="index.html">Wiki</a></p>
-    <p>The web UI listens on port <code>8787</code>. The Windows Service name is <code>Magarr</code>. An install stops and deletes an existing Magarr service, then creates that same service again.</p>
-    <p>Logs and the API key stay in the install folder. Do not publish the API key. Backup from System / Backups inside Magarr before you replace an install.</p>
+    <p>The web UI listens on port <code>8787</code>. The Windows Service name is <code>Magarr</code>. An install stops and deletes an existing Magarr service, then creates that same service again. There is one service and one port.</p>
+    <p>System has Status, Tasks, Backups, Updates, and Logs.</p>
+    <ul>
+      <li><strong>Status</strong> shows the running version, torrent retention, and that imports are copies.</li>
+      <li><strong>Tasks</strong> lists scheduled work.</li>
+      <li><strong>Backups</strong> writes local database snapshots. Those snapshots leave out credentials, configuration, and media. Back up before you replace an install.</li>
+      <li><strong>Updates</strong> is the update page for this install.</li>
+      <li><strong>Logs</strong> are lifecycle and API diagnostics. Request bodies, credentials, URLs, and provider responses are not logged. Download detail is under Activity → History.</li>
+    </ul>
+    <p>The API key stays in the install folder. Do not publish it. First-run sign-in is on the <a href="first-login.html">First login</a> page.</p>
   </main>
   <footer class="footer">
     <p>© 2026 Magarr. <a href="../privacy.html">Privacy</a></p>

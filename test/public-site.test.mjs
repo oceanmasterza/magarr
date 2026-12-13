@@ -34,7 +34,11 @@ test('public site has the Arr page sections and working platform tabs', async ()
   assert.doesNotMatch(css, /cover-sample-weekly|cover-field-journal|cover-city-review|cover-north-notes/);
   assert.match(css, /--slide-art-w:\s*280px/);
   assert.match(css, /\.slide-art img \{[^}]*width:\s*100%/);
+  assert.match(css, /\.api-page \{/);
   assert.equal(html.match(/class="slide-art"/g).length, 4);
+  assert.match(html, /href="docs\/api\/"/);
+  assert.match(html, /href="https:\/\/github.com\/oceanmasterza\/magarr\/blob\/main\/docs\/nas-installer.md"/);
+  assert.match(html, /href="https:\/\/github.com\/oceanmasterza\/magarr\/blob\/main\/distribution\/docker\/docker-compose.yml"/);
   assert.doesNotMatch(html, /Publication posters and issue progress|Review a release, then send it on|Issues by cover month/);
   for (const cover of ['cover-magpi-161.jpg', 'cover-pc-gamer-406.jpg', 'cover-linux-format-325.jpg', 'cover-bbc-history-2024-01.jpg']) {
     const bytes = await readFile(path.join(root, 'img', cover));
@@ -43,4 +47,107 @@ test('public site has the Arr page sections and working platform tabs', async ()
     assert.equal(bytes[1], 0xd8, cover);
     assert.match(html, new RegExp(cover));
   }
+});
+
+test('API page lists install routes that the application implements', async () => {
+  const page = await read('docs/api/index.html');
+  const spec = JSON.parse(await read('docs/api/openapi.json'));
+  const api = await readFile(path.resolve('src/api.mjs'), 'utf8');
+  const telegram = await readFile(path.resolve('src/telegram-service.mjs'), 'utf8');
+  const apiNorm = api.replace(/\\\//g, '/');
+  const telegramNorm = telegram.replace(/\\\//g, '/');
+  const exact = new Set([...api.matchAll(/['"`](\/api\/v1\/[^'"`]+)['"`]/g)].map(match => match[1]));
+  const patterns = [
+    /^\/api\/v1\/notifications\/(\d+)\/read$/,
+    /^\/api\/v1\/profiles\/([a-z0-9-]{1,64})$/,
+    /^\/api\/v1\/jobs\/([a-zA-Z0-9-]{1,128})\/(history|retry)$/,
+    /^\/api\/v1\/(publications|editions|issues)(?:\/([a-zA-Z0-9][a-zA-Z0-9._-]{0,127}))?(?:\/(overrides|clear-overrides))?$/,
+    /^\/api\/v1\/irc-downloads\/(irc-[a-f0-9-]{36})\/(cancel|retry|import)$/,
+    /^\/api\/v1\/direct-feeds\/([a-zA-Z0-9-]{1,64})\/preview$/,
+    /^\/api\/v1\/direct-downloads\/(direct-[a-f0-9-]{36})\/(cancel|retry|import|resume)$/
+  ];
+  for (const source of [
+    String.raw`/^\/api\/v1\/notifications\/(\d+)\/read$/`,
+    String.raw`/^\/api\/v1\/profiles\/([a-z0-9-]{1,64})$/`,
+    String.raw`/^\/api\/v1\/jobs\/([a-zA-Z0-9-]{1,128})\/(history|retry)$/`,
+    String.raw`/^\/api\/v1\/(publications|editions|issues)(?:\/([a-zA-Z0-9][a-zA-Z0-9._-]{0,127}))?(?:\/(overrides|clear-overrides))?$/`,
+    String.raw`/^\/api\/v1\/irc-downloads\/(irc-[a-f0-9-]{36})\/(cancel|retry|import)$/`,
+    String.raw`/^\/api\/v1\/direct-feeds\/([a-zA-Z0-9-]{1,64})\/preview$/`,
+    String.raw`/^\/api\/v1\/direct-downloads\/(direct-[a-f0-9-]{36})\/(cancel|retry|import|resume)$/`
+  ]) assert.ok(api.includes(source), source);
+
+  const sample = route => route
+    .replace('/api/v1/notifications/{id}/read', '/api/v1/notifications/1/read')
+    .replace('/api/v1/profiles/{id}', '/api/v1/profiles/profile-id')
+    .replace('/api/v1/jobs/{id}/', '/api/v1/jobs/job-id/')
+    .replace(/\/api\/v1\/(publications|editions|issues)\/\{id\}/g, '/api/v1/$1/record-id')
+    .replace('/api/v1/irc-downloads/{id}/', '/api/v1/irc-downloads/irc-00000000-0000-4000-8000-000000000000/')
+    .replace('/api/v1/direct-downloads/{id}/', '/api/v1/direct-downloads/direct-00000000-0000-4000-8000-000000000000/')
+    .replace('/api/v1/direct-feeds/{id}/preview', '/api/v1/direct-feeds/feed-id/preview');
+
+  function implemented(route) {
+    if (exact.has(route)) return true;
+    if (patterns.some(pattern => pattern.test(sample(route)))) return true;
+    if (route.startsWith('/api/v1/covers/')) return api.includes("'/api/v1/covers/'");
+    if (route.startsWith('/api/v1/blocklist/')) return api.includes("'/api/v1/blocklist/'");
+    if (route.startsWith('/api/v1/opds/files/')) return api.includes("'/api/v1/opds/files/'");
+    if (route.startsWith('/api/v1/backups/{')) return api.includes("'/api/v1/backups/secure-backup-'");
+    if (route.startsWith('/api/v1/metadata-reconciliation/')) {
+      const action = route.split('/').pop();
+      return api.includes("'/api/v1/metadata-reconciliation/'") && api.includes(`'${action}'`);
+    }
+    if (route.startsWith('/api/v1/telegram/')) {
+      if (!apiNorm.includes('/api/v1/telegram/')) return false;
+      const rest = route.slice('/api/v1/telegram/'.length);
+      const [head, child] = rest.split('/');
+      const known = {
+        'public-search': telegram.includes("'public-search'"),
+        status: telegram.includes("pathname==='status'"),
+        credentials: telegram.includes("'credentials'"),
+        settings: telegram.includes("pathname==='settings'"),
+        auth: telegram.includes("pathname.startsWith('auth/')") && telegram.includes(`action==='${child}'`),
+        dialogs: telegram.includes("pathname==='dialogs'"),
+        'search-groups': telegram.includes("pathname==='search-groups'") && (rest === 'search-groups' || telegramNorm.includes('search-groups/')),
+        channels: telegram.includes("pathname==='channels'") && (rest === 'channels' || telegramNorm.includes('(sync|history)')),
+        media: telegram.includes("pathname==='media'"),
+        jobs: telegram.includes("pathname==='jobs'"),
+        'job-action': telegram.includes("pathname==='job-action'")
+      };
+      return known[head] === true;
+    }
+    return false;
+  }
+
+  assert.equal(spec.openapi, '3.0.3');
+  assert.equal(spec.info.version, '1');
+  assert.equal(spec.servers[0].url, 'http://127.0.0.1:8787');
+  assert.equal(spec.components.securitySchemes.bearerAuth.scheme, 'bearer');
+  assert.equal(spec.paths['/api/v1/status'].get.responses['200'].content['application/json'].schema.example.torrentRetention, 'forever');
+  assert.ok(spec.paths['/api/v1/auth/options'].get);
+  assert.deepEqual(spec.paths['/api/v1/auth/options'].get.security, []);
+  assert.ok(spec.paths['/api/v1/auth/login'].post);
+  assert.ok(spec.paths['/api/v1/publications'].get);
+  assert.equal(spec.paths['/api/v1/publications'].post.responses['201'] !== undefined, true);
+  assert.ok(spec.paths['/api/v1/grab'].post);
+  assert.ok(spec.paths['/api/v1/calendar.ics'].get);
+  assert.ok(spec.paths['/api/v1/download-client-instances'].get);
+  assert.equal(Object.keys(spec.paths).length > 100, true);
+  const text = JSON.stringify(spec) + page;
+  assert.doesNotMatch(text, /X-Api-Key|thing of the past|fully customizable quality profiles/);
+  for (const route of Object.keys(spec.paths)) {
+    assert.equal(route.startsWith('/api/v1/'), true, route);
+    assert.doesNotMatch(route, /movie|series|episode|\/api\/v3|aria2/);
+    assert.equal(implemented(route), true, route);
+    for (const method of Object.keys(spec.paths[route])) {
+      assert.ok(['get', 'post', 'put', 'patch', 'delete'].includes(method), `${method} ${route}`);
+    }
+  }
+  assert.match(page, /id="api-search"/);
+  assert.match(page, /href="openapi\.json"/);
+  assert.match(page, /runtime\/api-token/);
+  assert.match(page, /Authorization: Bearer/);
+  assert.doesNotMatch(page, /class="download-link"/);
+  assert.match(await read('sitemap.xml'), /https:\/\/magarr\.media\/docs\/api\//);
+  const syntax = spawnSync(process.execPath, ['--check', path.join(root, 'js', 'api-docs.js')], {encoding: 'utf8'});
+  assert.equal(syntax.status, 0, syntax.stderr);
 });

@@ -2,11 +2,14 @@
 
 Magarr is a magazine collection manager for Usenet and BitTorrent users. It can monitor multiple RSS feeds for new issues of your magazines and will grab, sort, and rename them. It can also be configured to automatically upgrade the quality of files already downloaded when a better quality format becomes available.
 
-Imports are copies. Completed torrents stay in the download client. macOS is not supported.
+Imports are copies. The original torrent keeps seeding until its seed goal is met. macOS is not supported.
 
 ## Getting Started
 
 - [Download](https://magarr.media/#download)
+- [Installation](https://magarr.media/wiki/installation.html)
+- [First login](https://magarr.media/wiki/first-login.html)
+- [FAQ](https://magarr.media/wiki/faq.html)
 - [API Documentation](https://magarr.media/docs/api/)
 - [Website](https://magarr.media/)
 
@@ -14,7 +17,12 @@ Imports are copies. Completed torrents stay in the download client. macOS is not
 
 Note: GitHub Issues are for Bugs and Feature Requests Only
 
+- [Wiki](https://magarr.media/wiki/)
+- [Forums](https://github.com/oceanmasterza/magarr/discussions)
+- [IRC](https://web.libera.chat/?channels=#magarr) (`#magarr` on Libera)
 - [GitHub - Bugs and Feature Requests Only](https://github.com/oceanmasterza/magarr/issues)
+
+No Discord server or subreddit is open.
 
 ## Features
 
@@ -24,8 +32,10 @@ Note: GitHub Issues are for Bugs and Feature Requests Only
 - Can scan your existing library
 - Manual search so you can pick any release or to see why a release was not downloaded automatically
 - Fully configurable quality profiles
-- SABnzbd and qBittorrent
+- Download clients: qBittorrent, Transmission, Deluge, rTorrent, Aria2, Flood, SABnzbd, NZBGet, Usenet Blackhole, Download Station, and NZBVortex
+- Telegram channel media and IRC downloads, queued by you
 - A local web UI
+- An import is a verified copy. The original torrent keeps seeding until its seed goal is met
 
 ## Contributing
 

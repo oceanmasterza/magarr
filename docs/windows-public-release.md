@@ -33,7 +33,7 @@ A stranger on a clean Windows x64 PC can:
 ## Linux (phase after Windows beta baseline)
 
 - Evidence: [linux-installer.md](linux-installer.md), [linux-path.md](linux-path.md)
-- Tarball install is deployable; do not claim supported `.deb`/Docker until proven
+- Tarball install is deployable. A local Docker compose file and NAS-style archives were installed in containers; see [docker-installer.md](docker-installer.md) and [nas-installer.md](nas-installer.md). Do not claim a Docker Hub image, Package Center, App Center, or a supported `.deb`.
 - Live Newznab E2E needs owner credentials
 - Still no macOS
 

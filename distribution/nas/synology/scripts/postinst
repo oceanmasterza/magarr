@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Install Magarr into the DSM package directories.
+# SYNOPKG_PKGDEST and SYNOPKG_PKGVAR are set by the container harness.
+# Package Center itself was not used.
+set -euo pipefail
+
+DEST="${SYNOPKG_PKGDEST:-/var/packages/magarr/target}"
+VAR="${SYNOPKG_PKGVAR:-/var/packages/magarr/var}"
+mkdir -p "$DEST" "$VAR"
+if ! id magarr >/dev/null 2>&1; then
+  useradd --system --home "$VAR" --shell /usr/sbin/nologin magarr
+fi
+bash "$DEST/scripts/install-linux.sh" \
+  --from "$DEST" \
+  --prefix "$DEST" \
+  --data "$VAR" \
+  --port "${MAGARR_PORT:-8787}" \
+  --bind 0.0.0.0 \
+  --with-dotnet
+chmod -R a+rX "$DEST/node_modules" "$DEST/src" "$DEST/web" "$DEST/scripts" "$DEST/distribution" "$DEST/test"
+chown -R magarr:magarr "$DEST/runtime" "$VAR"
+echo "SYNO_INSTALL_OK dest=$DEST var=$VAR"

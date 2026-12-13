@@ -8,7 +8,7 @@
 
 1. Keep the Windows download → install → run path working and documented; close remaining Windows gates when possible (signing / clean-VM need the owner).
 2. Keep the mainstream catalogue on **https://magarr.media/** in sync (metadata only—not user library PDFs).
-3. Continue **Linux** packaging honestly from the x64 tarball (`v0.1.0-linux-experimental`). Do not claim `.deb`/Docker as supported until proven. Live Newznab E2E needs owner credentials.
+3. Continue **Linux** packaging honestly from the x64 tarball (`v0.1.0-linux-experimental`). A local Docker compose file and NAS-style archives were started in containers; see [docs/docker-installer.md](docs/docker-installer.md) and [docs/nas-installer.md](docs/nas-installer.md). Do not claim a Docker Hub image, Package Center, App Center, or a supported `.deb`. Live Newznab E2E needs owner credentials.
 4. **Do not build or support macOS.**
 
 ## Standing rules
@@ -18,7 +18,7 @@
 - Never delete torrents, stop seeding, move, or modify original media.
 - Imports are separate verified copies only.
 - Do not fake installer buttons, Discord, donate, wiki, or package links on the site.
-- Do not claim Docker or a supported `.deb` until proven. Windows remains the primary supported desktop path.
+- Do not claim a Docker Hub image, Package Center, App Center, or a supported `.deb`. Windows remains the primary supported desktop path.
 - macOS is permanently out of scope.
 
 ## Where things live

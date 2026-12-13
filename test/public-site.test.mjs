@@ -31,6 +31,8 @@ test('public site has the Arr page sections and working platform tabs', async ()
   assert.match(html, /<a class="download-link" href="https:\/\/github.com\/oceanmasterza\/magarr\/releases\/download\/v0\.1\.0-windows-beta\/Magarr-0\.1\.0-windows-x64-beta\.exe">Download Windows \(x64\) Installer<\/a>/);
   assert.doesNotMatch(html, /download-link" href="https:\/\/github.com\/oceanmasterza\/magarr\/releases\/tag\/v0\.1\.0-windows-beta"/);
   assert.match(html, /8771c30ec88c5a52dce0434b2c4fc22c2271742e61bdea5cb53120e6540bbffc/);
+  assert.match(html, /keeps seeding until its seed goal is met/);
+  assert.doesNotMatch(html, /Completed torrents stay available|SABnzbd and qBittorrent are integrated/);
   assert.match(html, /c1ad6c8ae95a0fcb2eb2fd8509c866f74e40931843e08c7f3cf6c238d9f45d46/);
   assert.match(html, /unsigned/);
   assert.match(html, /not a supported package/);
@@ -49,6 +51,9 @@ test('public site has the Arr page sections and working platform tabs', async ()
     assert.match(wiki, new RegExp(`href="${page}"`));
     assert.match(await read('wiki/' + page), /<h1>/);
   }
+  const downloadClientsPage = await read('wiki/download-clients.html');
+  assert.match(downloadClientsPage, /NZBGet/);
+  assert.match(downloadClientsPage, /Usenet Blackhole/);
   assert.match(html, /href="https:\/\/github.com\/oceanmasterza\/magarr\/blob\/main\/docs\/nas-installer.md"/);
   assert.match(html, /href="https:\/\/github.com\/oceanmasterza\/magarr\/blob\/main\/distribution\/docker\/docker-compose.yml"/);
   assert.doesNotMatch(html, /Publication posters and issue progress|Review a release, then send it on|Issues by cover month/);

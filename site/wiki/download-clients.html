@@ -27,7 +27,8 @@
     <h1>Download clients</h1>
     <p><a href="index.html">Wiki</a></p>
     <p>Settings → Download Clients can store more than one client. Each client has an enabled flag, a priority, and optional publication tags. The lowest priority number wins. A tagged client matches a publication that has one of those tags. An untagged client can serve every publication.</p>
-    <p>Torrent clients are qBittorrent, Transmission, Deluge, rTorrent, Aria2, and Flood. The Usenet client is SABnzbd. This is the integrated set. It is not a plugin catalogue.</p>
+    <p>Torrent clients are qBittorrent, Transmission, Deluge, rTorrent, Aria2, and Flood. Usenet clients are SABnzbd, NZBGet, Usenet Blackhole, Download Station, and NZBVortex. This is the integrated set. It is not a plugin catalogue.</p>
+    <p>Usenet Blackhole writes an <code>.nzb</code> into a folder another program watches. Magarr does not delete the NZB or the finished files. NZBVortex talks to an instance on your network. Magarr does not ship a Mac app.</p>
     <h2>Seeding</h2>
     <p>The default seed policy is unlimited, and the torrent is kept. A client can set a ratio limit, a seed-time limit in minutes, or both. The original torrent stays in the download client. An import is a separate verified copy.</p>
     <p>qBittorrent adds use category <code>magarr</code> and tag <code>magarr</code>. Transmission, Deluge, rTorrent, and Flood use the label or tag <code>magarr</code> when that client supports one. Aria2 has no label, so it is isolated by the download folder.</p>

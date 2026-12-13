@@ -52,7 +52,7 @@ export class AcquisitionService {
       try{
         await this.qbit.submit(bytes,{hash:job.id,savePath:downloadRoot});
         const current=await this.qbit.get(job.id);
-        if(current){if(typeof this.qbit.enforceSeedPolicy==='function')await this.qbit.enforceSeedPolicy(job.id);else await this.qbit.preserveForever(job.id);job.state='downloading';this.jobs.save(job,'Torrent present; category, tags, save path, and seed policy verified');}
+        if(current){if(typeof this.qbit.enforceSeedPolicy==='function')await this.qbit.enforceSeedPolicy(job.id);else await this.qbit.preserveForever(job.id);job.state='downloading';this.jobs.save(job,'Torrent present; placement and seed policy verified');}
       }catch{
         this.jobs.save(job,'Submission outcome uncertain; reconcile client before retrying');
         throw Object.assign(new Error('submission_requires_reconciliation'),{status:502,code:'submission_requires_reconciliation'});

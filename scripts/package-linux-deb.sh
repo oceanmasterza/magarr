@@ -28,6 +28,15 @@ rsync -a \
   --exclude 'assessment/upstream/' \
   --exclude '.magarr-installer/' \
   --exclude 'deploy.local.json' \
+  --exclude 'frontend/' \
+  --exclude 'Logo/' \
+  --exclude '_output/' \
+  --exclude '_temp/' \
+  --exclude 'src/NzbDrone*' \
+  --exclude 'src/Sonarr.*' \
+  --exclude 'src/ServiceHelpers/' \
+  --exclude 'src/Libraries/' \
+  --exclude 'src/Targets/' \
   "${ROOT}/" "${DEST}/opt/magarr/"
 
 if [[ -d "${ROOT}/runtime/arr-bridge" ]]; then

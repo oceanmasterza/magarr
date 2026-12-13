@@ -30,7 +30,7 @@ test('public site has the Arr page sections and working platform tabs', async ()
   assert.match(html, /M5 6h10a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3H9l-4 3v-3H5a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3z/);
   assert.match(html, /<a class="download-link" href="https:\/\/github.com\/oceanmasterza\/magarr\/releases\/download\/v0\.1\.0-windows-beta\/Magarr-0\.1\.0-windows-x64-beta\.exe">Download Windows \(x64\) Installer<\/a>/);
   assert.doesNotMatch(html, /download-link" href="https:\/\/github.com\/oceanmasterza\/magarr\/releases\/tag\/v0\.1\.0-windows-beta"/);
-  assert.match(html, /dd65e00094ec3019b5d68e0ad35cb78c75578512c5a83ab492cfdc6ca04deca4/);
+  assert.match(html, /6c0dba53ee055b7b3c2271f40d827bed5be3959e2b605fece2774366f116afac/);
   assert.match(html, /c1ad6c8ae95a0fcb2eb2fd8509c866f74e40931843e08c7f3cf6c238d9f45d46/);
   assert.match(html, /unsigned/);
   assert.match(html, /not a supported package/);

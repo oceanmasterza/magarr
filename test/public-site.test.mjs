@@ -14,7 +14,9 @@ test('public site has the Arr page sections and working platform tabs', async ()
   }
   assert.match(html, /data-slider/);
   assert.match(html, /data-tabs/);
-  assert.doesNotMatch(html, /services\.sonarr\.tv|discord\.gg|opencollective|github\.com\/Magarr/i);
+  assert.doesNotMatch(html, /services\.sonarr\.tv|opencollective|github\.com\/Magarr/i);
+  assert.match(html, /https:\/\/discord\.gg\/h8zwRg8j/);
+  assert.doesNotMatch(html, /discord\.gg\/(?!h8zwRg8j)/);
   const syntax = spawnSync(process.execPath, ['--check', path.join(root, 'js', 'site.js')], {encoding: 'utf8'});
   assert.equal(syntax.status, 0, syntax.stderr);
   for (const page of ['donate.html', 'privacy.html', 'source.html', 'css/site.css']) {
@@ -45,12 +47,22 @@ test('public site has the Arr page sections and working platform tabs', async ()
   assert.equal(html.match(/class="slide-art"/g).length, 4);
   assert.match(html, /href="docs\/api\/"/);
   assert.match(html, /href="https:\/\/web\.libera\.chat\/\?channels=#magarr"/);
-  assert.doesNotMatch(html, /discord\.gg/);
+  assert.match(html, /discord\.gg\/h8zwRg8j/);
   const wiki = await read('wiki/index.html');
-  for (const page of ['library.html', 'calendar.html', 'activity.html', 'wanted.html', 'settings.html', 'first-login.html', 'download-clients.html', 'asking-for-help.html']) {
+  for (const page of ['library.html', 'calendar.html', 'activity.html', 'wanted.html', 'settings.html', 'first-login.html', 'download-clients.html', 'telegram.html', 'irc-downloads.html', 'asking-for-help.html']) {
     assert.match(wiki, new RegExp(`href="${page}"`));
     assert.match(await read('wiki/' + page), /<h1>/);
   }
+  const activityPage = await read('wiki/activity.html');
+  assert.match(activityPage, /href="telegram\.html"/);
+  assert.match(activityPage, /href="irc-downloads\.html"/);
+  const telegramWiki = await read('wiki/telegram.html');
+  assert.match(telegramWiki, /List my channels/);
+  assert.match(telegramWiki, /Settings → Connect/);
+  const ircWiki = await read('wiki/irc-downloads.html');
+  assert.match(ircWiki, /irc\.irchighway\.net/);
+  assert.match(ircWiki, /#magarr/);
+  assert.match(ircWiki, /Libera/);
   const downloadClientsPage = await read('wiki/download-clients.html');
   assert.match(downloadClientsPage, /NZBGet/);
   assert.match(downloadClientsPage, /Usenet Blackhole/);

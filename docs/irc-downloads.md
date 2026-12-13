@@ -1,5 +1,7 @@
 # IRC downloads
 
+User-facing setup: https://magarr.media/wiki/irc-downloads.html
+
 Magarr uses the Openbooks request model with its own bounded Node IRC/DCC transport. Openbooks is useful for optional discovery, but its shared WebSocket service has no per-transfer cancellation contract, and its HTTP library handler can remove a retrieved file when persistence is off. Magarr therefore does not use that endpoint or manage the external client's files.
 
 Configure the TLS IRC server, port, channel, nickname, size/reserve and timeout in the IRC Downloads web page. Downloads are disabled by default. No network connection is made just by saving settings or opening the page. Queueing a reviewed request connects to the configured network and sends that request. Search results with a supported full Openbooks request can prefill the queue form; confirmation remains unchecked. XDCC pack requests are also supported.

@@ -24,7 +24,7 @@ export async function renderTelegram(root,token,onUnauthorized=()=>{}){
  const act=async(button,fn)=>{button.disabled=true;notice.textContent='Working…';try{await fn();if(notice.textContent==='Working…')notice.textContent='Done.';}catch(e){notice.textContent=e.message;}finally{button.disabled=false;}};
  const [status,channels,groups]=await Promise.all([api('status'),api('channels'),api('search-groups')]);
  if(filter.groupId&&!groups.items.some(group=>group.id===filter.groupId))filter.groupId='';
- panel.append(element('p','Browse channel media separately from your magazine library. Nothing is downloaded until you queue it or enable automatic downloads.'));
+ const intro=element('p');intro.append('Browse channel media separately from your magazine library. Nothing is downloaded until you queue it or enable automatic downloads. Guide: ');const guide=element('a','Telegram downloads (wiki)');guide.href='https://magarr.media/wiki/telegram.html';guide.target='_blank';guide.rel='noopener noreferrer';intro.append(guide,'.');panel.append(intro);
  const connection=card('Telegram account',status.available?'Telegram adapter installed. '+(status.configured?'Account configuration saved.':'Enter your own Telegram API application credentials to begin.'):'Telegram adapter is not installed. Run scripts/Install-TelegramSupport.ps1 once.');
  const accountStatus=element('p',status.authorized?'Signed in to Telegram.':!status.configured?'Save API credentials, then complete phone/code sign-in below.':status.authState==='not-checked'?'API credentials saved. Use Check Telegram session below; a saved session may already be signed in.':'Complete phone/code sign-in below to connect Magarr.');connection.append(accountStatus);
  if(!status.configured){

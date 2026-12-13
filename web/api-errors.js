@@ -48,6 +48,34 @@ const messages={
  invalid_root_folder:'Choose an available root folder.',
  root_folder_missing_or_linked:'The root folder must exist and cannot be a symbolic link or junction.',
  revision_conflict:'This record changed. Refresh before editing again.',
- insufficient_library_space:'Insufficient library space. Increase free space or adjust the reserve in Media Management, then retry.'
+ insufficient_library_space:'Insufficient library space. Increase free space or adjust the reserve in Media Management, then retry.',
+
+ irc_downloads_disabled:'Enable IRC downloads in IRC download settings before queueing a transfer.',
+ irc_confirmation_required:'Check that you verified the bot request and exact remote filename.',
+ invalid_irc_filename:'Enter the exact remote filename ending in .pdf, .epub, .cbz, or .cbr.',
+ irc_request_filename_mismatch:'The Openbooks request filename does not match the filename field.',
+ irc_queue_full:'Too many IRC transfers are already queued. Wait for one to finish.',
+ irc_queue_busy:'Another IRC queue action is running. Try again shortly.',
+ invalid_irc_settings:'Check the IRC host, port, channel, nickname, and numeric limits.',
+ invalid_irc_request:'Enter a valid Openbooks-style !bot filename request or an XDCC bot and pack number.',
+ irc_offer_filename_mismatch:'The bot offered a different filename than the one you confirmed.',
+ irc_size_limit:'This transfer exceeds your IRC size limit or the offered size is invalid.',
+ irc_cancelled:'This IRC transfer was cancelled.',
+ irc_document_format_required:'Only PDF, EPUB, CBZ, and CBR documents are accepted.',
+ dcc_size_mismatch:'The download size did not match the DCC offer.',
+ invalid_irc_state:'This IRC job cannot be cancelled, retried, or imported in its current state.',
+ irc_import_review_required:'Select a verified catalogue issue and confirm its identity before import.',
+ irc_download_changed:'The downloaded file changed on disk. Refresh and review again.',
+ irc_import_busy:'Another IRC import is running. Wait a moment and retry.',
+ irc_dns_timeout:'IRC hostname lookup timed out.',
+ irc_address_blocked:'IRC/DCC requires a public IPv4 address. This host cannot offer active DCC here.',
+ irc_dns_failed:'IRC hostname lookup failed.',
+ irc_idle_timeout:'The IRC connection timed out from inactivity.',
+ irc_disconnected:'The IRC server closed the connection.',
+ irc_source_missing:'IRC request details are missing. Queue the transfer again.',
+ irc_linked_directory:'IRC staging folder cannot be a symbolic link.',
+ irc_unsafe_directory:'IRC staging folder must stay inside the download root.',
+ irc_transfer_failed:'IRC transfer failed. Check settings, the bot response, and the filename.'
 };
+export function errorCodeMessage(code){return typeof code==='string'&&Object.hasOwn(messages,code)?messages[code]:typeof code==='string'?code.replaceAll('_',' '):'Request failed.';}
 export function apiErrorMessage(status,code){return Object.hasOwn(messages,code)?messages[code]:status===507?messages.insufficient_library_space:status===409?messages.revision_conflict:status===401?'Your session expired or was revoked. Sign in again.':status===429?'Too many requests. Wait a moment before retrying.':`Request failed (${status}).`;}

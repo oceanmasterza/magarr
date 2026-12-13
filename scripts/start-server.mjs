@@ -107,7 +107,7 @@ const publicationIssues=new PublicationIssues();const issuePreview=publicationIs
 const publicationDiscovery=await PublicationDiscovery.fromRoot(applicationRoot,{metadataCache});
 const discoveryProviders=await DiscoveryProviders.fromRoot(applicationRoot);
 const catalogueService=await CatalogueService.fromRoot(applicationRoot,{metadata,publicationIssues,publicationDiscovery,magazineIdentity});
-const libraryScan=new LibraryScan({rootFolders,jobs,metadata,libraryRoot:settings.libraryRoot,pdfinfo:settings.pdfinfo,rarInspector:settings.rarInspector,libraryWatch:settings.libraryWatch});
+const libraryScan=new LibraryScan({rootFolders,jobs,metadata,catalogue:catalogueService.catalogue,libraryRoot:settings.libraryRoot,pdfinfo:settings.pdfinfo,rarInspector:settings.rarInspector,libraryWatch:settings.libraryWatch});
 const systemLog=new SystemLog(jobs.db,settings);
 const connect=await Connect.fromRoot(applicationRoot,jobs.db,{metadata,tags:new TagStore(metadata)});
 const profiles=new ProfileStore('runtime/profiles.sqlite');

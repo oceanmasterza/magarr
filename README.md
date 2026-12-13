@@ -8,7 +8,33 @@ Website: https://magarr.media/. Source: https://github.com/oceanmasterza/magarr.
 
 Status: Personal beta accepted on 3 December 2026. Public **unsigned** Windows x64 beta installer: [v0.1.0-windows-beta](https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-windows-beta). Mainstream catalogue seed: https://magarr.media/catalogue/mainstream-v1.json. See [personal-beta release notes](docs/personal-beta-release.md), [Windows public release plan](docs/windows-public-release.md), and [completion gates](docs/beta-checklist.md). Linux x64 tarball: [v0.1.0-linux-experimental](https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-linux-experimental) ([installer notes](docs/linux-installer.md)). Live Newznab credentials on Linux remain owner-dependent. macOS is out of scope.
 
+## Identifying PDFs you already have
+
+On **Magazines → Files**, **Refresh & Scan** lists the folder. **Identify untracked files** then matches each PDF and registers it in place. The file is not moved. The issue must already be in the catalogue. A filename on its own is left for review. The same notes are in [Identifying PDFs you already have](docs/identify-library-files.md).
+
+| Step | What you do | What Magarr does |
+| --- | --- | --- |
+| 1 | Add the magazine and its issues to the catalogue | Keeps the title, cover date, issue number, and any ISBN or ISSN already known |
+| 2 | Leave the PDFs in a library folder | Reads them in place |
+| 3 | Click **Refresh & Scan** | Lists untracked PDFs. One pass covers up to 10,000 files or 30 minutes |
+| 4 | Click **Identify untracked files** | Reads the filename plus the PDF title, ISBN, ISSN, and page count, in batches of 10, until the queue is empty. Click again to stop |
+| 5 | Leave a confident match alone | Registers that file. The bytes on disk stay the same |
+| 6 | Choose the issue yourself when the row needs review | Leaves that file untracked until you confirm **Register existing file** |
+
+| Evidence | Result |
+| --- | --- |
+| A valid ISBN matches one issue, and the title does not name a different magazine | Registered |
+| The filename and the PDF title, subject, or keywords name the same issue | Registered |
+| The filename or the PDF metadata names that issue, and the ISSN agrees on the date or issue number | Registered |
+| The filename or the PDF metadata names that issue, and the page count matches a page count already stored for that issue | Registered |
+| Only the filename, only the PDF title, or only the page count | Left for review |
+| Pack, collection, complete run, or full year | Left for review |
+| Page count disagrees, or the ISBN and the title point at different magazines | Left for review |
+| Two issues fit equally well, or the PDF cannot be read | Left for review |
+| No catalogue issue matches | Unrecognized. Magarr does not create an issue from the filename |
+
 - [START-HERE / next chat](START-HERE.md)
+- [Identifying PDFs you already have](docs/identify-library-files.md)
 - [AGENTS handoff](AGENTS.md)
 - [Windows public release plan](docs/windows-public-release.md)
 - [Feasibility assessment](docs/feasibility-assessment.md)

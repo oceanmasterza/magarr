@@ -279,6 +279,7 @@ export function createApi({metadata,jobs,profiles,search,acquisition,monitors,ma
         throw fail(405,'method_not_allowed');
       }
       if(url.pathname==='/api/v1/library/register'&&libraryScan&&req.method==='POST')return send(200,await libraryScan.register(await body(req)));
+      if(url.pathname==='/api/v1/library/identify'&&libraryScan&&req.method==='POST'){const input=await body(req);return send(200,await libraryScan.identifyUntracked({limit:input.limit??10,registerAccepted:input.registerAccepted===true}));}
       if(req.method==='POST'&&url.pathname==='/api/v1/library/reorganize/preview'&&libraryReorganize)return send(200,await libraryReorganize.preview(await body(req)));
       if(req.method==='POST'&&url.pathname==='/api/v1/library/reorganize/apply'&&libraryReorganize)return send(200,await libraryReorganize.apply(await body(req)));
       if(req.method==='POST'&&url.pathname==='/api/v1/library/verify-publication'&&libraryScan)return send(200,await libraryScan.verifyPublication(await body(req)));

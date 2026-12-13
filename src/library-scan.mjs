@@ -1,15 +1,19 @@
 import {realpath,readdir,lstat,stat,open} from 'node:fs/promises';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {isWithin,sha256,sourceFile} from './importer.mjs';
 import {inspectDocument,supportedDocument} from './document-inspection.mjs';
 import {decideRescan} from './library-watch.mjs';
+import {identifyFile} from './file-identity.mjs';
+const exec=promisify(execFile);
 
 // A scan never changes an acquisition or a file. Missing/changed files are reported
 // for explicit review, rather than causing replacement downloads automatically.
 export class LibraryScan {
- constructor({jobs,libraryRoot,rootFolders,metadata,pdfinfo,rarInspector,inspect=file=>inspectDocument(file,pdfinfo,rarInspector),clock=Date.now,maximumEntries=10000}){
-  Object.assign(this,{jobs,libraryRoot,rootFolders,metadata,inspect,clock,maximumEntries});this.db=jobs.db;
+ constructor({jobs,libraryRoot,rootFolders,metadata,pdfinfo,rarInspector,catalogue=null,readIdentity=null,inspect=file=>inspectDocument(file,pdfinfo,rarInspector),clock=Date.now,maximumEntries=10000}){
+  Object.assign(this,{jobs,libraryRoot,rootFolders,metadata,pdfinfo,catalogue,readIdentity,inspect,clock,maximumEntries});this.db=jobs.db;this.identifying=false;
   this.publicationVerification=null;this.publicationVerifiedAt=new Map();
   this.db.exec('CREATE TABLE IF NOT EXISTS library_scan(id INTEGER PRIMARY KEY CHECK(id=1),document TEXT NOT NULL)');
   const previous=this.status();if(previous.state==='running')this.save({...previous,state:'interrupted',completedAt:this.clock()});
@@ -47,7 +51,48 @@ export class LibraryScan {
   if(confirmed!==true||typeof relativePath!=='string'||relativePath.length>1000||!supportedDocument(relativePath)||!this.metadata?.get('issue',issueId))throw Error('Invalid library registration');if(this.registering)throw Object.assign(Error('Library registration busy'),{status:409,code:'library_registration_busy'});this.registering=true;
   try{const directory=this.rootFolders?await this.rootFolders.checked(this.rootFolders.selection(rootFolderId).path):this.libraryRoot;const source=await sourceFile(directory,relativePath),base=await realpath(directory);for(let current=path.resolve(base,relativePath);current!==base;current=path.dirname(current))if((await lstat(current)).isSymbolicLink())throw Error('Invalid linked library file');const before=await stat(source),inspection=await this.inspect(source),hash=await sha256(source),after=await stat(source);if(before.size!==after.size||before.mtimeMs!==after.mtimeMs)throw Error('Library file changed during inspection');const id='library-'+createHash('sha256').update(JSON.stringify([issueId,source,hash])).digest('hex'),existing=this.jobs.get(id);if(existing)return {id,state:existing.state,existing:true};
    this.jobs.save({id,issueId,protocol:'library',state:'imported',title:this.metadata.get('issue',issueId).document.coverLabel,libraryRoot:base,createdAt:new Date(this.clock()).toISOString(),registrationOnly:true,import:{source,destination:source,size:after.size,sha256:hash,...inspection,registeredExisting:true}},'User verified issue identity; registered existing library file without changing it');return {id,state:'imported',existing:false};
-  }finally{this.registering=false;}
+  }  finally{this.registering=false;}
+ }
+ identityIssues(){
+  if(!this.metadata?.list)return [];
+  let publications=[],editions=[],issues=[];
+  try{publications=this.metadata.list('publication');editions=this.metadata.list('edition');issues=this.metadata.list('issue');}catch{return [];}
+  const pubs=new Map(publications.map(item=>[item.id,item])),eds=new Map(editions.map(item=>[item.id,item])),pages=new Map();
+  for(const job of this.jobs?.all?.()||[])if(job.state==='imported'&&job.issueId&&Number.isInteger(job.import?.pages))pages.set(job.issueId,job.import.pages);
+  const isbnByKey=new Map();
+  try{if(this.catalogue?.db)for(const row of this.catalogue.db.prepare(`SELECT i.isbn AS isbn, i.cover_date AS coverDate, t.title AS title FROM catalogue_issues i JOIN catalogue_titles t ON t.id=i.title_id WHERE i.isbn IS NOT NULL`).all())if(row.isbn&&row.title)isbnByKey.set(row.title+'\n'+(row.coverDate||''),row.isbn);}catch{/* ISBN evidence is optional */}
+  return issues.flatMap(issue=>{const edition=eds.get(issue.document?.editionId),publication=edition&&pubs.get(edition.document?.publicationId);if(!publication?.document?.title)return [];return [{id:issue.id,publicationId:publication.id,publicationTitle:publication.document.title,aliases:publication.document.aliases||[],issn:edition.document.issn||null,issnL:edition.document.issnL||null,number:issue.document.number||null,coverDate:issue.document.coverDate||null,datePrecision:issue.document.datePrecision||null,pages:pages.get(issue.id)||null,isbn:isbnByKey.get(publication.document.title+'\n'+(issue.document.coverDate||''))||null}];});
+ }
+ async readPdfInfo(filename){
+  if(this.readIdentity)return this.readIdentity(filename);
+  if(!this.pdfinfo)throw Object.assign(Error('PDF inspection executable is not configured'),{status:400,code:'pdfinfo_unavailable'});
+  const {stdout}=await exec(this.pdfinfo,[filename],{windowsHide:true,timeout:30000,maxBuffer:1024*1024});return stdout;
+ }
+ async identifyUntracked({limit=10,registerAccepted=false}={}){
+  if(!Number.isInteger(limit)||limit<1||limit>25)throw Object.assign(Error('Invalid identify limit'),{status:400,code:'invalid_identify_limit'});
+  if(this.identifying)throw Object.assign(Error('Identification already running'),{status:409,code:'identify_busy'});
+  const current=this.status();if(current.state==='running')throw Object.assign(Error('Scan still running'),{status:409,code:'scan_running'});
+  this.identifying=true;
+  try{
+   const issues=this.identityIssues(),pending=current.items.filter(item=>item.status==='untracked'&&!item.proposal),batch=pending.slice(0,limit),replacements=new Map();
+   const counts={accepted:0,review:0,unknown:0,failed:0};
+   for(const item of batch){
+    let proposal;
+    try{
+     const directory=this.rootFolders?await this.rootFolders.checked(this.rootFolders.selection(item.rootFolderId||'configured-library').path):this.libraryRoot;
+     const filename=await sourceFile(directory,item.relativePath),text=await this.readPdfInfo(filename),identified=identifyFile({name:item.relativePath,text,issues});
+     proposal={decision:identified.decision,issueId:identified.issueId,reasons:identified.reasons,registered:false};
+     if(identified.decision==='accept'&&registerAccepted){await this.register({relativePath:item.relativePath,rootFolderId:item.rootFolderId||'configured-library',issueId:identified.issueId,confirmed:true});proposal.registered=true;counts.accepted++;}
+     else if(identified.decision==='review')counts.review++;
+     else if(identified.decision==='accept')counts.review++;
+     else counts.unknown++;
+    }catch(error){proposal={decision:'review',issueId:null,reasons:[error.code||'unreadable'],registered:false};counts.failed++;counts.review++;}
+    replacements.set(`${item.rootFolderId||''}|${item.relativePath}`,{...item,proposal,status:proposal.registered?'identified':item.status});
+   }
+   const items=current.items.map(item=>replacements.get(`${item.rootFolderId||''}|${item.relativePath}`)||item);
+   this.save({...current,items});
+   return {...counts,processed:batch.length,remaining:items.filter(item=>item.status==='untracked'&&!item.proposal).length};
+  }finally{this.identifying=false;}
  }
  save(value){this.db.prepare('INSERT INTO library_scan VALUES(1,?) ON CONFLICT(id) DO UPDATE SET document=excluded.document').run(JSON.stringify(value));return value;}
  request(trigger='manual'){if(!decideRescan({policy:this.libraryWatch||{},trigger}))return {...this.status(),skipped:true,reason:'rescan-policy'};if(this.running)return this.status();const previous=this.status();if(previous.completedAt&&this.clock()-previous.completedAt<30000)throw Object.assign(Error('Scan rate limited'),{status:429,code:'scan_rate_limited'});this.stopped=false;this.save({state:'running',startedAt:this.clock(),items:[],truncated:false});this.running=this.run().catch(()=>this.save({...this.status(),state:'failed',completedAt:this.clock(),error:'library-unavailable'})).finally(()=>{this.running=null;});return this.status();}
@@ -61,7 +106,7 @@ export class LibraryScan {
   const base=await realpath(directory),items=[],known=new Map(),incomplete=[],startedAt=this.status().startedAt;let visited=0,truncated=false;
   const key=value=>process.platform==='win32'?value.toLowerCase():value;
   for(const job of this.jobs.all().filter(job=>job.state==='imported'&&job.import?.destination)){
-   const filename=path.resolve(job.import.destination);if(!isWithin(base,filename)){if(!this.rootFolders||rootFolderId==='configured-library'&&!this.rootFolders.list().some(root=>isWithin(root.path,filename)))items.push({jobId:job.id,issueId:job.issueId,status:'outside-current-root'});continue;}
+   const filename=path.resolve(job.import.destination);if(!isWithin(base,filename)){const listed=this.rootFolders?.list()||[];if(listed.some(root=>isWithin(root.path,filename)))continue;if(!listed.length||listed[0].id===rootFolderId)items.push({jobId:job.id,issueId:job.issueId,status:'outside-current-root'});continue;}
    if(!known.has(key(filename)))known.set(key(filename),[]);known.get(key(filename)).push(job);
   }
   const scan=async(folder,depth=0)=>{

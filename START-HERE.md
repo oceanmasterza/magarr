@@ -3,7 +3,7 @@
 Open a **new Agent chat** in this workspace (`C:\Dev\Magarr`) and paste:
 
 ```text
-Read AGENTS.md and docs/windows-public-release.md. Execute with standing approval. Windows unsigned public beta + magarr.media mainstream catalogue are live—keep them honest and close remaining Windows gates (signing/clean-VM when owner provides). Continue Linux packaging from docs/linux-installer.md without claiming .deb/Docker as supported. No macOS. Keep going until done or a hard gate.
+Read AGENTS.md and docs/windows-public-release.md. The parity rule in AGENTS.md and .cursor/rules/standing-approval.mdc is binding: Magarr matches Sonarr, Radarr, Lidarr, and Prowlarr in code, words, website, GitHub, and installers. Check their code, site, and GitHub before changing Magarr. Keep magazine, Telegram, IRC, and copy-only seeding differences. Execute with standing approval. Windows unsigned public beta + magarr.media mainstream catalogue are live—keep them honest and close remaining Windows gates (signing/clean-VM when owner provides). Continue Linux packaging from docs/linux-installer.md without claiming .deb/Docker as supported. No macOS. Keep going until done or a hard gate.
 ```
 
 ## Why a new chat

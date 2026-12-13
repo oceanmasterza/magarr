@@ -9,6 +9,18 @@ The Magarr owner has given standing permission for any changes needed to move th
 
 Keep going until the assigned work is finished or a true hard gate blocks further local progress (missing live SaaS/NAS/MikroTik credentials the owner has not provided, unavailable signing cert when unsigned beta is also refused, or no local path at all). Prefer executing the next best local action over summarizing and waiting.
 
+## Parity
+
+Parity means Magarr is the same application as Sonarr, Radarr, Lidarr, and Prowlarr: the same code, the same words, the same website, the same GitHub page, and the same installers.
+
+Before changing Magarr, open their code, their site, and their GitHub and follow that. Use their code when it can do the job. When their page shows a screen, Magarr shows that screen. When their release carries an installer, Magarr's release carries that installer.
+
+A magazine is the difference that stays: issues instead of episodes or movies, PDF, EPUB, and CBZ, publisher catalogues, Telegram, and IRC. An import is a copy. The original torrent keeps seeding until its seed goal is met. Keep a Magarr behavior only for one of those differences, or when that behavior is faster, smaller, or easier to maintain than theirs.
+
+The site is the website. The first slider shows the magazines. Later sliders show the calendar and the other app screens. Support lists Wiki, Forums, Discord, IRC, and GitHub issues, and each one is a real Magarr destination. Every installer they publish is a file on GitHub Releases.
+
+Do not leave one of their slots empty. Do not point Magarr at Sonarr's Discord, wiki, or forum. Do not publish a link that goes nowhere. Do not add a second Windows service or a second port.
+
 ## Current product sequence
 
 1. **Windows** public beta is shipped (`v0.1.0-windows-beta` + magarr.media catalogue). Keep it honest; signing/clean-VM remain owner gates.
@@ -21,4 +33,4 @@ Entry docs for a fresh chat: `AGENTS.md`, `START-HERE.md`, `docs/windows-public-
 
 - Do not paste secrets into chat. Keep `deploy.local.json`, `runtime/`, and `assessment/private/` out of git.
 - Never delete torrents, stop seeding, move, or modify original media. Imports are separate verified copies only.
-- Do not fake installer, Discord, donate, wiki, or package links on the website.
+- Wiki, Forums, Discord, IRC, and GitHub issues are real Magarr destinations. Do not point them at Sonarr, and do not publish a link that goes nowhere.

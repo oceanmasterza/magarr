@@ -11,13 +11,25 @@
 3. Continue **Linux** packaging honestly from the x64 tarball (`v0.1.0-linux-experimental`). A local Docker compose file and NAS-style archives were started in containers; see [docs/docker-installer.md](docs/docker-installer.md) and [docs/nas-installer.md](docs/nas-installer.md). Do not claim a Docker Hub image, Package Center, App Center, or a supported `.deb`. Live Newznab E2E needs owner credentials.
 4. **Do not build or support macOS.**
 
+## Parity
+
+Parity means Magarr is the same application as Sonarr, Radarr, Lidarr, and Prowlarr: the same code, the same words, the same website, the same GitHub page, and the same installers.
+
+Before changing Magarr, open their code, their site, and their GitHub and follow that. Use their code when it can do the job. When their page shows a screen, Magarr shows that screen. When their release carries an installer, Magarr's release carries that installer.
+
+A magazine is the difference that stays: issues instead of episodes or movies, PDF, EPUB, and CBZ, publisher catalogues, Telegram, and IRC. An import is a copy. The original torrent keeps seeding until its seed goal is met. Keep a Magarr behavior only for one of those differences, or when that behavior is faster, smaller, or easier to maintain than theirs.
+
+The site is the website. The first slider shows the magazines. Later sliders show the calendar and the other app screens. Support lists Wiki, Forums, Discord, IRC, and GitHub issues, and each one is a real Magarr destination. Every installer they publish is a file on GitHub Releases.
+
+Do not leave one of their slots empty. Do not point Magarr at Sonarr's Discord, wiki, or forum. Do not publish a link that goes nowhere. Do not add a second Windows service or a second port.
+
 ## Standing rules
 
 - Owner standing approval is in [.cursor/rules/standing-approval.mdc](.cursor/rules/standing-approval.mdc): edit, FTPS publish, commit, and push to `main` on github.com/oceanmasterza/magarr without asking. Keep going until finished or a hard gate.
 - Never paste secrets into chat. Never commit `deploy.local.json`, `runtime/`, library payloads, download-client credentials, or `assessment/private/`.
 - Never delete torrents, stop seeding, move, or modify original media.
 - Imports are separate verified copies only.
-- Do not fake installer buttons, Discord, donate, wiki, or package links on the site.
+- Wiki, Forums, Discord, IRC, and GitHub issues are real Magarr destinations. Do not point them at Sonarr, and do not publish a link that goes nowhere.
 - Do not claim a Docker Hub image, Package Center, App Center, or a supported `.deb`. Windows remains the primary supported desktop path.
 - macOS is permanently out of scope.
 

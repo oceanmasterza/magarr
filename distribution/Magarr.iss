@@ -44,7 +44,7 @@ Name: "{group}\Magarr Tray"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.
 Name: "{group}\Uninstall Magarr"; Filename: "{uninstallexe}"; IconFilename: "{app}\assets\magarr.ico"; IconIndex: 0
 
 [Run]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\scripts\Open-Magarr.ps1"" -AlsoTray"; Description: "Open Magarr in your browser"; Flags: nowait postinstall skipifsilent; Tasks: launchui
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\scripts\Open-Magarr.ps1"" -AlsoTray"; Description: "Open Magarr in your browser"; Flags: nowait postinstall skipifsilent; Tasks: launchui; Check: ShouldOpenMagarr
 
 [Code]
 { Setup monitoring uses a .done sentinel written by Setup-Package.ps1.
@@ -86,17 +86,25 @@ begin
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
-var Port: Integer;
+var
+  Port, ResultCode: Integer;
+  ServiceName: String;
 begin
   Result := '';
+  ServiceName := ExpandConstant('{param:SERVICENAME|Magarr}');
   Port := StrToIntDef(ExpandConstant('{param:PORT|8787}'), -1);
-  if (Port < 1024) or (Port > 65535) or not ValidServiceName(ExpandConstant('{param:SERVICENAME|Magarr}')) then begin
+  if (Port < 1024) or (Port > 65535) or not ValidServiceName(ServiceName) then begin
     Result := 'Invalid application port or service name.';
     Exit;
   end;
   if FileExists(ExpandConstant('{app}\runtime\settings.json')) and
-     not FileExists(ExpandConstant('{app}\.magarr-installer\receipt.json')) then
+     not FileExists(ExpandConstant('{app}\.magarr-installer\receipt.json')) then begin
     Result := 'This folder contains an existing unregistered installation. Choose a separate empty folder. Existing settings and media will not be overwritten.';
+    Exit;
+  end;
+  { Same as Radarr/Prowlarr/Sonarr PrepareToInstall: stop and delete the existing service, then recreate it. }
+  Exec('net', 'stop ' + ServiceName, '', 0, ewWaitUntilTerminated, ResultCode);
+  Exec('sc', 'delete ' + ServiceName, '', 0, ewWaitUntilTerminated, ResultCode);
 end;
 
 function ParseProgressField(const Line: String; FieldIndex: Integer): String;
@@ -163,6 +171,8 @@ begin
   SetupDoneFile := SetupProgressFile + '.done';
   if FileExists(SetupProgressFile) then DeleteFile(SetupProgressFile);
   if FileExists(SetupDoneFile) then DeleteFile(SetupDoneFile);
+  if FileExists(SetupProgressFile + '.error') then DeleteFile(SetupProgressFile + '.error');
+  if FileExists(SetupProgressFile + '.notice') then DeleteFile(SetupProgressFile + '.notice');
   Args := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ExpandConstant('{tmp}\magarr-payload\scripts\Setup-Package.ps1') + '" -ApplicationRoot "' + ExpandConstant('{app}') + '"';
   Args := Args + ' -ProgressFile "' + SetupProgressFile + '"';
   Args := Args + ' -Port ' + IntToStr(StrToInt(ExpandConstant('{param:PORT|8787}')));
@@ -185,6 +195,31 @@ begin
   SetupProgressPage := CreateOutputProgressPage('Setting up Magarr', 'Copying application files and applying your choices. First install usually finishes within a couple of minutes; optional Telegram support takes longer.');
 end;
 
+procedure FailSetup(const Message: String);
+begin
+  SetupExitCode := 1;
+  MsgBox(Message, mbError, MB_OK);
+  Abort;
+end;
+
+function ReadSetupSidecar(const Suffix: String): String;
+var
+  LineAnsi: AnsiString;
+  PathName: String;
+begin
+  Result := '';
+  if SetupProgressFile = '' then Exit;
+  PathName := SetupProgressFile + Suffix;
+  if not FileExists(PathName) then Exit;
+  if not LoadStringFromFile(PathName, LineAnsi) then Exit;
+  Result := Trim(String(LineAnsi));
+end;
+
+function ShouldOpenMagarr: Boolean;
+begin
+  Result := SetupExitCode = 0;
+end;
+
 procedure CancelButtonClick(CurPageID: Integer; var Cancel, Confirm: Boolean);
 begin
   if SetupProcessRunning then begin
@@ -202,6 +237,7 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Started: DWORD;
+  Detail: String;
 begin
   if CurStep <> ssPostInstall then Exit;
   SetupProcessRunning := True;
@@ -213,23 +249,27 @@ begin
     SetupProgressPage.Show;
     try
       if not RunSetupPackage then
-        RaiseException('Magarr setup could not be started. Inspect the setup log before retrying.');
+        FailSetup('Magarr setup could not be started. Inspect the setup log before retrying.');
       Started := GetTickCount;
       while not FileExists(SetupDoneFile) do begin
         if SetupCancelled then
-          RaiseException('Magarr setup was cancelled. Files already copied were retained.');
+          FailSetup('Magarr setup was cancelled. Files already copied were retained.');
         { 30 minute safety ceiling for optional Telegram downloads. }
         if (GetTickCount - Started) > (30 * 60 * 1000) then
-          RaiseException('Magarr setup timed out. Inspect the setup log before retrying.');
+          FailSetup('Magarr setup timed out. Inspect the setup log before retrying.');
         RefreshSetupProgress;
         Sleep(200);
       end;
       SetupExitCode := ReadSetupDoneCode;
       RefreshSetupProgress;
       if SetupCancelled then
-        RaiseException('Magarr setup was cancelled. Files already copied were retained.');
-      if SetupExitCode <> 0 then
-        RaiseException('Magarr setup could not finish. Settings, original media and diagnostic files have been retained. Inspect the setup log before retrying.');
+        FailSetup('Magarr setup was cancelled. Files already copied were retained.');
+      if SetupExitCode <> 0 then begin
+        Detail := ReadSetupSidecar('.error');
+        if Detail = '' then
+          Detail := 'Magarr setup could not finish. Settings, original media and diagnostic files have been retained.';
+        FailSetup(Detail);
+      end;
     finally
       if SetupProcessHandle <> 0 then begin
         CloseHandle(SetupProcessHandle);
@@ -240,12 +280,20 @@ begin
     SetupProcessRunning := False;
     SetupProgressPage.Hide;
   end;
+  Detail := ReadSetupSidecar('.notice');
+  if Detail <> '' then
+    MsgBox(Detail, mbInformation, MB_OK);
 end;
 
 function InitializeUninstall(): Boolean;
-var ExitCode: Integer; Args: String;
+var ExitCode: Integer; Args, ScriptPath: String;
 begin
-  Args := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\scripts\Uninstall-Package.ps1') + '" -ApplicationRoot "' + ExpandConstant('{app}') + '"';
+  ScriptPath := ExpandConstant('{app}\scripts\Uninstall-Package.ps1');
+  if not FileExists(ScriptPath) then begin
+    Result := True;
+    Exit;
+  end;
+  Args := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ScriptPath + '" -ApplicationRoot "' + ExpandConstant('{app}') + '"';
   Result := Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Args, '', SW_HIDE, ewWaitUntilTerminated, ExitCode) and (ExitCode = 0);
   if not Result then MsgBox('Magarr could not be stopped safely. No uninstall will proceed.', mbError, MB_OK);
 end;

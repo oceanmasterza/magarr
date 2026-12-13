@@ -113,6 +113,11 @@ if [[ "$FROM_DIR" != "$PREFIX_DIR" ]]; then
   fi
 fi
 
+# Same service replacement as Sonarr's Linux installer: stop the existing unit before replacing files.
+if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet magarr; then
+  systemctl disable --now -q magarr || true
+fi
+
 cd "$PREFIX_DIR"
 npm ci --ignore-scripts
 

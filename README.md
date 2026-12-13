@@ -1,8 +1,20 @@
 # Magarr
 
-Windows-first magazine automation (*Arr-style). **macOS is not supported.** The Linux x64 tarball install is deployable; Windows remains the primary supported desktop path.
+Magarr is a magazine manager for Usenet and BitTorrent, in the same family of applications as Sonarr and Radarr. It runs on your computer, with a local web UI, indexers, download clients, a queue, and a library. **macOS is not supported.** Windows is the supported desktop install. The Linux x64 tarball is deployable and still experimental.
 
-Website: https://magarr.media/. Source: https://github.com/oceanmasterza/magarr.
+Indexer feeds are parsed by Sonarr's Newznab parser. That code is the Sonarr tree in `src/NzbDrone.Core`, under the GPL-3.0. Magazine identity, Telegram, IRC, and the rule that an import is a copy and the original torrent keeps seeding are Magarr's. Do not add a second copy of a job that tree already does.
+
+## Download
+
+- [Windows x64 public beta](https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-windows-beta) (unsigned)
+- [Linux x64 tarball](https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-linux-experimental) (experimental)
+- Website: https://magarr.media/
+
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md). GitHub issues are for bugs and feature requests. There is no Discord, forum, or public wiki.
+
+## Project status
 
 **Agents / new chats:** start at [START-HERE.md](START-HERE.md) → [AGENTS.md](AGENTS.md) → [Windows public release plan](docs/windows-public-release.md).
 

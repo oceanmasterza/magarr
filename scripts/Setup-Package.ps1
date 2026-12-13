@@ -4,7 +4,14 @@ function Write-SetupProgress([string]$Phase,[int]$Current,[int]$Total,[string]$M
  # Windows PowerShell 5.1 Split-Path -LiteralPath has no -Parent parameter set.
  $parent=[IO.Path]::GetDirectoryName($ProgressFile)
  if($parent -and !(Test-Path -LiteralPath $parent)){New-Item -ItemType Directory -Path $parent -Force | Out-Null}
+ $Message=(($Message -replace '\|','/') -replace '[\r\n]+',' ')
  [IO.File]::WriteAllText($ProgressFile,"${Phase}|${Current}|${Total}|${Message}")
+}
+function Write-SetupSidecar([string]$Suffix,[string]$Text){
+ if(!$ProgressFile -or !$Text){return}
+ $flat=((($Text -replace '\|','/') -replace '[\r\n]+',' ').Trim())
+ if($flat.Length -gt 1200){$flat=$flat.Substring(0,1200)}
+ [IO.File]::WriteAllText(($ProgressFile+$Suffix),$flat,[Text.Encoding]::Default)
 }
 function Write-SetupDone([int]$Code){
  if(!$ProgressFile){return}
@@ -13,7 +20,11 @@ function Write-SetupDone([int]$Code){
 }
 $ErrorActionPreference='Stop'
 $script:setupExitCode=1
+$script:setupError=''
 try{
+if($ProgressFile){
+ foreach($suffix in @('.error','.notice','.done')){if(Test-Path -LiteralPath ($ProgressFile+$suffix)){Remove-Item -LiteralPath ($ProgressFile+$suffix) -Force -ErrorAction SilentlyContinue}}
+}
 $packageRoot=Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'Native-Arguments.ps1')
 . (Join-Path $PSScriptRoot 'Background-Process.ps1')
@@ -33,7 +44,7 @@ if(!$upgrading -and (Test-Path -LiteralPath $ApplicationRoot)){
   throw 'Choose an empty folder. Existing unregistered installations are retained.'
  }
 }
-if($InstallService -and (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) -and !(Get-MagarrInstalledService $ApplicationRoot)){throw 'The selected service name belongs to another installation.'}
+$oldService=Get-MagarrInstalledService $ApplicationRoot
 New-Item -ItemType Directory -Path $ApplicationRoot -Force | Out-Null
 if(!$upgrading){
  $operator=[Security.Principal.WindowsIdentity]::GetCurrent().User
@@ -41,7 +52,6 @@ if(!$upgrading){
  foreach($identity in @($operator,[Security.Principal.SecurityIdentifier]::new('S-1-5-18'),[Security.Principal.SecurityIdentifier]::new('S-1-5-32-544'))){$acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($identity,'FullControl','ContainerInherit,ObjectInherit','None','Allow'))}
  Set-Acl -LiteralPath $ApplicationRoot -AclObject $acl
 }
-$oldService=Get-MagarrInstalledService $ApplicationRoot
 $wasServiceRunning=$oldService -and $oldService.Status -ne 'Stopped'
 if($wasServiceRunning){Stop-Service -Name $oldService.Name;$oldService.WaitForStatus('Stopped',[TimeSpan]::FromSeconds(120))}
 $wasBackgroundRunning=$false
@@ -65,17 +75,22 @@ try{
   Invoke-NativeChecked $node @((Join-Path $PSScriptRoot 'initialize-package.mjs'),$ApplicationRoot,$pdf,[string]$Port)
  }
  if($InstallTelegram){Write-SetupProgress 'telegram' 0 1 'Installing Telegram support (download may take several minutes)…';& (Join-Path $PSScriptRoot "Install-TelegramSupport.ps1") -ApplicationRoot $ApplicationRoot}
- if($wasServiceRunning){Write-SetupProgress 'service' 0 1 'Starting Magarr service…';Start-Service -Name $oldService.Name;$oldService.WaitForStatus('Running',[TimeSpan]::FromSeconds(70))}
- elseif($wasBackgroundRunning){Write-SetupProgress 'service' 0 1 'Starting Magarr…';& (Join-Path $ApplicationRoot 'scripts/Start-MagarrBackground.ps1')}
- elseif($InstallService -and !$oldService){
-  Write-SetupProgress 'service' 0 1 'Registering and starting Windows service…'
+ if($InstallService){
+  Write-SetupProgress 'service' 0 1 'Installing Windows Service'
   & (Join-Path $ApplicationRoot 'scripts/Install-MagarrService.ps1') -NodePath (Join-Path $ApplicationRoot 'runtime/service-node/node.exe') -ServiceName $ServiceName
   $fresh=Get-Service -Name $ServiceName -ErrorAction Stop
-  if($fresh.Status -ne 'Running'){Start-Service -Name $ServiceName;$fresh.WaitForStatus('Running',[TimeSpan]::FromSeconds(70))}
+  if($fresh.Status -ne 'Running'){Start-Service -Name $ServiceName;$fresh.WaitForStatus('Running',[TimeSpan]::FromSeconds(60))}
  }
- elseif(!$InstallService -and !$oldService){
+ elseif($wasServiceRunning){Write-SetupProgress 'service' 0 1 'Starting Magarr service…';Start-Service -Name $oldService.Name;$oldService.WaitForStatus('Running',[TimeSpan]::FromSeconds(60))}
+ elseif($wasBackgroundRunning){Write-SetupProgress 'service' 0 1 'Starting Magarr…';& (Join-Path $ApplicationRoot 'scripts/Start-MagarrBackground.ps1')}
+ elseif(!$oldService){
   Write-SetupProgress 'service' 0 1 'Starting Magarr in the background…'
   & (Join-Path $ApplicationRoot 'scripts/Start-MagarrBackground.ps1')
+ }
+ $settingsPath=Join-Path $ApplicationRoot 'runtime/settings.json'
+ if(Test-Path -LiteralPath $settingsPath){
+  $configuredPort=[int]((Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json).port)
+  if(($configuredPort -ge 1024) -and ($configuredPort -le 65535)){$Port=$configuredPort}
  }
  Write-SetupProgress 'ready' 0 1 'Waiting for Magarr web UI…'
  $readyUrl='http://127.0.0.1:'+$Port+'/'
@@ -94,7 +109,7 @@ try{
  }
  if(!$ready){throw ('Magarr installed but the web UI did not respond at '+$readyUrl+' within 60 seconds. Check the Magarr service and setup log.')}
  Write-SetupProgress 'done' 1 1 'Magarr is ready'
- [ordered]@{passed=$true;upgraded=$upgrading;serviceInstalled=[bool]($oldService -or $InstallService);checkedAt=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $ApplicationRoot 'runtime/setup-result.json') -Encoding utf8
+ [ordered]@{passed=$true;upgraded=$upgrading;serviceInstalled=[bool]$InstallService;serviceName=$ServiceName;port=$Port;checkedAt=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $ApplicationRoot 'runtime/setup-result.json') -Encoding utf8
  $script:setupExitCode=0
 }catch{
  $script:setupExitCode=1
@@ -111,8 +126,11 @@ try{
 }finally{Stop-Transcript | Out-Null}
 }catch{
  $script:setupExitCode=1
+ $script:setupError=[string]$_.Exception.Message
+ if(!$script:setupError){$script:setupError=[string]$_}
  throw
 }finally{
+ if($script:setupExitCode -ne 0){Write-SetupSidecar '.error' $script:setupError}
  Write-SetupDone ([int]$script:setupExitCode)
  if($script:setupExitCode -ne 0){exit $script:setupExitCode}
 }

@@ -12,7 +12,12 @@ try {
  $dotnet=Join-Path $applicationRoot 'runtime/dotnet/dotnet.exe'
  $hostDll=Join-Path $applicationRoot 'runtime/service-host/ServiceHost.dll'
  foreach($file in @($dotnet,$hostDll,(Join-Path $applicationRoot 'runtime/settings.json'),(Join-Path $applicationRoot 'runtime/connections.json'))){if(!(Test-Path -LiteralPath $file -PathType Leaf)){throw 'Build the service host and configure Magarr connections before installing the service.'}}
- if(Get-Service -Name $ServiceName -ErrorAction SilentlyContinue){throw 'This service name already exists. No service configuration was replaced.'}
+ # Sonarr/Radarr/Prowlarr ServiceProvider.Uninstall: stop, then sc delete, then create the same name.
+ $existing=Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+ if($existing){
+  if($existing.Status -ne 'Stopped'){Stop-Service -Name $ServiceName;$existing.WaitForStatus('Stopped',[TimeSpan]::FromSeconds(60))}
+  & (Join-Path $env:SystemRoot 'System32/sc.exe') 'delete' $ServiceName | Out-Null
+ }
  $settings=Get-Content -LiteralPath (Join-Path $applicationRoot 'runtime/settings.json') -Raw | ConvertFrom-Json
  $library=if($settings.libraryRoot){$settings.libraryRoot}else{Join-Path $applicationRoot 'library'}
  $downloads=if($settings.downloadRoot){$settings.downloadRoot}else{Join-Path $applicationRoot 'downloads/magazines'}
@@ -22,10 +27,9 @@ try {
  $servicePaths=$servicePaths | ConvertFrom-Json
  $serviceIdentity='NT SERVICE\'+$ServiceName
  $binary='"'+$dotnet+'" "'+$hostDll+'" "'+$applicationRoot+'" "'+$NodePath+'" "--service-name='+$ServiceName+'"'
- Invoke-NativeChecked (Join-Path $env:SystemRoot 'System32/sc.exe') @('create',$ServiceName,'binPath=',$binary,'start=','delayed-auto','obj=',$serviceIdentity,'DisplayName=',$ServiceName)
- & sc.exe description $ServiceName 'Magazine management and background monitoring. Original files and seeding torrents are retained.'
- & sc.exe failure $ServiceName reset= 86400 actions= restart/60000/restart/120000/restart/300000
- if($LASTEXITCODE -ne 0){throw 'Service recovery configuration failed.'}
+ Invoke-NativeChecked (Join-Path $env:SystemRoot 'System32/sc.exe') @('create',$ServiceName,'DisplayName=',$ServiceName,'binPath=',$binary,'start=','auto','depend=','EventLog/Tcpip/http','obj=',$serviceIdentity)
+ & (Join-Path $env:SystemRoot 'System32/sc.exe') 'description' $ServiceName 'Magarr Application Server' | Out-Null
+ if($LASTEXITCODE -ne 0){throw 'Failed to install service'}
  $sid=([Security.Principal.NTAccount]::new($serviceIdentity)).Translate([Security.Principal.SecurityIdentifier])
  function Grant-MagarrAccess([string]$Target,[string]$Rights,[bool]$Inherit=$true){
   if(!(Test-Path -LiteralPath $Target)){throw 'A required service path is missing.'}

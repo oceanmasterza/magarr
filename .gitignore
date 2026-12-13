@@ -8,6 +8,8 @@ __pycache__/
 *.py[cod]
 bin/
 obj/
+_output/
+_temp/
 runtime/
 tmp/
 output/

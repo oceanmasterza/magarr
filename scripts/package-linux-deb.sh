@@ -66,6 +66,9 @@ chown -R __PKGNAME__:__PKGNAME__ /opt/__PKGNAME__ /var/lib/__PKGNAME__ || true
 if command -v npm >/dev/null 2>&1; then
   cd /opt/__PKGNAME__ && npm ci --ignore-scripts || true
 fi
+if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet magarr; then
+  systemctl disable --now -q magarr || true
+fi
 systemctl daemon-reload || true
 echo "Magarr experimental .deb installed under /opt/__PKGNAME__. Dotnet ArrBridge runtime is not bundled; run scripts/install-linux-dotnet.sh --prefix /opt/__PKGNAME__ before enabling indexer search."
 POSTINST

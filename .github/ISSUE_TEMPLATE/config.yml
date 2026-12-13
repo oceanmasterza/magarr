@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation
+    url: https://github.com/oceanmasterza/magarr/tree/main/docs
+    about: Setup notes in this repository. A separate wiki is not open.
+  - name: Website
+    url: https://magarr.media/
+    about: Downloads and the public catalogue. There is no Discord, forum, or subreddit.

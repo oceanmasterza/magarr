@@ -9,14 +9,14 @@ const invalid=()=>Object.assign(Error('Invalid Connect settings'),{status:400,co
 function validate(items){
  if(!Array.isArray(items)||items.length>10)throw invalid();const ids=new Set();
  for(const item of items){
-  if(!item||Object.keys(item).some(key=>!['id','name','url','enabled','events','startAfter','provider','token','topic','tagIds','allowPrivateNetwork','chatId','topicId','sendSilently','includeAppName'].includes(key))||item.startAfter!==undefined&&(!Number.isSafeInteger(item.startAfter)||item.startAfter<0)||typeof item.id!=='string'||!/^[a-zA-Z0-9-]{1,80}$/.test(item.id)||ids.has(item.id)||typeof item.name!=='string'||!item.name.trim()||item.name.length>100||typeof item.enabled!=='boolean'||!Array.isArray(item.events)||!item.events.length||item.events.some(event=>!events.includes(event))||typeof item.url!=='string'||item.url.length>2048)throw invalid();
+  if(!item||Object.keys(item).some(key=>!['id','name','url','enabled','events','startAfter','provider','token','topic','tagIds','allowPrivateNetwork','chatId','topicId','sendSilently','includeAppName','includeInstanceName'].includes(key))||item.startAfter!==undefined&&(!Number.isSafeInteger(item.startAfter)||item.startAfter<0)||typeof item.id!=='string'||!/^[a-zA-Z0-9-]{1,80}$/.test(item.id)||ids.has(item.id)||typeof item.name!=='string'||!item.name.trim()||item.name.length>100||typeof item.enabled!=='boolean'||!Array.isArray(item.events)||!item.events.length||item.events.some(event=>!events.includes(event))||typeof item.url!=='string'||item.url.length>2048)throw invalid();
   let url;try{url=new URL(item.url);}catch{throw invalid();}if(url.protocol!=='https:'||url.username||url.password||url.hash)throw invalid();validateConnectProvider(item);ids.add(item.id);
  }
  return items;
 }
 export class Connect {
- constructor({db,record={revision:0,items:[]},persist=async()=>{},fetcher=null,clock=Date.now,metadata=null,tags=null}){
-  validate(record.items);if(!Number.isSafeInteger(record.revision)||record.revision<0)throw invalid();Object.assign(this,{db,record,persist,fetcher,clock,metadata,tags});
+ constructor({db,record={revision:0,items:[]},persist=async()=>{},fetcher=null,clock=Date.now,metadata=null,tags=null,instanceName='Magarr'}){
+  validate(record.items);if(!Number.isSafeInteger(record.revision)||record.revision<0||typeof instanceName!=='string'||!instanceName.trim()||instanceName.length>60||/[\u0000-\u001f\u007f]/.test(instanceName))throw invalid();Object.assign(this,{db,record,persist,fetcher,clock,metadata,tags,instanceName:instanceName.trim()});
   db.exec(`CREATE TABLE IF NOT EXISTS connect_cursors(id TEXT PRIMARY KEY,cursor INTEGER NOT NULL);
    CREATE TABLE IF NOT EXISTS connect_deliveries(hook_id TEXT NOT NULL,event_id INTEGER NOT NULL,status TEXT NOT NULL,attempts INTEGER NOT NULL,next_at INTEGER NOT NULL,updated_at INTEGER NOT NULL,PRIMARY KEY(hook_id,event_id));`);
  }
@@ -35,7 +35,7 @@ export class Connect {
   }finally{this.saving=false;}
  }
  async send(hook,payload){
-  const request=connectRequest(hook,payload);if(!this.fetcher)return sendConnectRequest(request);
+  const request=connectRequest({...hook,instanceName:this.instanceName},payload);if(!this.fetcher)return sendConnectRequest(request);
   const response=await this.fetcher(request.url,{method:'POST',headers:request.headers,body:request.body,redirect:'error',signal:AbortSignal.timeout(15000)});
   await response.body?.cancel();if(!response.ok)throw Error('Webhook delivery failed');
  }

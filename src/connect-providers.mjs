@@ -20,6 +20,7 @@ export function validateConnectProvider(hook){
   if(hook.topicId!==undefined&&hook.topicId!==''&&hook.topicId!==null&&(!Number.isInteger(Number(hook.topicId))||Number(hook.topicId)<=1))throw invalid();
   if(hook.sendSilently!==undefined&&typeof hook.sendSilently!=='boolean')throw invalid();
   if(hook.includeAppName!==undefined&&typeof hook.includeAppName!=='boolean')throw invalid();
+  if(hook.includeInstanceName!==undefined&&typeof hook.includeInstanceName!=='boolean')throw invalid();
  }
  if(!['gotify','ntfy','telegram'].includes(provider)&&hook.token)throw invalid();
  if(hook.tagIds!==undefined&&(!Array.isArray(hook.tagIds)||hook.tagIds.length>200||new Set(hook.tagIds).size!==hook.tagIds.length||hook.tagIds.some(id=>typeof id!=='string'||!/^tag-[a-zA-Z0-9-]{1,80}$/.test(id))))throw invalid();
@@ -32,10 +33,14 @@ export function connectRequest(hook,payload){
  if(provider==='ntfy'){url.pathname=url.pathname.replace(/\/$/,'')+'/';if(hook.token)headers.Authorization='Bearer '+hook.token;body={topic:hook.topic,title,message};}
  if(provider==='telegram'){
   const escape=value=>String(value).replace(/[&<>"]/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[char]));
-  const heading=(hook.includeAppName?'Magarr - ':'')+(payload.event==='test'?'Test Notification':title);
-  const text='<b>'+escape(heading)+'</b>\n'+escape(payload.event==='test'?'This is a test message from Magarr':message);
+  const instance=typeof hook.instanceName==='string'&&hook.instanceName.trim()?hook.instanceName.trim().slice(0,60):'Magarr';
+  const eventTitle=payload.event==='test'?'Test Notification':String(payload.event).slice(0,60);
+  let heading=(hook.includeAppName?'Magarr - ':'')+eventTitle;
+  if(hook.includeInstanceName)heading+=' - '+instance;
+  let text='<b>'+escape(heading)+'</b>\n'+escape(payload.event==='test'?'This is a test message from Magarr':message);
+  if(payload.event==='test')text+='\n<a href="https://magarr.media/">magarr.media</a>';
   url=new URL('https://api.telegram.org/bot'+encodeURIComponent(hook.token)+'/sendMessage');
-  body={chat_id:hook.chatId,parse_mode:'HTML',text,disable_notification:hook.sendSilently===true};
+  body={chat_id:hook.chatId,parse_mode:'HTML',text,disable_notification:hook.sendSilently===true,link_preview_options:{is_disabled:true}};
   if(hook.topicId!==undefined&&hook.topicId!==''&&hook.topicId!==null)body.message_thread_id=Number(hook.topicId);
  }
  return {url:url.href,headers,body:JSON.stringify(body),allowPrivateNetwork:hook.allowPrivateNetwork===true};

@@ -2,7 +2,7 @@ import https from 'node:https';
 import {lookup} from 'node:dns/promises';
 import {isIP} from 'node:net';
 import {pinnedRequest,boundedLookup,publicAddress} from './direct-download-network.mjs';
-export const connectProviders=[{id:'webhook',label:'Generic webhook'},{id:'discord',label:'Discord'},{id:'gotify',label:'Gotify'},{id:'ntfy',label:'ntfy'}];
+export const connectProviders=[{id:'webhook',label:'Generic webhook'},{id:'discord',label:'Discord'},{id:'gotify',label:'Gotify'},{id:'ntfy',label:'ntfy'},{id:'telegram',label:'Telegram'}];
 const invalid=()=>Object.assign(Error('Invalid notification provider settings'),{status:400,code:'invalid_connect_provider'});
 export function validateConnectProvider(hook){
  const provider=hook.provider||'webhook';if(!connectProviders.some(p=>p.id===provider))throw invalid();let url;try{url=new URL(hook.url);}catch{throw invalid();}if(url.protocol!=='https:'||url.username||url.password||url.hash||hook.url.length>2048)throw invalid();
@@ -13,7 +13,15 @@ export function validateConnectProvider(hook){
  if(['gotify','ntfy'].includes(provider)&&url.search)throw invalid();
  if(provider==='gotify'&&!hook.token)throw invalid();
  if(provider==='ntfy'&&(typeof hook.topic!=='string'||!/^[A-Za-z0-9_-]{1,64}$/.test(hook.topic)))throw invalid();
- if(!['gotify','ntfy'].includes(provider)&&hook.token)throw invalid();
+ if(provider==='telegram'){
+  if(url.hostname!=='api.telegram.org'||url.port||url.search||url.pathname!=='/')throw invalid();
+  if(typeof hook.token!=='string'||hook.token.length<20||hook.token.length>256||/[\r\n\0]/.test(hook.token))throw invalid();
+  if(typeof hook.chatId!=='string'||!/^-?[A-Za-z0-9_]{1,64}$/.test(hook.chatId))throw invalid();
+  if(hook.topicId!==undefined&&hook.topicId!==''&&hook.topicId!==null&&(!Number.isInteger(Number(hook.topicId))||Number(hook.topicId)<=1))throw invalid();
+  if(hook.sendSilently!==undefined&&typeof hook.sendSilently!=='boolean')throw invalid();
+  if(hook.includeAppName!==undefined&&typeof hook.includeAppName!=='boolean')throw invalid();
+ }
+ if(!['gotify','ntfy','telegram'].includes(provider)&&hook.token)throw invalid();
  if(hook.tagIds!==undefined&&(!Array.isArray(hook.tagIds)||hook.tagIds.length>200||new Set(hook.tagIds).size!==hook.tagIds.length||hook.tagIds.some(id=>typeof id!=='string'||!/^tag-[a-zA-Z0-9-]{1,80}$/.test(id))))throw invalid();
  return provider;
 }
@@ -22,6 +30,14 @@ export function connectRequest(hook,payload){
  if(provider==='discord')body={content:title+'\n'+message,allowed_mentions:{parse:[]}};
  if(provider==='gotify'){url.pathname=url.pathname.replace(/\/$/,'')+'/message';headers['X-Gotify-Key']=hook.token;body={title,message,priority:5};}
  if(provider==='ntfy'){url.pathname=url.pathname.replace(/\/$/,'')+'/';if(hook.token)headers.Authorization='Bearer '+hook.token;body={topic:hook.topic,title,message};}
+ if(provider==='telegram'){
+  const escape=value=>String(value).replace(/[&<>"]/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[char]));
+  const heading=(hook.includeAppName?'Magarr - ':'')+(payload.event==='test'?'Test Notification':title);
+  const text='<b>'+escape(heading)+'</b>\n'+escape(payload.event==='test'?'This is a test message from Magarr':message);
+  url=new URL('https://api.telegram.org/bot'+encodeURIComponent(hook.token)+'/sendMessage');
+  body={chat_id:hook.chatId,parse_mode:'HTML',text,disable_notification:hook.sendSilently===true};
+  if(hook.topicId!==undefined&&hook.topicId!==''&&hook.topicId!==null)body.message_thread_id=Number(hook.topicId);
+ }
  return {url:url.href,headers,body:JSON.stringify(body),allowPrivateNetwork:hook.allowPrivateNetwork===true};
 }
 export function privateNotificationAddress(address){if(isIP(address)===4){const [a,b]=address.split('.').map(Number);return a===10||a===172&&b>=16&&b<=31||a===192&&b===168;}return isIP(address)===6&&/^f[cd]/i.test(address);}

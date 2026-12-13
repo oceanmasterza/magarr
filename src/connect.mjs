@@ -9,7 +9,7 @@ const invalid=()=>Object.assign(Error('Invalid Connect settings'),{status:400,co
 function validate(items){
  if(!Array.isArray(items)||items.length>10)throw invalid();const ids=new Set();
  for(const item of items){
-  if(!item||Object.keys(item).some(key=>!['id','name','url','enabled','events','startAfter','provider','token','topic','tagIds','allowPrivateNetwork'].includes(key))||item.startAfter!==undefined&&(!Number.isSafeInteger(item.startAfter)||item.startAfter<0)||typeof item.id!=='string'||!/^[a-zA-Z0-9-]{1,80}$/.test(item.id)||ids.has(item.id)||typeof item.name!=='string'||!item.name.trim()||item.name.length>100||typeof item.enabled!=='boolean'||!Array.isArray(item.events)||!item.events.length||item.events.some(event=>!events.includes(event))||typeof item.url!=='string'||item.url.length>2048)throw invalid();
+  if(!item||Object.keys(item).some(key=>!['id','name','url','enabled','events','startAfter','provider','token','topic','tagIds','allowPrivateNetwork','chatId','topicId','sendSilently','includeAppName'].includes(key))||item.startAfter!==undefined&&(!Number.isSafeInteger(item.startAfter)||item.startAfter<0)||typeof item.id!=='string'||!/^[a-zA-Z0-9-]{1,80}$/.test(item.id)||ids.has(item.id)||typeof item.name!=='string'||!item.name.trim()||item.name.length>100||typeof item.enabled!=='boolean'||!Array.isArray(item.events)||!item.events.length||item.events.some(event=>!events.includes(event))||typeof item.url!=='string'||item.url.length>2048)throw invalid();
   let url;try{url=new URL(item.url);}catch{throw invalid();}if(url.protocol!=='https:'||url.username||url.password||url.hash)throw invalid();validateConnectProvider(item);ids.add(item.id);
  }
  return items;
@@ -25,7 +25,7 @@ export class Connect {
   if(this.running||this.saving)throw Object.assign(Error('Connect busy'),{status:409,code:'connect_busy'});
   if(expectedRevision!==this.record.revision)throw Object.assign(Error('Connect changed'),{status:409,code:'revision_conflict'});
   if(!Array.isArray(items)||items.some(item=>!item||typeof item!=='object'||Array.isArray(item)||item.tagIds!==undefined&&!Array.isArray(item.tagIds)))throw invalid();
-  const resolved=items.map(({configured,endpointHost,hasToken,clearToken,...item})=>{const old=this.record.items.find(old=>old.id===item.id);if(clearToken!==undefined&&typeof clearToken!=='boolean')throw invalid();const value={...item,url:item.url||old?.url,token:clearToken?'':item.token||old?.token||''};if((value.tagIds||[]).some(id=>!this.tags?.get().items.some(tag=>tag.id===id)&&!old?.tagIds?.includes(id)))throw invalid();return value;});validate(resolved);
+  const resolved=items.map(({configured,endpointHost,hasToken,clearToken,...item})=>{const old=this.record.items.find(old=>old.id===item.id);if(clearToken!==undefined&&typeof clearToken!=='boolean')throw invalid();const value={...item,url:item.provider==='telegram'?'https://api.telegram.org':(item.url||old?.url),token:clearToken?'':item.token||old?.token||'',chatId:item.chatId||old?.chatId||''};if((value.tagIds||[]).some(id=>!this.tags?.get().items.some(tag=>tag.id===id)&&!old?.tagIds?.includes(id)))throw invalid();return value;});validate(resolved);
   this.saving=true;try{
    const cursor=this.db.prepare('SELECT COALESCE(MAX(id),0) AS id FROM notifications').get().id;
    const record={revision:this.record.revision+1,items:structuredClone(resolved).map(item=>({...item,startAfter:cursor}))};await this.persist(record);this.record=record;

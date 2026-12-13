@@ -37,6 +37,13 @@ test('public site has the Arr page sections and working platform tabs', async ()
   assert.match(css, /\.api-page \{/);
   assert.equal(html.match(/class="slide-art"/g).length, 4);
   assert.match(html, /href="docs\/api\/"/);
+  assert.match(html, /href="https:\/\/web\.libera\.chat\/\?channels=#magarr"/);
+  assert.doesNotMatch(html, /discord\.gg/);
+  const wiki = await read('wiki/index.html');
+  for (const page of ['library.html', 'calendar.html', 'activity.html', 'wanted.html', 'settings.html']) {
+    assert.match(wiki, new RegExp(`href="${page}"`));
+    assert.match(await read('wiki/' + page), /<h1>/);
+  }
   assert.match(html, /href="https:\/\/github.com\/oceanmasterza\/magarr\/blob\/main\/docs\/nas-installer.md"/);
   assert.match(html, /href="https:\/\/github.com\/oceanmasterza\/magarr\/blob\/main\/distribution\/docker\/docker-compose.yml"/);
   assert.doesNotMatch(html, /Publication posters and issue progress|Review a release, then send it on|Issues by cover month/);

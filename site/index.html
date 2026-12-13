@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;1,300;1,400&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/site.css?v=20261212-hero3">
+  <link rel="stylesheet" href="css/site.css?v=20261213-slider">
 </head>
 <body>
   <a class="skip" href="#home">Skip to content</a>
@@ -30,73 +30,35 @@
 
   <section id="home" class="hero" data-slider tabindex="0" aria-roledescription="carousel" aria-label="Magarr in use">
     <div class="slide is-active">
-      <div>
-        <h2>Publication posters and issue progress.</h2>
-        <p>See the magazines you follow, and how much of each run is already in the library.</p>
+      <div class="slide-copy">
+        <h2>Magazine covers for the titles you follow.</h2>
       </div>
-      <div class="product-shot" aria-label="Library posters">
-        <div class="ps-bar"><i></i><i></i><i></i><span>Library</span></div>
-        <div class="ps-body">
-          <div class="ps-side"><b class="on"></b><b></b><b></b><b></b></div>
-          <div class="ps-main"><div class="ps-posters">
-            <figure class="ps-poster">
-              <img src="img/cover-magpi-161.jpg" width="500" height="657" alt="Cover of Raspberry Pi Official Magazine issue 161, January 2026">
-              <figcaption><strong>Raspberry Pi</strong><span>January 2026</span></figcaption>
-            </figure>
-            <figure class="ps-poster">
-              <img src="img/cover-pc-gamer-406.jpg" width="560" height="792" alt="Cover of PC Gamer UK issue 406, March 2025">
-              <figcaption><strong>PC Gamer</strong><span>March 2025</span></figcaption>
-            </figure>
-            <figure class="ps-poster">
-              <img src="img/cover-linux-format-325.jpg" width="905" height="1280" alt="Cover of Linux Format issue 325, March 2025">
-              <figcaption><strong>Linux Format</strong><span>March 2025</span></figcaption>
-            </figure>
-            <figure class="ps-poster">
-              <img src="img/cover-bbc-history-2024-01.jpg" width="472" height="625" alt="Cover of BBC History Magazine, January 2024">
-              <figcaption><strong>BBC History</strong><span>January 2024</span></figcaption>
-            </figure>
-          </div></div>
-        </div>
+      <div class="slide-art">
+        <img src="img/cover-magpi-161.jpg" width="500" height="657" alt="Cover of Raspberry Pi Official Magazine issue 161, January 2026">
       </div>
     </div>
     <div class="slide" aria-hidden="true">
-      <div>
-        <h2>Review a release, then send it on.</h2>
-        <p>Search the indexers you already use. Pick the release yourself, or let a monitor grab the one that fits.</p>
+      <div class="slide-copy">
+        <h2>Choose a release and send it on.</h2>
       </div>
-      <div class="product-shot" role="img" aria-label="Sample release search">
-        <div class="ps-bar"><i></i><i></i><i></i><span>Search</span></div>
-        <div class="ps-body">
-          <div class="ps-side"><b></b><b class="on"></b><b></b><b></b></div>
-          <div class="ps-main">
-            <table class="ps-table">
-              <thead><tr><th>Release</th><th>Size</th><th></th></tr></thead>
-              <tbody>
-                <tr><td>Raspberry Pi Official Magazine 161</td><td>86 MB</td><td><span class="ps-grab">Grab</span></td></tr>
-                <tr><td>PC Gamer UK 406</td><td>140 MB</td><td><span class="ps-grab">Grab</span></td></tr>
-                <tr><td>Linux Format 325</td><td>64 MB</td><td><span class="ps-grab">Grab</span></td></tr>
-                <tr><td>BBC History January 2024</td><td>41 MB</td><td><span class="ps-grab">Grab</span></td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
+      <div class="slide-art">
+        <img src="img/cover-pc-gamer-406.jpg" width="560" height="792" alt="Cover of PC Gamer UK issue 406, March 2025">
       </div>
     </div>
     <div class="slide" aria-hidden="true">
-      <div>
-        <h2>Issues by cover month.</h2>
-        <p>The calendar follows the cover month. It does not invent a day the magazine never published.</p>
+      <div class="slide-copy">
+        <h2>Quality profiles, as strict as you want.</h2>
       </div>
-      <div class="product-shot" role="img" aria-label="Sample cover-month calendar">
-        <div class="ps-bar"><i></i><i></i><i></i><span>Calendar</span></div>
-        <div class="ps-body">
-          <div class="ps-side"><b></b><b></b><b class="on"></b><b></b></div>
-          <div class="ps-main"><div class="ps-cal ps-months">
-            <i>Jan<em>History</em></i><i>Feb</i><i>Mar<em>PC Gamer</em></i><i>Apr</i>
-            <i>May</i><i>Jun</i><i>Jul</i><i>Aug</i>
-            <i>Sep</i><i>Oct</i><i>Nov</i><i>Dec</i>
-          </div></div>
-        </div>
+      <div class="slide-art">
+        <img src="img/cover-linux-format-325.jpg" width="905" height="1280" alt="Cover of Linux Format issue 325, March 2025">
+      </div>
+    </div>
+    <div class="slide" aria-hidden="true">
+      <div class="slide-copy">
+        <h2>Issues lined up by cover month.</h2>
+      </div>
+      <div class="slide-art">
+        <img src="img/cover-bbc-history-2024-01.jpg" width="472" height="625" alt="Cover of BBC History Magazine, January 2024">
       </div>
     </div>
     <button class="slider-arrow prev" type="button" aria-label="Previous slide">‹</button>
@@ -105,6 +67,7 @@
       <button type="button" aria-label="Slide 1" aria-current="true"></button>
       <button type="button" aria-label="Slide 2"></button>
       <button type="button" aria-label="Slide 3"></button>
+      <button type="button" aria-label="Slide 4"></button>
     </div>
   </section>
 
@@ -331,6 +294,6 @@
     <p>© 2026 Magarr. <a href="privacy.html">Privacy</a></p>
     <p>Sonarr, Radarr, Lidarr, Readarr, Prowlarr, and Whisparr are separate applications.</p>
   </footer>
-  <script src="js/site.js?v=20261212-hero2"></script>
+  <script src="js/site.js?v=20261213-slider"></script>
 </body>
 </html>

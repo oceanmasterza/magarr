@@ -48,8 +48,10 @@ test('public site has the Arr page sections and working platform tabs', async ()
   assert.match(html, /href="docs\/api\/"/);
   assert.match(html, /href="https:\/\/web\.libera\.chat\/\?channels=#magarr"/);
   assert.match(html, /discord\.gg\/h8zwRg8j/);
+  const faq = await read('wiki/faq.html');
+  assert.match(faq, /discord\.gg\/h8zwRg8j/);
   const wiki = await read('wiki/index.html');
-  for (const page of ['library.html', 'calendar.html', 'activity.html', 'wanted.html', 'settings.html', 'first-login.html', 'download-clients.html', 'telegram.html', 'irc-downloads.html', 'asking-for-help.html']) {
+  for (const page of ['library.html', 'calendar.html', 'activity.html', 'wanted.html', 'settings.html', 'first-login.html', 'download-clients.html', 'telegram.html', 'irc-downloads.html', 'asking-for-help.html', 'faq.html']) {
     assert.match(wiki, new RegExp(`href="${page}"`));
     assert.match(await read('wiki/' + page), /<h1>/);
   }

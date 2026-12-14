@@ -2,6 +2,10 @@ name: Feature Request
 description: Suggest an idea for Magarr
 labels: ['needs-triage']
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Discuss large ideas on the [Forums](https://github.com/oceanmasterza/magarr/discussions) or [Discord](https://discord.gg/h8zwRg8j) before opening a request when you want feedback first. This form is for concrete feature proposals.
   - type: checkboxes
     attributes:
       label: Is there an existing issue for this?

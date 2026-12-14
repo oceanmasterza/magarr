@@ -33,3 +33,7 @@ Copy the whole file contents into **Advanced: local API key** on the sign-in pag
 - Not a magarr.media account
 - Not a GitHub login
 - Not something an agent can “look up” for you
+
+## Need help?
+
+Setup questions belong on the [wiki](https://magarr.media/wiki/), [Forums](https://github.com/oceanmasterza/magarr/discussions), [Discord](https://discord.gg/h8zwRg8j) (`#support`), or [IRC](https://web.libera.chat/?channels=#magarr). See [Asking for help](https://magarr.media/wiki/asking-for-help.html). GitHub Issues are for bugs and feature requests only.

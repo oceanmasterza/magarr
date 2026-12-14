@@ -28,7 +28,7 @@ The website does not proxy those routes and does not accept an API token. Calls 
 
 ## Content rules
 
-- Keep download and support copy honest: no fake installer, Discord, donate, or package links
+- Keep download and support copy honest: no fake installer, donate, or package links; Discord is only https://discord.gg/h8zwRg8j
 - Windows is the supported path; Linux is “after Windows”; macOS is permanently out of scope
 - Docker and NAS tabs may link the compose file and the NAS install notes. Do not link a Docker Hub image, a Package Center package, or an App Center package
 - Poster images in `site/img/cover-*.jpg` are display copies of covers already cited for mainstream-catalogue issues: Raspberry Pi Official Magazine 161 (the issue page in `data/verified-issues.json`), PC Gamer UK 406 and Linux Format 325 (the image URLs in the provenance notes), and BBC History Magazine January 2024 (the 2024 issues page cited for that seed). They are not drawn or generated art.

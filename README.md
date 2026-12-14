@@ -19,10 +19,11 @@ Note: GitHub Issues are for Bugs and Feature Requests Only
 
 - [Wiki](https://magarr.media/wiki/)
 - [Forums](https://github.com/oceanmasterza/magarr/discussions)
+- [Discord](https://discord.gg/h8zwRg8j) (`#support` for setup help)
 - [IRC](https://web.libera.chat/?channels=#magarr) (`#magarr` on Libera)
 - [GitHub - Bugs and Feature Requests Only](https://github.com/oceanmasterza/magarr/issues)
 
-No Discord server or subreddit is open.
+No subreddit is open.
 
 ## Features
 

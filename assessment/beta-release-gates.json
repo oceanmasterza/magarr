@@ -97,14 +97,14 @@
     "liveSearch": "Three magazine trackers queried together; one eligible result from MyAnonamouse; no grabs",
     "cleanMachineBoundary": "Isolated fresh directories on existing Windows host; not a clean VM or reboot test",
     "installerArtifact": {
-      "path": "output/Magarr-0.1.0-windows-x64-beta.exe",
-      "sha256": "2e71c8b77968ad522b57a141f73a30f94e221adca093901c894173a2dc9bc0b0",
-      "bytes": 99732472,
-      "status": "Unsigned Windows public beta; bundles current web assets; published to GitHub Releases v0.1.0-windows-beta; magarr.media checksum matches",
-      "payloadSmoke": "install-package + initialize + HTTP API + default magarr-mainstream import list on isolated output/payload-smoke-*",
-      "isolatedSetupProof": "Setup-Package on tmp/installer-e2e-2e71c8b7 port 28941 EXIT 0 (2026-12-14)",
+      "path": "output/windows-candidate-1797272712265/Magarr-0.1.0-windows-x64-beta.exe",
+      "sha256": "f0ca7f0d873ea7381aa5075653d7cbdd5ca7719c5302e8832a3c2c327c7d6ee9",
+      "bytes": 99486993,
+      "status": "Unsigned Windows public beta rebuilt 2026-12-14; offline payload acceptance passed; GitHub Release v0.1.0-windows-beta asset replaced with this file; magarr.media checksum matches. Authenticode signing and clean-VM proof remain open.",
+      "payloadSmoke": "Acceptance-WindowsPayload offline install, upgrade, restore, rollback and retry; activated false",
+      "isolatedSetupProof": "Previous installer 2e71c8b7 had Setup-Package on tmp/installer-e2e-2e71c8b7 port 28941 EXIT 0 (2026-12-14). This rebuild was not installed on the host.",
       "fullLifecycleTest": "tmp/full-installer-acceptance.json",
-      "fullLifecycleNote": "Authenticode signing and clean-VM/reboot proof remain owner gates; isolated setup proof succeeded without touching live port 8787"
+      "fullLifecycleNote": "Authenticode signing and clean-VM/reboot proof remain owner gates. This rebuild was not installed over the host service."
     },
     "linuxExperimentalArtifact": {
       "tag": "v0.1.0-linux-experimental",

@@ -12,11 +12,11 @@ A stranger on a clean Windows x64 PC can:
 4. See / search mainstream magazine metadata from the Magarr catalogue pathway (not private library files)—seeded or downloaded from magarr.media.
 5. Import remains copy-only; torrent/source paths are never deleted, moved, or unseeded by Magarr.
 
-**Met for unsigned beta:** download link, install path, catalogue URL, honest SmartScreen warning. **Still open:** Authenticode signing, clean-VM/reboot proof (do not reboot the seeding host), any post-beta installer rebuild when source changes.
+**Met for unsigned beta:** download link, install path, catalogue URL, honest SmartScreen warning. **Still open:** Authenticode signing, clean-VM/reboot proof (do not reboot the seeding host). Rebuild the same unsigned beta when source changes again.
 
 ## What already shipped
 
-- GitHub Release `v0.1.0-windows-beta` → `Magarr-0.1.0-windows-x64-beta.exe`, SHA-256 `2e71c8b77968ad522b57a141f73a30f94e221adca093901c894173a2dc9bc0b0` (checksum on the site Windows tab matches)
+- GitHub Release `v0.1.0-windows-beta` → `Magarr-0.1.0-windows-x64-beta.exe`, SHA-256 `f0ca7f0d873ea7381aa5075653d7cbdd5ca7719c5302e8832a3c2c327c7d6ee9` (checksum on the site Windows tab matches)
 - Catalogue JSON: `site/catalogue/mainstream-v1.json` (+ coverage) published on magarr.media
 - Fresh installs can use Settings → Import Lists for the Magarr mainstream feed
 - Website copy: Windows supported; Linux .tar.gz manual install; macOS not supported

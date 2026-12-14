@@ -13,8 +13,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Same Node 24 build as distribution/linux/Dockerfile.install-smoke.
-RUN curl -fsSL https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-x64.tar.xz \
-    | tar -xJ -C /usr/local --strip-components=1
+COPY scripts/install-linux-node.sh /tmp/
+RUN sed -i 's/\r$//' /tmp/install-linux-node.sh && bash /tmp/install-linux-node.sh
 
 RUN useradd --system --home /data --no-create-home --shell /usr/sbin/nologin magarr
 
@@ -43,7 +43,7 @@ ENV MAGARR_PORT=8787
 ENV MAGARR_PDFINFO=/usr/bin/pdfinfo
 EXPOSE 8787
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD curl -fsS -o /dev/null "http://127.0.0.1:${MAGARR_PORT:-8787}/" || exit 1
 
 ENTRYPOINT ["bash", "/opt/magarr/distribution/docker/docker-entrypoint.sh"]

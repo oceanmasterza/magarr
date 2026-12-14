@@ -26,9 +26,9 @@ node -e "JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'))" "$PREFI
   || fail "settings.json is not valid JSON"
 
 IMPORT_LIST="$PREFIX/runtime/connection-secrets/import-lists.json"
-node -e "const j=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')); if(!j.items||!j.items.some(i=>i.id===process.argv[2])) process.exit(2)" \
-  "$IMPORT_LIST" "magarr-mainstream" \
-  || fail "mainstream import list missing"
+# An existing installation may intentionally have removed the default list.
+node -e "const j=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')); if(!Array.isArray(j.items)) process.exit(2)" \
+  "$IMPORT_LIST" || fail "invalid import list store"
 
 ARR=missing
 DOTNET=missing

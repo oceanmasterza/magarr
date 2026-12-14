@@ -2,13 +2,13 @@
 # Start Magarr with state on volumes. Does not delete an existing library.
 set -euo pipefail
 
-APP=/opt/magarr
+APP="${MAGARR_APP:-/opt/magarr}"
 DATA="${MAGARR_DATA:-/data}"
 RUNTIME="$APP/runtime"
 PORT="${MAGARR_PORT:-8787}"
 PDFINFO="${MAGARR_PDFINFO:-/usr/bin/pdfinfo}"
 
-if ! [[ "$PORT" =~ ^[0-9]+$ ]] || (( PORT < 1024 || PORT > 65535 )); then
+if ! [[ "$PORT" =~ ^[1-9][0-9]{3,4}$ ]] || (( PORT < 1024 || PORT > 65535 )); then
   echo "Invalid MAGARR_PORT: $PORT" >&2
   exit 1
 fi
@@ -17,18 +17,9 @@ if [[ ! -x "$PDFINFO" ]]; then
   exit 1
 fi
 
-mkdir -p "$RUNTIME" "$DATA/library" "$DATA/downloads/magazines" "$DATA/telegram-downloads"
-
-if [[ ! -x "$RUNTIME/dotnet/dotnet" && -x /opt/magarr-seed/runtime/dotnet/dotnet ]]; then
-  mkdir -p "$RUNTIME/dotnet"
-  cp -a /opt/magarr-seed/runtime/dotnet/. "$RUNTIME/dotnet/"
-  echo "Seeded pinned .NET runtime onto the volume"
-fi
-if [[ ! -f "$RUNTIME/arr-bridge/ArrBridge.dll" && -f /opt/magarr-seed/runtime/arr-bridge/ArrBridge.dll ]]; then
-  mkdir -p "$RUNTIME/arr-bridge"
-  cp -a /opt/magarr-seed/runtime/arr-bridge/. "$RUNTIME/arr-bridge/"
-  echo "Seeded ArrBridge onto the volume"
-fi
+mkdir -p "$RUNTIME" "$APP/telegram-downloads"
+# Replace stale binaries on image upgrades, not settings or databases.
+rsync -rcp /opt/magarr-seed/runtime/{arr-bridge,dotnet} "$RUNTIME/"
 
 bash "$APP/scripts/write-magarr-firstrun.sh" \
   --runtime "$RUNTIME" \
@@ -37,6 +28,7 @@ bash "$APP/scripts/write-magarr-firstrun.sh" \
   --bind 0.0.0.0 \
   --pdfinfo "$PDFINFO"
 
-chown -R magarr:magarr "$RUNTIME" "$DATA"
+chown -R magarr:magarr "$RUNTIME"
+chown magarr:magarr "$APP/telegram-downloads" "$DATA/library" "$DATA/downloads" "$DATA/downloads/magazines"
 cd "$APP"
 exec setpriv --reuid=magarr --regid=magarr --init-groups node "$APP/scripts/start-server.mjs"

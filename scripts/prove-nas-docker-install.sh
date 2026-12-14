@@ -1,114 +1,83 @@
 #!/usr/bin/env bash
-# Build the Docker image and the NAS-style archives, install each one in a
-# container, and require the Magarr web UI on http://127.0.0.1:8787.
+# Disposable Compose project and NAS containers. Never publish a host port.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-PORT=8787
-OUT="$ROOT/output/nas-docker-proof"
-mkdir -p "$OUT"
-
-if ! command -v docker >/dev/null; then
-  echo "docker is required" >&2
-  exit 1
-fi
 docker info >/dev/null
+mkdir -p "$ROOT/output"
+OUT="$(mktemp -d "$ROOT/output/nas-docker-XXXXXXXX")"
+project="$(basename "$OUT" | tr '[:upper:]' '[:lower:]')"
+cat > "$OUT/isolated.yaml" <<EOF
+services:
+  magarr:
+    ports: !reset []
+    image: $project:app
+    restart: "no"
+EOF
+compose=(docker compose -p "$project" -f distribution/docker/docker-compose.yml -f "$OUT/isolated.yaml")
+"${compose[@]}" config --format json | python3 -c 'import json,sys; assert not json.load(sys.stdin)["services"]["magarr"].get("ports")'
+nas=""
 
 cleanup() {
   local code=$?
-  if [[ "$code" -ne 0 ]]; then
-    echo "PROOF_FAILED code=$code" >&2
-    docker logs magarr-docker >"$OUT/docker-fail.log" 2>&1 || true
-    docker logs magarr-nas-synology >"$OUT/synology-fail.log" 2>&1 || true
-    docker logs magarr-nas-qnap >"$OUT/qnap-fail.log" 2>&1 || true
+  if [[ -n "$nas" ]]; then
+    docker logs "$nas" >"$OUT/nas.log" 2>&1 || true
+    docker rm -f "$nas" >/dev/null || true
   fi
+  "${compose[@]}" logs >"$OUT/compose.log" 2>&1 || true
+  "${compose[@]}" down -v || true
+  docker image rm "$project:app" "$project:nas" >/dev/null 2>&1 || true
+  echo "proof exit=$code logs=$OUT"
 }
 trap cleanup EXIT
 
-wait_ui() {
-  local label="$1"
-  local ok=0
-  for _ in $(seq 1 150); do
-    if curl -fsS --max-time 2 "http://127.0.0.1:${PORT}/" | grep -q "Create your Magarr login"; then
-      ok=1
-      break
-    fi
-    sleep 2
-  done
-  if [[ "$ok" -ne 1 ]]; then
-    echo "$label web UI did not become ready" >&2
-    return 1
-  fi
-  curl -fsS "http://127.0.0.1:${PORT}/" | grep -q "Magazine library"
-  curl -fsS "http://127.0.0.1:${PORT}/api/v1/auth/options" | grep -q '"setupRequired":true'
+check_install() {
+  local id="$1" app="$2"
+  [[ -z "$(docker port "$id")" ]]
+  docker exec -i -w "$app" "$id" node --input-type=module < scripts/check-linux-health.mjs
+  docker exec -w "$app" "$id" node --test test/arr-bridge.test.mjs
+  docker exec -w "$app" "$id" bash scripts/linux-newznab-fixture-smoke.sh "$app"
 }
 
-check_api() {
-  local token_path="$1"
-  local token
-  token="$(docker exec "$2" cat "$token_path")"
-  curl -fsS -H "Authorization: Bearer ${token}" "http://127.0.0.1:${PORT}/api/v1/import-lists" | grep -q magarr-mainstream
-}
-
-check_parser() {
-  local name="$1"
-  local app="$2"
-  docker exec "$name" bash -lc "cd '$app' && node --test test/arr-bridge.test.mjs"
-  docker exec "$name" bash -lc "bash '$app/scripts/linux-newznab-fixture-smoke.sh' '$app'"
-}
-
-echo "Building NAS archives"
-bash "$ROOT/scripts/package-nas.sh" | tee "$OUT/package.log"
-SPK="$ROOT/output/magarr-0.1.0-synology-x64.spk"
-QARCHIVE="$ROOT/output/magarr-0.1.0-qnap-x64.tar"
-[[ -f "$SPK" && -f "$QARCHIVE" ]] || { echo "Missing package output" >&2; exit 1; }
-
-# Give the image build the published ArrBridge without a second download when
-# the cache from package-nas.sh is already filled.
-bash "$ROOT/scripts/fetch-published-arr-bridge.sh" "$ROOT/runtime/arr-bridge"
-
-echo "Building and starting Docker compose"
-docker compose -f "$ROOT/distribution/docker/docker-compose.yml" down -v --remove-orphans >/dev/null 2>&1 || true
-docker compose -f "$ROOT/distribution/docker/docker-compose.yml" up -d --build
-wait_ui docker
-check_api /opt/magarr/runtime/api-token magarr-docker
-docker logs magarr-docker 2>&1 | tee "$OUT/docker.log" | grep -q "Magarr API listening"
-check_parser magarr-docker /opt/magarr
-echo "DOCKER_UI_OK image=magarr:0.1.0-local url=http://127.0.0.1:${PORT}/"
-docker compose -f "$ROOT/distribution/docker/docker-compose.yml" down -v --remove-orphans
-
-echo "Building NAS test image"
-docker build -f "$ROOT/distribution/nas/Dockerfile.smoke" -t magarr-nas-smoke "$ROOT"
+MAGARR_NAS_OUT="$OUT" bash scripts/package-nas.sh | tee "$OUT/package.log"
+(cd "$OUT" && sha256sum -c *.sha256)
+docker build -f distribution/docker/Dockerfile -t "$project:app" .
+"${compose[@]}" up -d --no-build --wait --wait-timeout 120
+id="$("${compose[@]}" ps -q magarr)"
+check_install "$id" /opt/magarr
+docker exec "$id" sh -ec 'echo test > /data/library/probe; echo test > telegram-downloads/probe; sha256sum runtime/settings.json runtime/api-token /data/library/probe telegram-downloads/probe > runtime/checks'
+"${compose[@]}" up -d --no-build --force-recreate --wait --wait-timeout 120
+next="$("${compose[@]}" ps -q magarr)"
+[[ "$next" != "$id" ]]
+docker exec "$next" sha256sum -c runtime/checks
+check_install "$next" /opt/magarr
+docker logs "$next" >"$OUT/docker.log" 2>&1
+grep 'Magarr API listening' "$OUT/docker.log"
+echo DOCKER_UI_OK
+docker build -f distribution/nas/Dockerfile.smoke -t "$project:nas" .
 
 run_nas() {
-  local platform="$1"
-  local archive="$2"
-  local name="$3"
-  local token_path="$4"
-  local log_path="$5"
-  local app="$6"
-  docker rm -f "$name" >/dev/null 2>&1 || true
-  docker run -d --name "$name" -p "${PORT}:8787" \
-    -v "$archive:/pkg/package:ro" \
-    magarr-nas-smoke "$platform" /pkg/package
-  wait_ui "$platform"
-  check_api "$token_path" "$name"
-  docker exec "$name" grep -q "Magarr API listening" "$log_path"
-  check_parser "$name" "$app"
-  docker logs "$name" >"$OUT/${platform}.log" 2>&1 || true
-  docker exec "$name" cat "$log_path" >"$OUT/${platform}-server.log"
-  echo "NAS_${platform^^}_UI_OK archive=$archive url=http://127.0.0.1:${PORT}/"
-  docker rm -f "$name" >/dev/null
+  local platform="$1" archive="$2" app="$3" data="$4" pass
+  nas="$(docker run -d --init -v "$archive:/pkg/package:ro" "$project:nas" "$platform" /pkg/package)"
+  for pass in 1 2; do
+    docker exec "$nas" timeout 180 bash -c 'until curl -fs -o /dev/null http://127.0.0.1:8787/; do sleep 1; done'
+    check_install "$nas" "$app"
+    docker exec "$nas" grep 'Magarr API listening' "$data/magarr.log"
+    if [[ "$pass" == 1 ]]; then
+      docker exec -w "$app" "$nas" sh -ec 'sha256sum runtime/settings.json runtime/api-token > runtime/checks'
+      docker restart "$nas"
+    fi
+  done
+  docker exec -w "$app" "$nas" sha256sum -c runtime/checks
+  docker logs "$nas" >"$OUT/$platform.log" 2>&1
+  docker rm -f "$nas" >/dev/null
+  nas=""
+  echo "NAS_${platform^^}_UI_OK"
 }
 
-run_nas synology "$SPK" magarr-nas-synology \
-  /var/packages/magarr/target/runtime/api-token \
-  /var/packages/magarr/var/magarr.log \
-  /var/packages/magarr/target
-run_nas qnap "$QARCHIVE" magarr-nas-qnap \
-  /share/CACHEDEV1_DATA/.qpkg/Magarr/runtime/api-token \
-  /share/CACHEDEV1_DATA/.qpkg/Magarr/var/magarr.log \
-  /share/CACHEDEV1_DATA/.qpkg/Magarr
+run_nas synology "$OUT"/*.spk /var/packages/magarr/target /var/packages/magarr/var
+qnap=/share/CACHEDEV1_DATA/.qpkg/Magarr
+run_nas qnap "$OUT"/*.tar "$qnap" "$qnap/var"
 
 echo "NAS_DOCKER_PROOF_OK"

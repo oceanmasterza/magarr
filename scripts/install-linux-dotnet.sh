@@ -63,7 +63,7 @@ print(json.load(open("$PIN"))["name"])
 PY
 )"
 
-CACHE="${CACHE:-${MAGARR_LINUX_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/magarr}}"
+CACHE="${CACHE:-${MAGARR_LINUX_CACHE:-${XDG_CACHE_HOME:-${HOME:-$PREFIX}/.cache}/magarr}}"
 mkdir -p "$CACHE" "$PREFIX/runtime"
 ARCHIVE="${ARCHIVE:-$CACHE/dotnet-runtime-${VERSION}-linux-x64.tar.gz}"
 

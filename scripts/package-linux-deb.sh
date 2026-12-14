@@ -15,41 +15,12 @@ trap cleanup EXIT
 
 mkdir -p "${DEST}/DEBIAN" "${DEST}/opt/magarr" "${DEST}/var/lib/magarr" "${DEST}/etc/systemd/system" "$OUT_DIR"
 
-rsync -a \
-  --exclude '.git/' \
-  --exclude 'runtime/' \
-  --exclude 'library/' \
-  --exclude 'downloads/' \
-  --exclude 'telegram-downloads/' \
-  --exclude 'node_modules/' \
-  --exclude 'tmp/' \
-  --exclude 'output/' \
-  --exclude 'assessment/private/' \
-  --exclude 'assessment/upstream/' \
-  --exclude '.magarr-installer/' \
-  --exclude 'deploy.local.json' \
-  --exclude 'frontend/' \
-  --exclude 'Logo/' \
-  --exclude '_output/' \
-  --exclude '_temp/' \
-  --exclude 'src/NzbDrone*' \
-  --exclude 'src/Sonarr.*' \
-  --exclude 'src/ServiceHelpers/' \
-  --exclude 'src/Libraries/' \
-  --exclude 'src/Targets/' \
-  --exclude 'dotnet/ArrBridge/obj/' \
-  --exclude 'dotnet/ArrBridge/bin/' \
-  --exclude 'dotnet/ServiceHost/obj/' \
-  --exclude 'dotnet/ServiceHost/bin/' \
-  "${ROOT}/" "${DEST}/opt/magarr/"
-
-if [[ -d "${ROOT}/runtime/arr-bridge" ]]; then
-  mkdir -p "${DEST}/opt/magarr/runtime/arr-bridge"
-  rsync -a "${ROOT}/runtime/arr-bridge/" "${DEST}/opt/magarr/runtime/arr-bridge/"
-fi
-
-install -m 644 "${ROOT}/distribution/linux/magarr.service" "${DEST}/etc/systemd/system/magarr.service"
-chmod +x "${DEST}/opt/magarr/scripts/"*.sh || true
+APP="$DEST/opt/magarr"
+bash "$ROOT/scripts/stage-linux-app.sh" "$APP"
+# Never install dependencies over the network from a dpkg maintainer script.
+(cd "$APP" && npm ci --ignore-scripts --no-audit --no-fund)
+bash "$APP/scripts/install-linux-dotnet.sh" --prefix "$APP"
+install -m 644 "$APP/distribution/linux/magarr.service" "$DEST/etc/systemd/system/magarr.service"
 
 cat > "${DEST}/DEBIAN/control" <<'CONTROL'
 Package: __PKGNAME__
@@ -57,45 +28,60 @@ Version: __VERSION__
 Section: utils
 Priority: optional
 Architecture: amd64
-Depends: nodejs (>= 24), poppler-utils
+Depends: nodejs (>= 24.14), poppler-utils, python3, passwd, util-linux, libicu74 | libicu70 | libicu72 | libicu76, libssl3t64 | libssl3, zlib1g
 Maintainer: Magarr <noreply@__PKGNAME__.media>
 Description: Magarr magazine manager (experimental Linux package)
  Magarr manages magazine libraries. This .deb is experimental.
- Windows remains the supported install path. After install, run
- /opt/__PKGNAME__/scripts/install-linux-dotnet.sh --prefix /opt/__PKGNAME__
- before enabling ArrBridge search, or use install-linux.sh --with-dotnet
- on a user prefix instead of this package.
+ Includes the parser bridge and pinned Linux .NET runtime.
+ Run systemctl enable --now magarr to start the service.
 CONTROL
 sed -i "s/__PKGNAME__/${NAME}/g; s/__VERSION__/$VERSION/" "${DEST}/DEBIAN/control"
 
 cat > "${DEST}/DEBIAN/postinst" <<'POSTINST'
 #!/bin/sh
 set -e
-mkdir -p /var/lib/__PKGNAME__/library /var/lib/__PKGNAME__/downloads/magazines /var/lib/__PKGNAME__/telegram-downloads /opt/__PKGNAME__/runtime
-if ! id __PKGNAME__ >/dev/null 2>&1; then
-  useradd --system --home /var/lib/__PKGNAME__ --shell /usr/sbin/nologin __PKGNAME__ || true
+cd /opt/magarr
+if ! id magarr >/dev/null 2>&1; then
+  useradd --system --user-group --home /var/lib/magarr --shell /usr/sbin/nologin magarr
 fi
-chown -R __PKGNAME__:__PKGNAME__ /opt/__PKGNAME__ /var/lib/__PKGNAME__ || true
-if command -v npm >/dev/null 2>&1; then
-  cd /opt/__PKGNAME__ && npm ci --ignore-scripts || true
+bash scripts/write-magarr-firstrun.sh --runtime /opt/magarr/runtime --data /var/lib/magarr
+chown magarr:magarr /var/lib/magarr /var/lib/magarr/library /var/lib/magarr/downloads \
+  /var/lib/magarr/downloads/magazines /var/lib/magarr/telegram-downloads
+chown -R magarr:magarr runtime
+# The first experimental package started without settings. Repair only its
+# untouched, nonexistent default. Never move an existing library or assignment.
+if [ ! -e /opt/magarr/library ] && [ ! -L /opt/magarr/library ]; then
+  runuser -u magarr -- node --input-type=module <<'JS'
+import {readFile} from 'node:fs/promises';
+import {privateJson} from './src/private-json.mjs';
+import {seedLibraryRoot} from './src/root-folders.mjs';
+import {isDeepStrictEqual} from 'node:util';
+const roots = privateJson(process.cwd(), 'root-folders.json');
+const {libraryRoot} = JSON.parse(await readFile('runtime/settings.json', 'utf8'));
+if (libraryRoot === '/var/lib/magarr/library' &&
+    isDeepStrictEqual(await roots.read(), seedLibraryRoot(null, '/opt/magarr/library'))) {
+  await roots.write({...seedLibraryRoot(null, libraryRoot), revision: 2});
+  console.log('Repaired the missing experimental Debian library default.');
+}
+JS
 fi
-if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet magarr; then
-  systemctl disable --now -q magarr || true
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload
+  systemctl try-restart magarr.service
 fi
-systemctl daemon-reload || true
-echo "Magarr experimental .deb installed under /opt/__PKGNAME__. Dotnet ArrBridge runtime is not bundled; run scripts/install-linux-dotnet.sh --prefix /opt/__PKGNAME__ before enabling indexer search."
+echo "Magarr experimental .deb installed. Start with: systemctl enable --now magarr"
 POSTINST
-sed -i "s/__PKGNAME__/${NAME}/g" "${DEST}/DEBIAN/postinst"
-chmod 755 "${DEST}/DEBIAN/postinst"
+cat > "$DEST/DEBIAN/prerm" <<'PRERM'
+#!/bin/sh
+set -e
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+  systemctl disable --now magarr.service
+fi
+PRERM
+chmod 755 "$DEST/DEBIAN/postinst" "$DEST/DEBIAN/prerm"
 
 DEB="${OUT_DIR}/${PKG}.deb"
-if command -v dpkg-deb >/dev/null 2>&1; then
-  dpkg-deb --root-owner-group --build "$DEST" "$DEB"
-else
-  tar -C "$STAGE" -czf "${DEB%.deb}.tar.gz" "$PKG"
-  echo "dpkg-deb not found; wrote ${DEB%.deb}.tar.gz instead" >&2
-  DEB="${DEB%.deb}.tar.gz"
-fi
+dpkg-deb --root-owner-group -Zxz -z3 --build "$DEST" "$DEB"
 
 (
   cd "$OUT_DIR"

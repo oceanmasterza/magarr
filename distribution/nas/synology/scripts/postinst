@@ -18,5 +18,6 @@ bash "$DEST/scripts/install-linux.sh" \
   --bind 0.0.0.0 \
   --with-dotnet
 chmod -R a+rX "$DEST/node_modules" "$DEST/src" "$DEST/web" "$DEST/scripts" "$DEST/distribution" "$DEST/test"
-chown -R magarr:magarr "$DEST/runtime" "$VAR"
+chown -R magarr:magarr "$DEST/runtime"
+chown magarr:magarr "$VAR" "$VAR/library" "$VAR/downloads" "$VAR/downloads/magazines" "$VAR/telegram-downloads"
 echo "SYNO_INSTALL_OK dest=$DEST var=$VAR"

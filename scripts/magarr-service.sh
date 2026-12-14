@@ -26,12 +26,12 @@ mkdir -p "$DATA"
 
 running() {
   [[ -f "$PIDFILE" ]] || return 1
-  local pid cmd
+  local pid
   pid="$(tr -d '[:space:]' < "$PIDFILE")"
   [[ "$pid" =~ ^[0-9]+$ ]] || return 1
   kill -0 "$pid" 2>/dev/null || return 1
-  cmd="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)"
-  [[ "$cmd" == *start-server.mjs* ]]
+  # A stale PID must never stop a different Magarr installation.
+  grep -Fzxq -- "$APP/scripts/start-server.mjs" "/proc/$pid/cmdline" 2>/dev/null
 }
 
 start_server() {
@@ -49,8 +49,13 @@ case "$ACTION" in
       exit 0
     fi
     rm -f "$PIDFILE"
-    start_server >>"$LOG" 2>&1 &
+    start_server </dev/null >>"$LOG" 2>&1 &
     echo $! > "$PIDFILE"
+    for _ in $(seq 1 50); do
+      if running; then break; fi
+      sleep 0.1
+    done
+    running || { echo "Magarr failed to start; check $LOG" >&2; exit 1; }
     echo "start pid=$(tr -d '[:space:]' < "$PIDFILE") log=$LOG"
     ;;
   stop)
@@ -58,12 +63,12 @@ case "$ACTION" in
       pid="$(tr -d '[:space:]' < "$PIDFILE")"
       kill "$pid"
       for _ in $(seq 1 40); do
-        if ! kill -0 "$pid" 2>/dev/null; then
+        if ! running; then
           break
         fi
         sleep 0.5
       done
-      if kill -0 "$pid" 2>/dev/null; then
+      if running; then
         echo "Magarr did not exit after SIGTERM" >&2
         exit 1
       fi

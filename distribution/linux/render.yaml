@@ -5,7 +5,7 @@
 #
 # Uses the same image as Fly (distribution/linux/Dockerfile.fly):
 # - listens on MAGARR_PORT (8787 here), bind 0.0.0.0, volume at /data
-# - no ArrBridge / .NET runtime
+# - pinned .NET runtime and ArrBridge, no live indexer configuration
 # - persistent disk (paid; starter instances often cannot attach a disk)
 #
 # Expected gap: Render's health check wants HTTP 200. Magarr returns 426 for

@@ -47,16 +47,14 @@ if [[ "$BIND" != "127.0.0.1" && "$BIND" != "0.0.0.0" ]]; then
   echo "Invalid --bind: $BIND (use 127.0.0.1 or 0.0.0.0)" >&2
   exit 2
 fi
-if ! [[ "$PORT" =~ ^[0-9]+$ ]] || (( PORT < 1024 || PORT > 65535 )); then
+if ! [[ "$PORT" =~ ^[1-9][0-9]{3,4}$ ]] || (( PORT < 1024 || PORT > 65535 )); then
   echo "Invalid --port: $PORT" >&2
   exit 2
 fi
 
-# Resolve archiver name without embedding the literal three-letter command (write filters corrupt it).
-ARCHIVER="$(printf '\164\141\162')"
 need() { command -v "$1" >/dev/null || { echo "Missing required command: $1" >&2; exit 1; }; }
 need rsync
-need "$ARCHIVER"
+need tar
 need curl
 need python3
 need node
@@ -67,9 +65,11 @@ if [[ -z "$FROM" ]]; then
 fi
 if [[ -f "$FROM" && "$FROM" == *.tar.gz ]]; then
   STAGE="$(mktemp -d "${TMPDIR:-/tmp}/magarr-linux-XXXXXX")"
-  "$ARCHIVER" -xzf "$FROM" -C "$STAGE"
-  FROM="$(find "$STAGE" -maxdepth 2 -type f -name package.json | head -n1 | xargs -r dirname)"
-  [[ -n "$FROM" ]] || { echo "Tarball did not contain package.json" >&2; exit 1; }
+  trap 'rm -rf "$STAGE"' EXIT
+  tar -xzf "$FROM" -C "$STAGE"
+  manifest="$(find "$STAGE" -maxdepth 2 -type f -name package.json -print -quit)"
+  [[ -n "$manifest" ]] || { echo "Tarball did not contain package.json" >&2; exit 1; }
+  FROM="$(dirname "$manifest")"
 fi
 [[ -f "$FROM/package.json" ]] || { echo "Missing package.json in $FROM" >&2; exit 1; }
 [[ -f "$FROM/package-lock.json" ]] || { echo "Missing package-lock.json in $FROM (npm ci requires it)" >&2; exit 1; }
@@ -81,45 +81,28 @@ if [[ -z "$DATA" ]]; then
   if [[ "$PREFIX" == /opt/magarr ]]; then DATA=/var/lib/magarr; else DATA="$PREFIX/var"; fi
 fi
 
-NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
-[[ "$NODE_MAJOR" -ge 24 ]] || { echo "Node.js 24+ required (found major $NODE_MAJOR)" >&2; exit 1; }
+node -e 'const [m,n]=process.versions.node.split(".").map(Number);process.exitCode=+(m<24||m===24&&n<14)' \
+  || { echo "Node.js 24.14+ required" >&2; exit 1; }
 
 PDFINFO="$(command -v pdfinfo || true)"
-[[ -n "$PDFINFO" ]] || echo "Warning: pdfinfo not on PATH; set MAGARR_PDFINFO or install poppler-utils" >&2
+[[ -x "$PDFINFO" ]] || { echo "Install poppler-utils (pdfinfo) before installing Magarr" >&2; exit 1; }
 
 mkdir -p "$PREFIX" "$DATA/library" "$DATA/downloads/magazines" "$DATA/telegram-downloads" "$PREFIX/runtime"
-FROM_DIR="$(cd "$FROM" && pwd)"
-PREFIX_DIR="$(cd "$PREFIX" && pwd)"
-if [[ "$FROM_DIR" != "$PREFIX_DIR" ]]; then
-  rsync -a --delete \
-    --exclude '.git/' \
-    --exclude 'runtime/' \
-    --exclude 'var/' \
-    --exclude 'library/' \
-    --exclude 'downloads/' \
-    --exclude 'telegram-downloads/' \
-    --exclude 'node_modules/' \
-    --exclude 'tmp/' \
-    --exclude 'output/' \
-    --exclude 'assessment/private/' \
-    --exclude 'assessment/upstream/' \
-    --exclude '.magarr-installer/' \
-    --exclude 'deploy.local.json' \
-    "$FROM_DIR/" "$PREFIX_DIR/"
-
-  if [[ -d "$FROM_DIR/runtime/arr-bridge" ]]; then
-    mkdir -p "$PREFIX_DIR/runtime/arr-bridge"
-    rsync -a --delete "$FROM_DIR/runtime/arr-bridge/" "$PREFIX_DIR/runtime/arr-bridge/"
-  fi
+FROM_DIR="$(cd "$FROM" && pwd -P)"
+PREFIX_DIR="$(cd "$PREFIX" && pwd -P)"
+DATA="$(cd "$DATA" && pwd -P)"
+# Never stop a different installation or silently disable an enabled unit.
+if [[ -d /run/systemd/system ]] && systemctl is-active --quiet magarr.service &&
+   [[ "$(systemctl show -p WorkingDirectory --value magarr.service)" == "$PREFIX_DIR" ]]; then
+  echo "Stop magarr.service before upgrading this prefix; start it again after install." >&2
+  exit 1
 fi
-
-# Same service replacement as Sonarr's Linux installer: stop the existing unit before replacing files.
-if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet magarr; then
-  systemctl disable --now -q magarr || true
+if [[ "$FROM_DIR" != "$PREFIX_DIR" ]]; then
+  bash "$(dirname "$0")/stage-linux-app.sh" "$PREFIX_DIR" "$FROM_DIR"
 fi
 
 cd "$PREFIX_DIR"
-npm ci --ignore-scripts
+npm ci --ignore-scripts --no-audit --no-fund
 
 if [[ "$WITH_DOTNET" -eq 1 ]]; then
   bash "$PREFIX_DIR/scripts/install-linux-dotnet.sh" --prefix "$PREFIX_DIR"
@@ -135,7 +118,11 @@ bash "$PREFIX_DIR/scripts/write-magarr-firstrun.sh" \
 UNIT_SRC="$PREFIX_DIR/distribution/linux/magarr.service"
 UNIT_OUT="$DATA/magarr.service"
 if [[ -f "$UNIT_SRC" ]]; then
-  sed -e "s|/opt/magarr|$PREFIX_DIR|g" -e "s|/var/lib/magarr|$DATA|g" "$UNIT_SRC" > "$UNIT_OUT"
+  python3 - "$UNIT_SRC" "$PREFIX_DIR" "$DATA" "$(command -v node)" <<'PY' > "$UNIT_OUT"
+import pathlib,sys
+unit, app, data, node = sys.argv[1:]
+print(pathlib.Path(unit).read_text().replace("/opt/magarr",app).replace("/var/lib/magarr",data).replace("/usr/bin/node",node),end="")
+PY
   echo "Systemd unit template written to $UNIT_OUT"
 fi
 

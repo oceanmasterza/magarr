@@ -1,6 +1,6 @@
 # NAS installer
 
-Two archives can be built from this repository. A container installed and started each one, and the Magarr web UI answered. Synology Package Center and QNAP App Center were not used. DSM and QTS were not used. Windows remains the primary supported desktop path.
+Two x64 archives can be built from this repository. Both sets of hooks ran in a [disposable Ubuntu VM](linux-vm-proof.md). This tests Linux process management and package layouts, **not** DSM, QTS, Package Center or App Center. Windows remains the primary supported desktop path.
 
 ## What the archives are
 
@@ -15,13 +15,15 @@ Build them with:
 bash scripts/package-nas.sh
 ```
 
-The files land in `output/`. The current archives are also on the experimental GitHub release `v0.1.0-linux-experimental`. Rebuilding changes the checksum because the tar stores file times. Package Center and App Center do not list them.
+The files land in `output/`. Verify both `.sha256` files. Local builds sort entries and normalize archive timestamps. The [experimental release](https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-linux-experimental) contains earlier archives, not the local fixes. Package Center and App Center do not list them.
 
 ArrBridge inside a newly built archive is taken from `runtime/arr-bridge` when that directory exists, otherwise from the published Linux tarball `magarr-0.1.0-linux-x64.tar.gz` (SHA-256 `a83c69b4b010b4a25fb16c1a81ae73e571c1ee8743070a388a6ad2e3f053e398`). The 13 December container test used earlier archives. The package install runs `scripts/install-linux.sh --bind 0.0.0.0 --with-dotnet`, which downloads the pinned .NET Runtime 10.0.15. The test container supplied Node v24.22.3, Poppler, and `libicu74`.
 
 `preuninst` and `Magarr.sh stop` stop the process. They do not delete the library or download directories.
 
-## Evidence
+Stop the service before extracting an update. The tested upgrade overlays the existing app tree and preserves `runtime` and the data directory. A vendor workflow replacing the entire target directory was not tested. Do not assume DSM will retain state there. The earlier hooks may require an explicit `HOME` for the runtime cache; the new helper also works when package managers omit it.
+
+## Earlier evidence
 
 On 13 December 2026 (Africa/Johannesburg), `scripts/prove-nas-docker-install.sh` built both archives and started each in its own container. The host opened `http://127.0.0.1:8787/` for each one.
 

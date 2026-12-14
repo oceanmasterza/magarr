@@ -20,5 +20,7 @@ bash "$QPKG_DIR/scripts/install-linux.sh" \
 install -m 755 "$ROOT/Magarr.sh" "$QPKG_DIR/Magarr.sh"
 cp "$ROOT/qpkg.cfg" "$QPKG_DIR/qpkg.cfg"
 chmod -R a+rX "$QPKG_DIR/node_modules" "$QPKG_DIR/src" "$QPKG_DIR/web" "$QPKG_DIR/scripts" "$QPKG_DIR/distribution" "$QPKG_DIR/test"
-chown -R magarr:magarr "$QPKG_DIR/runtime" "$QPKG_DIR/var"
+chown -R magarr:magarr "$QPKG_DIR/runtime"
+VAR="$QPKG_DIR/var"
+chown magarr:magarr "$VAR" "$VAR/library" "$VAR/downloads" "$VAR/downloads/magazines" "$VAR/telegram-downloads"
 echo "QPKG_INSTALL_OK dir=$QPKG_DIR"

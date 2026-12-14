@@ -15,18 +15,19 @@ services:
       context: ../..
       dockerfile: distribution/docker/Dockerfile
     image: magarr:0.1.0-local
-    container_name: magarr-docker
     ports:
-      - "8787:8787"
+      - "127.0.0.1:8787:8787"
     environment:
       MAGARR_PORT: "8787"
       MAGARR_PDFINFO: /usr/bin/pdfinfo
       MAGARR_DATA: /data
     volumes:
       - magarr-runtime:/opt/magarr/runtime
+      - magarr-telegram:/opt/magarr/telegram-downloads
       - magarr-data:/data
     restart: unless-stopped
 
 volumes:
   magarr-runtime:
+  magarr-telegram:
   magarr-data:

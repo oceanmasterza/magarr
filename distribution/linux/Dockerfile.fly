@@ -17,12 +17,12 @@ FROM ubuntu:24.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates curl xz-utils python3 rsync poppler-utils iproute2 \
+    ca-certificates curl xz-utils python3 rsync poppler-utils iproute2 libicu74 passwd util-linux \
     && rm -rf /var/lib/apt/lists/*
 
 # Same Node 24 build used by the Linux install-smoke image.
-RUN curl -fsSL https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-x64.tar.xz \
-    | tar -xJ -C /usr/local --strip-components=1
+COPY scripts/install-linux-node.sh /tmp/
+RUN sed -i 's/\r$//' /tmp/install-linux-node.sh && bash /tmp/install-linux-node.sh
 
 RUN useradd --system --home /data --no-create-home --shell /usr/sbin/nologin magarr
 
@@ -30,12 +30,11 @@ WORKDIR /opt/magarr
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts
 COPY . .
-RUN apt-get update && apt-get install -y --no-install-recommends libicu74 \
-    && rm -rf /var/lib/apt/lists/* \
-    && find scripts distribution/linux -name '*.sh' -exec sed -i 's/\r$//' {} + \
+RUN find scripts distribution -name '*.sh' -exec sed -i 's/\r$//' {} + \
     && chmod +x scripts/*.sh distribution/linux/*.sh \
     && chmod -R a+rX /opt/magarr \
-    && bash scripts/install-linux-dotnet.sh --prefix /opt/magarr-dotnet
+    && bash scripts/fetch-published-arr-bridge.sh /opt/magarr-seed/runtime/arr-bridge \
+    && bash scripts/install-linux-dotnet.sh --prefix /opt/magarr-seed
 
 ENV NODE_ENV=production
 ENV MAGARR_PORT=8787

@@ -11,7 +11,8 @@ STAMP="${MAGARR_CLEAN_STAMP:-$(date +%Y%m%d%H%M%S)}"
 WORK="${MAGARR_CLEAN_WORK:-$HOME/magarr-clean-room-$PORT-$STAMP}"
 PREFIX="$WORK/prefix"
 CACHE="${MAGARR_LINUX_CACHE:-$HOME/.cache/magarr}"
-TARBALL="${MAGARR_LINUX_TARBALL:-$ROOT/output/magarr-0.1.0-linux-x64.tar.gz}"
+BUILT="${MAGARR_LINUX_OUT:-$ROOT/output}/magarr-${MAGARR_VERSION:-0.1.0}-linux-x64.tar.gz"
+TARBALL="${MAGARR_LINUX_TARBALL:-$BUILT}"
 
 command -v node >/dev/null
 command -v npm >/dev/null
@@ -19,31 +20,25 @@ command -v curl >/dev/null
 command -v tar >/dev/null
 command -v rsync >/dev/null
 
-mkdir -p "$PREFIX" "$CACHE"
-if [[ ! -f "$TARBALL" ]]; then
-  echo "Missing tarball $TARBALL" >&2
-  echo "Build with: bash scripts/package-linux-tarball.sh" >&2
-  exit 1
-fi
-
-# Normalize scripts from the current tree into a rebuilt tarball when requested.
+mkdir -p "$CACHE"
+mkdir "$WORK"
 if [[ "${MAGARR_REBUILD_TARBALL:-1}" == "1" ]]; then
-  sed -i 's/\r$//' "$ROOT"/scripts/*.sh || true
-  chmod +x "$ROOT"/scripts/*.sh || true
   bash "$ROOT/scripts/package-linux-tarball.sh"
-  TARBALL="$ROOT/output/magarr-0.1.0-linux-x64.tar.gz"
+  TARBALL="$BUILT"
 fi
 
 export MAGARR_LINUX_CACHE="$CACHE"
-bash "$ROOT/scripts/install-linux.sh" --from "$TARBALL" --prefix "$PREFIX" --port "$PORT" --with-dotnet
-
-# Copy fixture helpers if the tarball predates them.
-for f in linux-newznab-fixture-server.mjs linux-newznab-fixture-client.mjs linux-newznab-fixture-smoke.sh check-linux-install.sh; do
-  if [[ -f "$ROOT/scripts/$f" ]]; then
-    cp -f "$ROOT/scripts/$f" "$PREFIX/scripts/$f"
-  fi
-done
-chmod +x "$PREFIX/scripts/"*.sh || true
+# Exercise the actual archive scripts. Never patch them with a source checkout.
+mkdir "$WORK/package"
+tar -xzf "$TARBALL" --strip-components=1 -C "$WORK/package"
+installer="$WORK/package/scripts/install-linux.sh"
+bash "$installer" --prefix "$PREFIX" --port "$PORT" --with-dotnet
+echo fixture > "$PREFIX/var/library/probe"
+echo fixture > "$PREFIX/var/downloads/magazines/probe"
+sha256sum "$PREFIX"/runtime/{settings.json,api-token,connection-secrets/import-lists.json} \
+  "$PREFIX"/var/{library,downloads/magazines}/probe > "$WORK/checks"
+bash "$installer" --from "$TARBALL" --prefix "$PREFIX" --port "$PORT" --with-dotnet
+sha256sum -c "$WORK/checks"
 
 export MAGARR_REQUIRE_DOTNET=1
 export MAGARR_REQUIRE_ARRBRIDGE=1
@@ -58,23 +53,7 @@ PID=$!
 cleanup() { kill "$PID" 2>/dev/null || true; wait "$PID" 2>/dev/null || true; }
 trap cleanup EXIT
 
-ok=0
-for _ in $(seq 1 90); do
-  if curl -fsS --max-time 2 "http://127.0.0.1:${PORT}/" | grep -qi magarr; then
-    ok=1
-    break
-  fi
-  if ! kill -0 "$PID" 2>/dev/null; then
-    echo "server exited early" >&2
-    tail -n 80 "$WORK/start.log" >&2 || true
-    exit 1
-  fi
-  sleep 0.5
-done
-[[ "$ok" -eq 1 ]] || { echo "HTTP UI did not become ready" >&2; tail -n 80 "$WORK/start.log" >&2; exit 1; }
-
-TOKEN="$(tr -d '\n' < "$PREFIX/runtime/api-token")"
-curl -fsS -H "Authorization: Bearer ${TOKEN}" "http://127.0.0.1:${PORT}/api/v1/import-lists" | grep -q magarr-mainstream
+MAGARR_PORT="$PORT" node "$ROOT/scripts/check-linux-health.mjs" || { cat "$WORK/start.log" >&2; exit 1; }
 curl -fsS -o /dev/null -w "catalogue=%{http_code}\n" "https://magarr.media/catalogue/mainstream-v1.json" | grep -q 'catalogue=200'
 grep -q 'Magarr API listening' "$WORK/start.log"
 

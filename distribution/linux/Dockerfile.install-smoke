@@ -8,12 +8,12 @@ FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates curl xz-utils python3 rsync tar \
-    poppler-utils libicu74 \
+    poppler-utils libicu74 passwd util-linux \
     && rm -rf /var/lib/apt/lists/*
 
 # Node 24 (official binary)
-RUN curl -fsSL https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-x64.tar.xz \
-    | tar -xJ -C /usr/local --strip-components=1
+COPY scripts/install-linux-node.sh /tmp/
+RUN sed -i 's/\r$//' /tmp/install-linux-node.sh && bash /tmp/install-linux-node.sh
 
 WORKDIR /src
 COPY . /src

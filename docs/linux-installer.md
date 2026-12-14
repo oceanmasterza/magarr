@@ -1,6 +1,10 @@
 # Linux installer
 
-The Linux x64 tarball install is deployable. Windows remains the primary supported desktop path. macOS remains out of scope. See the [Windows public beta](windows-public-release.md).
+The x64 Linux builds are experimental. Windows remains the primary supported desktop path. See the [Windows public beta](windows-public-release.md).
+
+**Published archive warning:** the [experimental release](https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-linux-experimental) tarball with SHA-256 `a83c69b4b010b4a25fb16c1a81ae73e571c1ee8743070a388a6ad2e3f053e398` contains CRLF shell scripts. A clean Ubuntu VM stopped at `set: pipefail` before installation. After verifying the archive checksum and extracting it, run `sed -i 's/\r$//' scripts/*.sh` **in that extracted directory only**. Run the installer there without passing the uncorrected tarball to `--from`. The local builder normalizes the files; this does not replace that release.
+
+On 14 December 2026 the download, its `.sha256` file and the GitHub asset digest agreed. The `512ba32b…` value in the older release description did not match those bytes.
 
 ## Layout
 
@@ -14,7 +18,9 @@ The Linux x64 tarball install is deployable. Windows remains the primary support
 | `scripts/package-linux-tarball.sh` | Source tarball + ArrBridge; no Windows `runtime/dotnet` |
 | `config/dotnet-runtime-linux.json` | SHA-512 pin for the linux-x64 runtime archive |
 
-## Install (user smoke)
+## Install as a user
+
+Use an x86-64 glibc system with Node.js 24.14 or later and npm. On Ubuntu 24.04 install `ca-certificates curl rsync python3 poppler-utils libicu74`. The installer needs network access for npm packages and the pinned runtime.
 
 ```bash
 export PATH="$HOME/.local/node/bin:$PATH"
@@ -36,14 +42,45 @@ Ubuntu 24.04 needs `libicu74` on the system (the .NET runtime FailFast-aborts Ar
 
 ```bash
 sudo bash scripts/install-linux.sh --prefix /opt/magarr --data /var/lib/magarr --with-dotnet
-sudo useradd --system --home /var/lib/magarr --shell /usr/sbin/nologin magarr || true
-sudo chown -R magarr:magarr /opt/magarr /var/lib/magarr
+id magarr >/dev/null 2>&1 || sudo useradd --system --user-group --home /var/lib/magarr --shell /usr/sbin/nologin magarr
+sudo chown -R magarr:magarr /opt/magarr/runtime
+sudo chown magarr:magarr /var/lib/magarr /var/lib/magarr/{library,downloads,downloads/magazines,telegram-downloads}
 sudo install -m 644 /var/lib/magarr/magarr.service /etc/systemd/system/magarr.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now magarr
+sudo journalctl -u magarr -n 20 --no-pager
 ```
 
+Stop this unit before replacing a manual install, repeat the installation with the same paths and start the unit again. The new installer refuses an active matching unit; it does not disable or stop any service. Keep the existing `runtime` directory and data tree. Do not mix manual and Debian installs in one prefix.
+
+## Experimental Debian package
+
+Build on Linux with `bash scripts/package-linux-deb.sh` (also needs `dpkg-deb`). The local package now includes npm dependencies, ArrBridge and the pinned runtime. It does not download dependencies from a root post-install script. On a fresh Ubuntu 24.04 VM with a qualifying `nodejs` package, use `sudo apt install ./output/magarr_0.1.0_amd64.deb` and `sudo systemctl enable --now magarr`. Check the journal as above.
+
+The previously published `.deb` lacked first-run settings and the disabled import list. Its default `/opt/magarr/library` could be absent even while the UI returned 200. The local post-install hook repairs that exact untouched, unassigned default only if the directory is absent and settings select `/var/lib/magarr/library`. It preserves existing library files and user choices. This is not a supported Debian repository.
+
+## Build a tracked-only experimental tarball
+
+Use a disposable Linux guest. Set `COMMIT` to a reviewed full commit SHA and `REVISION` to an unused packaging revision (for example `0.1.0-r2`). The revision changes the archive name and top directory, not the application version. Build outside the working copy, with a fresh cache and no installed runtime:
+
+```bash
+set -euo pipefail
+work=$(mktemp -d)
+git archive --format=tar "${COMMIT:?}^{commit}" | tar -xf - -C "$work"
+cd "$work"
+export MAGARR_VERSION="${REVISION:?}" MAGARR_LINUX_CACHE="$work/cache" SOURCE_DATE_EPOCH=0
+unset MAGARR_LINUX_OUT MAGARR_LINUX_TARBALL
+node --test test/linux-packaging.test.mjs
+bash scripts/package-linux-tarball.sh
+(cd output && sha256sum -c "magarr-$MAGARR_VERSION-linux-x64.tar.gz.sha256")
+MAGARR_REBUILD_TARBALL=0 bash scripts/linux-clean-room-smoke.sh
+```
+
+The builder verifies the pinned legacy release archive before extracting its parser bridge. Keep that asset intact. Repeat in a second empty directory, compare both archives byte for byte and inspect the payload before release. Publish only the new archive and matching checksum on a new experimental prerelease targeting the same commit. Leave Windows as latest; never replace the bridge source asset in place.
+
 ## Evidence
+
+See the [disposable Ubuntu VM test record](linux-vm-proof.md) for the December 14 release failures and local retests. Earlier smoke results below are historical, not proof that every repack works unchanged.
 
 - `LINUX_PHASE2_INSTALL_OK` — user-prefix install + HTTP + mainstream import list
 - `LINUX_ARR_BRIDGE_OK` — pinned .NET Runtime + ArrBridge fixture parse on Linux/WSL
@@ -60,6 +97,6 @@ sudo systemctl enable --now magarr
 - Fly.io / Render smoke under `distribution/linux/` and `scripts/fly-magarr-smoke.md` (owner Fly login required; not a published image).
 - `scripts/linux-rootfs-smoke.sh` records the glibc difference above. debootstrap in a single-uid user namespace still cannot chown, so that run used the downloaded Ubuntu minbase.
 
-The release tag stays `v0.1.0-linux-experimental`. The tarball install is deployable. It does not replace the Windows desktop installer.
+The release tag stays `v0.1.0-linux-experimental`. The Linux builds do not replace the Windows desktop installer.
 
 Preservation rules are unchanged: no torrent deletion, no source moves, imports are verified copies only.

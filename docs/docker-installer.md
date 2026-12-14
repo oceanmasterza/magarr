@@ -12,7 +12,7 @@ A local image and compose file. Windows remains the primary supported desktop pa
 | `/opt/magarr/runtime` volume | Settings, token, ArrBridge, .NET runtime |
 | `/data` volume | Library and downloads |
 
-ArrBridge in the image is the copy inside the published Linux tarball `magarr-0.1.0-linux-x64.tar.gz` (SHA-256 `c1ad6c8ae95a0fcb2eb2fd8509c866f74e40931843e08c7f3cf6c238d9f45d46`) when this tree has no `runtime/arr-bridge`. The server listens on `0.0.0.0` inside the container. Magarr still refuses plain HTTP from a non-private address.
+ArrBridge in the image is the copy inside the published Linux tarball `magarr-0.1.0-linux-x64.tar.gz` (SHA-256 `a83c69b4b010b4a25fb16c1a81ae73e571c1ee8743070a388a6ad2e3f053e398`) when this tree has no `runtime/arr-bridge`. The server listens on `0.0.0.0` inside the container. Magarr still refuses plain HTTP from a non-private address.
 
 ## Install
 

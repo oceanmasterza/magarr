@@ -35,7 +35,9 @@ test('public site has the Arr page sections and working platform tabs', async ()
   assert.match(html, /216ac7032e5bb9b9ebf1991f9089c8099ca68db68621da012aef18b735c940e3/);
   assert.match(html, /keeps seeding until its seed goal is met/);
   assert.doesNotMatch(html, /Completed torrents stay available|SABnzbd and qBittorrent are integrated/);
-  assert.match(html, /c1ad6c8ae95a0fcb2eb2fd8509c866f74e40931843e08c7f3cf6c238d9f45d46/);
+  assert.match(html, /a83c69b4b010b4a25fb16c1a81ae73e571c1ee8743070a388a6ad2e3f053e398/);
+  assert.match(html, /0ba9c9ea666b72c764efa756455ae952da1ec8cc2c782045a3b46c4139e87ab1/);
+  assert.match(html, /1c352e3805482e887815d8f1a7569b1d6a6060c168f577d1e7d8713fa60b54dd/);
   assert.match(html, /unsigned/);
   assert.match(html, /not a supported package/);
   assert.doesNotMatch(html, /cover-sample-weekly|Sample Weekly|Field Journal|City Review|North Notes|Prefer the SHA-256 on the release page/);

@@ -106,6 +106,18 @@
       "fullLifecycleTest": "tmp/full-installer-acceptance.json",
       "fullLifecycleNote": "Authenticode signing and clean-VM/reboot proof remain owner gates; isolated setup proof succeeded without touching live port 8787"
     },
+    "linuxExperimentalArtifact": {
+      "tag": "v0.1.0-linux-experimental",
+      "tarball": "magarr-0.1.0-linux-x64.tar.gz",
+      "sha256": "a83c69b4b010b4a25fb16c1a81ae73e571c1ee8743070a388a6ad2e3f053e398",
+      "bytes": 37314383,
+      "synologySpkSha256": "0ba9c9ea666b72c764efa756455ae952da1ec8cc2c782045a3b46c4139e87ab1",
+      "qnapTarSha256": "1c352e3805482e887815d8f1a7569b1d6a6060c168f577d1e7d8713fa60b54dd",
+      "debSha256": "5eeaf05a566b68289fd4da93b592462dfc2fd78f710d6c36a2d146c101448b6b",
+      "status": "Experimental tarball deployable; .deb not a supported package; NAS archives are release assets not Package Center listings",
+      "rebuiltAt": "2026-12-14",
+      "sourceRef": "ae87a1f"
+    },
     "mainstreamCatalogue": {
       "url": "https://magarr.media/catalogue/mainstream-v1.json",
       "coverage": "https://magarr.media/catalogue/coverage.json",

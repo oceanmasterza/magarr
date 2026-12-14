@@ -50,7 +50,7 @@ sudo systemctl enable --now magarr
 - `LINUX_NEWZNAB_FIXTURE_OK` — Newznab client + ArrBridge against a local fixture indexer
 - `LINUX_CLEAN_ROOM_OK` — release tarball install into a clean prefix, with ArrBridge tests, fixture Newznab, and the HTTP UI
 - `LINUX_ROOTFS_SMOKE_OK` — Ubuntu 22.04.5 minbase (glibc 2.35) against the WSL Ubuntu 24.04 user environment (glibc 2.39): `install-linux.sh --with-dotnet`, ArrBridge tests, and HTTP. Not a supported path.
-- GitHub release: `v0.1.0-linux-experimental` (`magarr-0.1.0-linux-x64.tar.gz` + `.sha256`)
+- GitHub release: `v0.1.0-linux-experimental` (`magarr-0.1.0-linux-x64.tar.gz` + `.sha256`, SHA-256 `a83c69b4b010b4a25fb16c1a81ae73e571c1ee8743070a388a6ad2e3f053e398`, rebuilt 2026-12-14 from `ae87a1f`)
 - `.deb` builder: `scripts/package-linux-deb.sh` (not a supported package path)
 
 ## Still open

@@ -32,7 +32,7 @@ test('public site has the Arr page sections and working platform tabs', async ()
   assert.match(html, /M5 6h10a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3H9l-4 3v-3H5a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3z/);
   assert.match(html, /<a class="download-link" href="https:\/\/github.com\/oceanmasterza\/magarr\/releases\/download\/v0\.1\.0-windows-beta\/Magarr-0\.1\.0-windows-x64-beta\.exe">Download Windows \(x64\) Installer<\/a>/);
   assert.doesNotMatch(html, /download-link" href="https:\/\/github.com\/oceanmasterza\/magarr\/releases\/tag\/v0\.1\.0-windows-beta"/);
-  assert.match(html, /8771c30ec88c5a52dce0434b2c4fc22c2271742e61bdea5cb53120e6540bbffc/);
+  assert.match(html, /216ac7032e5bb9b9ebf1991f9089c8099ca68db68621da012aef18b735c940e3/);
   assert.match(html, /keeps seeding until its seed goal is met/);
   assert.doesNotMatch(html, /Completed torrents stay available|SABnzbd and qBittorrent are integrated/);
   assert.match(html, /c1ad6c8ae95a0fcb2eb2fd8509c866f74e40931843e08c7f3cf6c238d9f45d46/);

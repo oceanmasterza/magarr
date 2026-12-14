@@ -56,9 +56,12 @@ if (slider?.querySelector('.slider-toggle')) {
   status.setAttribute('role', 'status');
   slider.append(status);
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  // Sonarr and Radarr rotate every 5 seconds and keep going while the pointer
+  // or keyboard focus is on the slider. Previous, next, and the dots stop it.
+  // Reduced motion stays on the play icon until the visitor starts it.
   let paused = motion.matches;
-  let visible = false;
-  let hovering = false;
+  let visible = true;
+  const intervalMs = 5000;
 
   function show(next) {
     index = (next + slides.length) % slides.length;
@@ -70,20 +73,27 @@ if (slider?.querySelector('.slider-toggle')) {
     dots.forEach((dot, i) => dot.setAttribute('aria-current', i === index ? 'true' : 'false'));
   }
 
+  function announce() {
+    const title = slides[index].querySelector('.slide-copy').firstElementChild.textContent;
+    status.textContent = `${index + 1} of ${slides.length}: ${title}`;
+  }
+
   function syncRotation() {
     window.clearInterval(timer);
+    timer = 0;
     toggle.classList.toggle('paused', paused);
     toggle.setAttribute('aria-label', paused ? 'Play slideshow' : 'Pause slideshow');
-    if (!paused && visible && !document.hidden && !hovering) {
-      timer = window.setInterval(() => show(index + 1), 7000);
+    if (!paused && visible && !document.hidden) {
+      timer = window.setInterval(() => show(index + 1), intervalMs);
     }
   }
+
   function choose(next) {
     paused = true;
     syncRotation();
     if (slider.querySelector('.is-active').contains(document.activeElement)) slider.focus();
     show(next);
-    status.textContent = `${index + 1} of ${slides.length}: ${slides[index].querySelector('.slide-copy').firstElementChild.textContent}`;
+    announce();
   }
 
   slider.querySelector('.prev').addEventListener('click', () => choose(index - 1));
@@ -91,23 +101,23 @@ if (slider?.querySelector('.slider-toggle')) {
   dots.forEach((dot, i) => dot.addEventListener('click', () => choose(i)));
   toggle.addEventListener('click', () => {
     paused = !paused;
-    hovering = false;
     syncRotation();
+    if (!paused) {
+      show(index + 1);
+      announce();
+    }
   });
-  slider.addEventListener('mouseenter', () => { hovering = true; syncRotation(); });
-  slider.addEventListener('mouseleave', () => { hovering = false; syncRotation(); });
-  slider.addEventListener('focusin', event => {
-    if (event.target !== toggle) {
+  slider.addEventListener('keydown', event => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    choose(index + (event.key === 'ArrowLeft' ? -1 : 1));
+  });
+  motion.addEventListener('change', () => {
+    if (motion.matches) {
       paused = true;
       syncRotation();
     }
   });
-  slider.addEventListener('keydown', event => {
-    if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
-    event.preventDefault();
-    choose(index + (event.key === 'ArrowLeft' ? -1 : 1));
-  });
-  motion.addEventListener('change', () => { if (motion.matches) paused = true; syncRotation(); });
   document.addEventListener('visibilitychange', syncRotation);
   new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;

@@ -55,7 +55,16 @@ test('Windows setup preflights before registration and preserves an existing ser
  assert.match(installer,/-PlanOnly/);
  assert.match(installer,/source-service/);
  assert.match(installer,/will not register a second service/);
+ assert.match(installer,/The Magarr service is registered to:' \+ #13#10 \+ ServiceRoot/);
+ assert.match(installer,/Setup was going to use:' \+ #13#10 \+ AppDir/);
+ assert.match(installer,/because that would be an empty library/);
+ assert.match(installer,/MsgLabel\.AdjustHeight/);
+ assert.match(installer,/NextButton\.Visible := False/);
  assert.match(installer,/NextButton\.Enabled := False/);
+ assert.match(installer,/NextButton\.Default := False/);
+ assert.match(installer,/CancelButton\.Caption := 'Close'/);
+ assert.match(installer,/CancelButton\.Default := True/);
+ assert.match(installer,/SourceServicePage\.ID\) then Result := False/);
  assert.doesNotMatch(prepare,/Exec\('sc'|Exec\('net'/);
  assert.doesNotMatch(installer,/\bsc\.exe\b|\b(?:TerminateProcess|MsgBox)\(/);
  assert.match(installer,/SuppressibleMsgBox\(Message/);

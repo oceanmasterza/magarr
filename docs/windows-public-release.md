@@ -16,7 +16,7 @@ A stranger on a clean Windows x64 PC can:
 
 ## What already shipped
 
-- GitHub Release `v0.1.0-windows-beta` → `Magarr-0.1.0-windows-x64-beta.exe`, SHA-256 `5d087bd3370615cab98a9a34a93f25c6df4e20b25fb7778b9d497665885e2a75` (checksum on the site Windows tab matches)
+- GitHub Release `v0.1.0-windows-beta` → `Magarr-0.1.0-windows-x64-beta.exe`, SHA-256 `5a50ccbf085e8526103ed33b68f9772c076f14dfd6af5ae08f5671b0765682f5` (checksum on the site Windows tab matches)
 - Catalogue JSON: `site/catalogue/mainstream-v1.json` (+ coverage) published on magarr.media
 - Fresh installs can use Settings → Import Lists for the Magarr mainstream feed
 - Website copy: Windows supported; Linux .tar.gz manual install; macOS not supported

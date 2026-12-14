@@ -58,6 +58,7 @@ var
   SourceServicePage: TOutputMsgWizardPage;
   SetupProcessRunning: Boolean;
   SourceServiceBlocked: Boolean;
+  FinishedChoiceButtons: Boolean;
   AdoptedExistingInstall: Boolean;
   AnnouncedAdopt: Boolean;
   InstallPlanMode: String;
@@ -102,10 +103,12 @@ end;
 function MagarrPlanMessage(const Mode, AppDir, ServiceRoot: String): String;
 begin
   if Mode = 'source-target' then
-    Result := 'This folder is a source checkout. Setup will not replace it with installer files or register a second service. No service was changed.'
+    Result := 'This folder is a source checkout:' + #13#10 + AppDir + #13#10 + #13#10 +
+      'Setup will not replace it with installer files or register a second service. No service was changed. Close setup to leave the current installation as it is.'
   else if Mode = 'source-service' then
-    Result := 'The Magarr service is registered to ' + ServiceRoot + '. Setup was going to use ' + AppDir +
-      '. That service folder is a source checkout, so Setup will not replace it. Magarr keeps its settings and library in the service folder. ' +
+    Result := 'The Magarr service is registered to:' + #13#10 + ServiceRoot + #13#10 + #13#10 +
+      'Setup was going to use:' + #13#10 + AppDir + #13#10 + #13#10 +
+      'That service folder is a source checkout, so Setup will not replace it. Magarr keeps its settings and library in the service folder. ' +
       'Setup will not point the service at another folder, because that would be an empty library, and it will not register a second service. ' +
       'No service was changed. Close setup to leave the current installation as it is.'
   else if Mode = 'adopt' then
@@ -123,6 +126,53 @@ begin
   Result := RemoveBackslash(WizardForm.DirEdit.Text);
 end;
 
+procedure FitBlockedPageMessage;
+begin
+  if SourceServicePage = nil then Exit;
+  { CreateOutputMsgPage sizes the label for its initial empty text and does not grow it when Caption changes. }
+  SourceServicePage.MsgLabel.AutoSize := False;
+  SourceServicePage.MsgLabel.ShowAccelChar := False;
+  SourceServicePage.MsgLabel.WordWrap := True;
+  if SourceServicePage.SurfaceWidth > 0 then
+    SourceServicePage.MsgLabel.Width := SourceServicePage.SurfaceWidth;
+  SourceServicePage.MsgLabel.AdjustHeight;
+end;
+
+procedure SetBlockedPageMessage(const Message: String);
+begin
+  SourceServiceBlocked := True;
+  SourceServicePage.MsgLabel.Caption := Message;
+  Log(Message);
+  FitBlockedPageMessage;
+end;
+
+procedure ShowFinishedInstallChoice;
+begin
+  FitBlockedPageMessage;
+  FinishedChoiceButtons := True;
+  WizardForm.NextButton.Visible := False;
+  WizardForm.NextButton.Enabled := False;
+  WizardForm.NextButton.Default := False;
+  WizardForm.NextButton.TabStop := False;
+  WizardForm.CancelButton.Visible := True;
+  WizardForm.CancelButton.Enabled := True;
+  WizardForm.CancelButton.Caption := 'Close';
+  WizardForm.CancelButton.Default := True;
+  WizardForm.ActiveControl := WizardForm.CancelButton;
+end;
+
+procedure RestoreInstallNavigation;
+begin
+  if not FinishedChoiceButtons then Exit;
+  FinishedChoiceButtons := False;
+  WizardForm.NextButton.Visible := True;
+  WizardForm.NextButton.Enabled := True;
+  WizardForm.NextButton.Default := True;
+  WizardForm.NextButton.TabStop := True;
+  WizardForm.CancelButton.Default := False;
+  WizardForm.CancelButton.Caption := SetupMessage(msgButtonCancel);
+end;
+
 procedure ApplyMagarrInstallPlan;
 var
   Mode, ServiceRoot, Dir: String;
@@ -132,8 +182,7 @@ begin
   Dir := SelectedInstallDir;
   if not QueryMagarrPlan(Dir, Mode, ServiceRoot) then begin
     InstallPlanMode := 'conflict';
-    SourceServiceBlocked := True;
-    SourceServicePage.MsgLabel.Caption := MagarrPlanMessage('unread', Dir, '');
+    SetBlockedPageMessage(MagarrPlanMessage('unread', Dir, ''));
     Exit;
   end;
   if Mode = 'adopt' then begin
@@ -145,11 +194,8 @@ begin
   end;
   InstallPlanMode := Mode;
   if ServiceRoot <> '' then RegisteredServiceRoot := RemoveBackslash(ServiceRoot);
-  if (Mode = 'source-service') or (Mode = 'source-target') or (Mode = 'conflict') then begin
-    SourceServiceBlocked := True;
-    SourceServicePage.MsgLabel.Caption := MagarrPlanMessage(Mode, Dir, RegisteredServiceRoot);
-    Log(SourceServicePage.MsgLabel.Caption);
-  end;
+  if (Mode = 'source-service') or (Mode = 'source-target') or (Mode = 'conflict') then
+    SetBlockedPageMessage(MagarrPlanMessage(Mode, Dir, RegisteredServiceRoot));
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -290,13 +336,10 @@ end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
-  if (SourceServicePage <> nil) and (CurPageID = SourceServicePage.ID) then begin
-    WizardForm.NextButton.Enabled := False;
-    WizardForm.CancelButton.Caption := 'Close';
-  end else if (SourceServicePage <> nil) and (WizardForm.CancelButton.Caption = 'Close') then begin
-    WizardForm.NextButton.Enabled := True;
-    WizardForm.CancelButton.Caption := SetupMessage(msgButtonCancel);
-  end;
+  if (SourceServicePage <> nil) and (CurPageID = SourceServicePage.ID) then
+    ShowFinishedInstallChoice
+  else
+    RestoreInstallNavigation;
   if (CurPageID = wpSelectDir) and AdoptedExistingInstall and (not AnnouncedAdopt) then begin
     AnnouncedAdopt := True;
     SuppressibleMsgBox('Magarr is already installed at ' + RegisteredServiceRoot + '. Setup will upgrade that folder and keep the same service and port.', mbInformation, MB_OK, IDOK);
@@ -308,11 +351,13 @@ begin
   SetupProcessRunning := False;
   SetupExitCode := 1;
   SourceServiceBlocked := False;
+  FinishedChoiceButtons := False;
   AdoptedExistingInstall := False;
   AnnouncedAdopt := False;
   SetupProgressPage := CreateOutputProgressPage('Setting up Magarr', 'Copying application files and applying your choices. First install usually finishes within a couple of minutes; optional Telegram support takes longer.');
-  SourceServicePage := CreateOutputMsgPage(wpSelectDir, 'Magarr is already registered', 'Setup will not create a second service.', '');
+  SourceServicePage := CreateOutputMsgPage(wpSelectDir, 'Magarr is already registered', 'Close this window. Setup will not create a second service or change the existing one.', '');
   SourceServicePage.MsgLabel.WordWrap := True;
+  SourceServicePage.MsgLabel.AutoSize := False;
   ApplyMagarrInstallPlan;
 end;
 

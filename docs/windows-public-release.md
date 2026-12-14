@@ -16,7 +16,7 @@ A stranger on a clean Windows x64 PC can:
 
 ## What already shipped
 
-- GitHub Release `v0.1.0-windows-beta` → `Magarr-0.1.0-windows-x64-beta.exe`, SHA-256 `f0ca7f0d873ea7381aa5075653d7cbdd5ca7719c5302e8832a3c2c327c7d6ee9` (checksum on the site Windows tab matches)
+- GitHub Release `v0.1.0-windows-beta` → `Magarr-0.1.0-windows-x64-beta.exe`, SHA-256 `5d087bd3370615cab98a9a34a93f25c6df4e20b25fb7778b9d497665885e2a75` (checksum on the site Windows tab matches)
 - Catalogue JSON: `site/catalogue/mainstream-v1.json` (+ coverage) published on magarr.media
 - Fresh installs can use Settings → Import Lists for the Magarr mainstream feed
 - Website copy: Windows supported; Linux .tar.gz manual install; macOS not supported
@@ -58,7 +58,7 @@ The public beta above predates the following source changes. A local rebuild has
 For a **source service plus stale registration or a divergent ProgramData copy**, follow the [single-service Windows migration and rollback procedure](windows-source-migration.md). Do not run a normal upgrade on that host.
 
 1. Confirm the Windows **Magarr** service image, its child process listening on `8787`, the installed-program entry, shortcuts, and `.magarr-installer\receipt.json` all refer to the same application folder. Check the installed copy's settings for a previously configured port or URL base. Back up the configuration and databases privately and verify the backup before an upgrade.
-2. Upgrade that same folder only. An active source checkout with `runtime\settings.json` but no package receipt **cannot** be upgraded in place by Setup. If the service, shortcuts and receipt disagree, stop before running any installer or uninstaller. Keep the existing service and data intact. A source-to-package migration requires a planned cutover with an administrator and a verified restore; changing the service name or port is not a migration.
+2. Upgrade that same folder only. An active source checkout with `runtime\settings.json` but no package receipt **cannot** be upgraded in place by Setup. If that checkout owns the Magarr service, Setup leaves the service there and does not register a second one; settings stay in the checkout because a new folder would be an empty library. If the service already points at an installer-managed folder, Setup upgrades that folder instead of staying on the default directory. If the service, shortcuts and receipt disagree, stop before running any installer or uninstaller. Keep the existing service and data intact. A source-to-package migration requires a planned cutover with an administrator and a verified restore; changing the service name or port is not a migration.
 3. For a matching installation, use an administrator-approved Setup run with `/NORESTART /LOG="<private log path>"`. Never force-close an existing setup process. The new preflight also runs before Inno writes shortcuts and uninstall registration. Setup reuses an owned service, snapshots databases before replacement, and checks the listener PID, authenticated system status and HTML UI. It refuses to replace locally modified package files.
 4. Check the Inno log, `.magarr-installer\setup-*.log`, `runtime\service-*.log`, and `runtime\setup-result.json`. Require a successful exit, a **fresh** `passed` result with the expected `manifestSha256`, and a single owned listener. A service marked Running or a matching `0.1.0` version alone does not identify the build. Review `/api/v1/health` in the running application. Treat all logs as private.
 

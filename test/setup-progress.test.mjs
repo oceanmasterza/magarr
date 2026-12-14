@@ -51,8 +51,13 @@ test('Windows setup preflights before registration and preserves an existing ser
  const installer=await readFile(new URL('../distribution/Magarr.iss',import.meta.url),'utf8');
  const prepare=installer.slice(installer.indexOf('function PrepareToInstall'),installer.indexOf('function ParseProgressField'));
  assert.match(prepare,/-PreflightOnly/);
+ assert.match(prepare,/ApplyMagarrInstallPlan/);
+ assert.match(installer,/-PlanOnly/);
+ assert.match(installer,/source-service/);
+ assert.match(installer,/will not register a second service/);
+ assert.match(installer,/NextButton\.Enabled := False/);
  assert.doesNotMatch(prepare,/Exec\('sc'|Exec\('net'/);
- assert.doesNotMatch(installer,/\b(?:TerminateProcess|MsgBox)\(/);
+ assert.doesNotMatch(installer,/\bsc\.exe\b|\b(?:TerminateProcess|MsgBox)\(/);
  assert.match(installer,/SuppressibleMsgBox\(Message/);
  const service=await readFile(new URL('../scripts/Install-MagarrService.ps1',import.meta.url),'utf8');
  assert.doesNotMatch(service,/\bStop-Service\b|'delete'/);
@@ -101,5 +106,60 @@ test('Windows preflight accepts the matching service only; it never treats an un
  const child=spawn('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command',command],{windowsHide:true});
  let errors='';
  child.stderr.on('data',chunk=>{errors+=chunk});
+ assert.equal(await new Promise((resolve,reject)=>{child.on('exit',resolve);child.on('error',reject)}),0,errors);
+});
+
+test('an existing Magarr service upgrades its packaged folder and does not take over a source checkout',{skip:process.platform!=='win32'},async()=>{
+ await mkdir('runtime/test',{recursive:true});
+ const root=await mkdtemp(path.resolve('runtime/test/setup-service-plan-'));
+ const source=path.join(root,'Dev Magarr');
+ const packaged=path.join(root,'ProgramData','Magarr');
+ const elsewhere=path.join(root,'elsewhere');
+ await mkdir(path.join(source,'runtime'),{recursive:true});
+ await mkdir(path.join(packaged,'.magarr-installer'),{recursive:true});
+ await writeFile(path.join(source,'runtime','settings.json'),'{"port":8787}');
+ await writeFile(path.join(packaged,'.magarr-installer','receipt.json'),'{}');
+ const helper=fileURLToPath(new URL('../scripts/Background-Process.ps1',import.meta.url));
+ const quote=value=>value.replaceAll("'","''");
+ const command=`
+  $ErrorActionPreference='Stop'
+  . '${quote(helper)}'
+  $source='${quote(source)}'
+  $packaged='${quote(packaged)}'
+  $elsewhere='${quote(elsewhere)}'
+  function Image([string]$Root){
+   $full=(ConvertTo-MagarrComparablePath $Root)
+   return '"'+$full+'\\runtime\\dotnet\\dotnet.exe" "'+$full+'\\runtime\\service-host\\ServiceHost.dll" "'+$full+'\\" "'+$full+'\\runtime\\service-node\\node.exe" "--service-name=Magarr"'
+  }
+  $slash=Image $source
+  $slash=$slash.Replace('\\','/')
+  if((Get-MagarrServiceRootFromImage (Image $source)) -ne (ConvertTo-MagarrComparablePath $source)){throw 'quoted trailing-slash root rejected'}
+  if((Get-MagarrServiceRootFromImage $slash) -ne (ConvertTo-MagarrComparablePath $source)){throw 'forward-slash root rejected'}
+  $lower=(Image $source).ToLowerInvariant()
+  if(!(Test-MagarrSamePath (Get-MagarrServiceRootFromImage $lower) $source)){throw 'case-different root rejected'}
+  $short=New-Object System.Text.StringBuilder 260
+  $kernel=Add-Type -Name MagarrPath -Namespace PlanTest -PassThru -MemberDefinition '[DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)] public static extern int GetShortPathName(string path, System.Text.StringBuilder buffer, int length);'
+  [void]$kernel::GetShortPathName($source,$short,$short.Capacity)
+  $shortPath=$short.ToString()
+  if($shortPath -and ($shortPath -ne $source) -and !(Test-MagarrSamePath $shortPath $source)){throw 'short path rejected'}
+  $sourcePlan=Get-MagarrInstallPlan -ApplicationRoot $elsewhere -ServiceImage (Image $source) -ServiceNames @('Magarr')
+  if($sourcePlan.Mode -ne 'source-service'){throw ('source service mode '+$sourcePlan.Mode)}
+  if(!(Test-MagarrSamePath $sourcePlan.ServiceRoot $source)){throw 'source service root lost'}
+  $ownSource=Get-MagarrInstallPlan -ApplicationRoot $source -ServiceImage (Image $source) -ServiceNames @('Magarr')
+  if($ownSource.Mode -ne 'source-target'){throw ('source target mode '+$ownSource.Mode)}
+  $adopt=Get-MagarrInstallPlan -ApplicationRoot $elsewhere -ServiceImage (Image $packaged) -ServiceNames @('Magarr')
+  if($adopt.Mode -ne 'adopt'){throw ('adopt mode '+$adopt.Mode)}
+  $upgrade=Get-MagarrInstallPlan -ApplicationRoot ($packaged+'\\') -ServiceImage (Image $packaged) -ServiceNames @('Magarr')
+  if($upgrade.Mode -ne 'upgrade'){throw ('upgrade mode '+$upgrade.Mode)}
+  $fresh=Get-MagarrInstallPlan -ApplicationRoot $elsewhere -ServiceImage '' -ServiceNames @()
+  if($fresh.Mode -ne 'install'){throw ('install mode '+$fresh.Mode)}
+  $foreign=Get-MagarrInstallPlan -ApplicationRoot $elsewhere -ServiceImage ((Image $packaged).Replace('ServiceHost.dll','Other.dll')) -ServiceNames @('Magarr')
+  if($foreign.Mode -ne 'conflict'){throw ('conflict mode '+$foreign.Mode)}
+  exit 0
+ `;
+ const child=spawn('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command',command],{windowsHide:true});
+ let errors='';
+ child.stderr.on('data',chunk=>{errors+=chunk});
+ child.stdout.on('data',chunk=>{errors+=chunk});
  assert.equal(await new Promise((resolve,reject)=>{child.on('exit',resolve);child.on('error',reject)}),0,errors);
 });

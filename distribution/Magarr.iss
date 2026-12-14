@@ -55,10 +55,102 @@ function GetTickCount: DWORD;
 
 var
   SetupProgressPage: TOutputProgressWizardPage;
+  SourceServicePage: TOutputMsgWizardPage;
   SetupProcessRunning: Boolean;
+  SourceServiceBlocked: Boolean;
+  AdoptedExistingInstall: Boolean;
+  AnnouncedAdopt: Boolean;
+  InstallPlanMode: String;
+  RegisteredServiceRoot: String;
   SetupProgressFile: String;
   SetupDoneFile: String;
   SetupExitCode: Integer;
+
+function QueryMagarrPlan(const AppDir: String; var Mode, ServiceRoot: String): Boolean;
+var
+  ExitCode, SplitAt: Integer;
+  Args, PlanFile, Line, Rest: String;
+  LineAnsi: AnsiString;
+begin
+  Result := False;
+  Mode := '';
+  ServiceRoot := '';
+  if not FileExists(ExpandConstant('{tmp}\Setup-Package.ps1')) then
+    ExtractTemporaryFile('Setup-Package.ps1');
+  if not FileExists(ExpandConstant('{tmp}\Background-Process.ps1')) then
+    ExtractTemporaryFile('Background-Process.ps1');
+  PlanFile := ExpandConstant('{tmp}\magarr-plan.txt');
+  if FileExists(PlanFile) then DeleteFile(PlanFile);
+  Args := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
+    ExpandConstant('{tmp}\Setup-Package.ps1') + '" -PlanOnly -ApplicationRoot "' +
+    AppDir + '" -PlanFile "' + PlanFile + '"';
+  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Args, '', SW_HIDE, ewWaitUntilTerminated, ExitCode) or (ExitCode <> 0) then
+    Exit;
+  if not LoadStringFromFile(PlanFile, LineAnsi) then Exit;
+  Line := Trim(String(LineAnsi));
+  SplitAt := Pos('|', Line);
+  if SplitAt = 0 then Mode := Line
+  else begin
+    Mode := Copy(Line, 1, SplitAt - 1);
+    Rest := Copy(Line, SplitAt + 1, MaxInt);
+    ServiceRoot := Trim(Rest);
+  end;
+  Result := (Mode = 'install') or (Mode = 'upgrade') or (Mode = 'adopt') or
+    (Mode = 'source-service') or (Mode = 'source-target') or (Mode = 'conflict');
+end;
+
+function MagarrPlanMessage(const Mode, AppDir, ServiceRoot: String): String;
+begin
+  if Mode = 'source-target' then
+    Result := 'This folder is a source checkout. Setup will not replace it with installer files or register a second service. No service was changed.'
+  else if Mode = 'source-service' then
+    Result := 'The Magarr service is registered to ' + ServiceRoot + '. Setup was going to use ' + AppDir +
+      '. That service folder is a source checkout, so Setup will not replace it. Magarr keeps its settings and library in the service folder. ' +
+      'Setup will not point the service at another folder, because that would be an empty library, and it will not register a second service. ' +
+      'No service was changed. Close setup to leave the current installation as it is.'
+  else if Mode = 'adopt' then
+    Result := 'Magarr is already installed at ' + ServiceRoot + '. Setup will upgrade that folder and keep the same service and port.'
+  else if (Mode = 'conflict') and (ServiceRoot <> '') then
+    Result := 'A Magarr service is registered to another installation (' + ServiceRoot + '). No service was changed. Upgrade its original installation instead.'
+  else if Mode = 'conflict' then
+    Result := 'A Magarr service is registered to another installation. No service was changed. Upgrade its original installation instead.'
+  else
+    Result := 'Magarr could not read the existing service. No service was changed.';
+end;
+
+function SelectedInstallDir: String;
+begin
+  Result := RemoveBackslash(WizardForm.DirEdit.Text);
+end;
+
+procedure ApplyMagarrInstallPlan;
+var
+  Mode, ServiceRoot, Dir: String;
+begin
+  SourceServiceBlocked := False;
+  InstallPlanMode := '';
+  Dir := SelectedInstallDir;
+  if not QueryMagarrPlan(Dir, Mode, ServiceRoot) then begin
+    InstallPlanMode := 'conflict';
+    SourceServiceBlocked := True;
+    SourceServicePage.MsgLabel.Caption := MagarrPlanMessage('unread', Dir, '');
+    Exit;
+  end;
+  if Mode = 'adopt' then begin
+    RegisteredServiceRoot := RemoveBackslash(ServiceRoot);
+    WizardForm.DirEdit.Text := RegisteredServiceRoot;
+    AdoptedExistingInstall := True;
+    Dir := SelectedInstallDir;
+    if not QueryMagarrPlan(Dir, Mode, ServiceRoot) then Mode := 'conflict';
+  end;
+  InstallPlanMode := Mode;
+  if ServiceRoot <> '' then RegisteredServiceRoot := RemoveBackslash(ServiceRoot);
+  if (Mode = 'source-service') or (Mode = 'source-target') or (Mode = 'conflict') then begin
+    SourceServiceBlocked := True;
+    SourceServicePage.MsgLabel.Caption := MagarrPlanMessage(Mode, Dir, RegisteredServiceRoot);
+    Log(SourceServicePage.MsgLabel.Caption);
+  end;
+end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
@@ -70,6 +162,13 @@ begin
   if (ExpandConstant('{param:SERVICENAME|Magarr}') <> 'Magarr') or
      (ExpandConstant('{param:PORT|8787}') <> '8787') then begin
     Result := 'Setup cannot create a second service or use an alternate port.';
+    Exit;
+  end;
+  ApplyMagarrInstallPlan;
+  if SourceServiceBlocked then begin
+    Result := SourceServicePage.MsgLabel.Caption;
+    if Result = '' then Result := 'Magarr setup cannot continue. No service was changed.';
+    Log(Result);
     Exit;
   end;
   if FileExists(ExpandConstant('{app}\runtime\settings.json')) and
@@ -175,11 +274,46 @@ begin
   Result := Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Args, '', SW_HIDE, ewNoWait, Pid);
 end;
 
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := False;
+  if (SourceServicePage <> nil) and (PageID = SourceServicePage.ID) then
+    Result := not SourceServiceBlocked;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if CurPageID = wpSelectDir then ApplyMagarrInstallPlan;
+  if (SourceServicePage <> nil) and (CurPageID = SourceServicePage.ID) then Result := False;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (SourceServicePage <> nil) and (CurPageID = SourceServicePage.ID) then begin
+    WizardForm.NextButton.Enabled := False;
+    WizardForm.CancelButton.Caption := 'Close';
+  end else if (SourceServicePage <> nil) and (WizardForm.CancelButton.Caption = 'Close') then begin
+    WizardForm.NextButton.Enabled := True;
+    WizardForm.CancelButton.Caption := SetupMessage(msgButtonCancel);
+  end;
+  if (CurPageID = wpSelectDir) and AdoptedExistingInstall and (not AnnouncedAdopt) then begin
+    AnnouncedAdopt := True;
+    SuppressibleMsgBox('Magarr is already installed at ' + RegisteredServiceRoot + '. Setup will upgrade that folder and keep the same service and port.', mbInformation, MB_OK, IDOK);
+  end;
+end;
+
 procedure InitializeWizard;
 begin
   SetupProcessRunning := False;
   SetupExitCode := 1;
+  SourceServiceBlocked := False;
+  AdoptedExistingInstall := False;
+  AnnouncedAdopt := False;
   SetupProgressPage := CreateOutputProgressPage('Setting up Magarr', 'Copying application files and applying your choices. First install usually finishes within a couple of minutes; optional Telegram support takes longer.');
+  SourceServicePage := CreateOutputMsgPage(wpSelectDir, 'Magarr is already registered', 'Setup will not create a second service.', '');
+  SourceServicePage.MsgLabel.WordWrap := True;
+  ApplyMagarrInstallPlan;
 end;
 
 procedure FailSetup(const Message: String);
@@ -219,6 +353,8 @@ begin
     { Do not terminate PowerShell midway through a backup, upgrade or rollback. }
     Confirm := False;
     Cancel := False;
+  end else if (SourceServicePage <> nil) and (CurPageID = SourceServicePage.ID) then begin
+    Confirm := False;
   end;
 end;
 

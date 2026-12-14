@@ -1,4 +1,4 @@
-﻿param([Parameter(Mandatory=$true)][string]$ApplicationRoot,[switch]$InstallService,[switch]$InstallTelegram,[ValidatePattern('^Magarr(?:-[A-Za-z0-9_-]{1,40})?$')][string]$ServiceName='Magarr',[ValidateRange(1024,65535)][int]$Port=8787,[string]$ProgressFile,[switch]$PreflightOnly)
+﻿param([Parameter(Mandatory=$true)][string]$ApplicationRoot,[switch]$InstallService,[switch]$InstallTelegram,[ValidatePattern('^Magarr(?:-[A-Za-z0-9_-]{1,40})?$')][string]$ServiceName='Magarr',[ValidateRange(1024,65535)][int]$Port=8787,[string]$ProgressFile,[switch]$PreflightOnly,[switch]$PlanOnly,[string]$PlanFile)
 function Write-SetupProgress([string]$Phase,[int]$Current,[int]$Total,[string]$Message){
  if(!$ProgressFile){return}
  # Windows PowerShell 5.1 Split-Path -LiteralPath has no -Parent parameter set.
@@ -32,6 +32,14 @@ if($ProgressFile){
 $packageRoot=Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'Background-Process.ps1')
 $ApplicationRoot=[IO.Path]::GetFullPath($ApplicationRoot)
+if($PlanOnly){
+ # Read-only. Do not create a folder, register a service, or start Magarr.
+ $plan=Get-MagarrInstallPlan $ApplicationRoot
+ $script:setupExitCode=0
+ $text=$plan.Mode+'|'+[string]$plan.ServiceRoot
+ if($PlanFile){[IO.File]::WriteAllText($PlanFile,$text,[Text.Encoding]::Default)}else{Write-Output $text}
+ return
+}
 if($ApplicationRoot -eq [IO.Path]::GetPathRoot($ApplicationRoot)){throw 'Cannot install into a drive root.'}
 for($current=$ApplicationRoot;$current;$current=Split-Path $current -Parent){if((Test-Path -LiteralPath $current) -and ((Get-Item -LiteralPath $current -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Linked installation paths are not allowed.'};if($current -eq [IO.Path]::GetPathRoot($current)){break}}
 $receipt=Join-Path $ApplicationRoot '.magarr-installer/receipt.json'

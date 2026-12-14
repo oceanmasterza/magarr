@@ -1,3 +1,86 @@
+function ConvertTo-MagarrComparablePath([string]$Path) {
+    if([string]::IsNullOrWhiteSpace($Path)){return $null}
+    $text=$Path.Trim()
+    if($text.Length -ge 2 -and $text.StartsWith('"') -and $text.EndsWith('"')){$text=$text.Substring(1,$text.Length-2)}
+    $text=$text.Replace('/','\').TrimEnd('\')
+    if(!$text){return $null}
+    try{$text=[IO.Path]::GetFullPath($text)}catch{return $null}
+    $text=$text.TrimEnd('\')
+    # GetFullPath keeps an 8.3 name. Opening the directory yields the long path.
+    if(Test-Path -LiteralPath $text){try{$text=(Get-Item -LiteralPath $text -Force).FullName.TrimEnd('\')}catch{}}
+    return $text
+}
+function Test-MagarrSamePath([string]$Left,[string]$Right) {
+    $a=ConvertTo-MagarrComparablePath $Left
+    $b=ConvertTo-MagarrComparablePath $Right
+    return [bool]($a -and $b -and $a.Equals($b,[StringComparison]::OrdinalIgnoreCase))
+}
+function Test-MagarrPathUnder([string]$Child,[string]$Root) {
+    $childPath=ConvertTo-MagarrComparablePath $Child
+    $rootPath=ConvertTo-MagarrComparablePath $Root
+    if(!$childPath -or !$rootPath){return $false}
+    return $childPath.StartsWith($rootPath+'\',[StringComparison]::OrdinalIgnoreCase)
+}
+function Split-MagarrCommandLine([string]$Command) {
+    $parts=New-Object System.Collections.Generic.List[string]
+    if($null -eq $Command){return @()}
+    $current=New-Object System.Text.StringBuilder
+    $quoted=$false
+    foreach($ch in $Command.ToCharArray()){
+        if($ch -eq '"'){$quoted=-not $quoted;continue}
+        if(!$quoted -and [char]::IsWhiteSpace($ch)){
+            if($current.Length){$parts.Add($current.ToString())|Out-Null;$current.Length=0}
+            continue
+        }
+        [void]$current.Append($ch)
+    }
+    if($current.Length){$parts.Add($current.ToString())|Out-Null}
+    return @($parts)
+}
+function Get-MagarrServiceRootFromImage([string]$Image) {
+    # Ownership is the application root argument, and only when dotnet.exe and
+    # ServiceHost.dll are inside that same root. Quotes, slash direction,
+    # trailing slashes and 8.3 names are normalized before the comparison.
+    $parts=@(Split-MagarrCommandLine $Image)
+    if($parts.Count -lt 3){return $null}
+    if($parts[0] -notmatch '(?i)(^|[\\/])dotnet\.exe$'){return $null}
+    if($parts[1] -notmatch '(?i)(^|[\\/])ServiceHost\.dll$'){return $null}
+    if($parts.Count -ge 5 -and $parts[4] -notmatch '(?i)^--service-name=Magarr(?:-[A-Za-z0-9_-]{1,40})?$'){return $null}
+    $root=ConvertTo-MagarrComparablePath $parts[2]
+    if(!(Test-MagarrPathUnder $parts[0] $root) -or !(Test-MagarrPathUnder $parts[1] $root)){return $null}
+    return $root
+}
+function Test-MagarrPackagedInstall([string]$Root) {
+    return [bool]($Root -and (Test-Path -LiteralPath (Join-Path $Root '.magarr-installer\receipt.json')))
+}
+function Test-MagarrSourceCheckout([string]$Root) {
+    # A receipt makes the folder installer-managed. Without one, a git checkout
+    # or an existing settings file is source data and is not a Setup destination.
+    if(!$Root -or !(Test-Path -LiteralPath $Root)){return $false}
+    if(Test-MagarrPackagedInstall $Root){return $false}
+    return (Test-Path -LiteralPath (Join-Path $Root '.git')) -or (Test-Path -LiteralPath (Join-Path $Root 'runtime\settings.json'))
+}
+function Get-MagarrInstallPlan([string]$ApplicationRoot,[string]$ServiceImage,[string[]]$ServiceNames) {
+    $app=ConvertTo-MagarrComparablePath $ApplicationRoot
+    if($PSBoundParameters.ContainsKey('ServiceNames')){$names=@($ServiceNames)}
+    else{$names=@(Get-Service -Name 'Magarr*' -ErrorAction SilentlyContinue | Where-Object {$_.Name -match '^Magarr(?:-|$)'} | Select-Object -ExpandProperty Name)}
+    if($PSBoundParameters.ContainsKey('ServiceImage')){$image=$ServiceImage}
+    elseif($names -contains 'Magarr'){
+        try{$image=(Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\Magarr').ImagePath}catch{$image=$null}
+    }else{$image=$null}
+    $serviceRoot=Get-MagarrServiceRootFromImage $image
+    if(($names.Count -gt 1) -or ($names.Count -eq 1 -and $names[0] -ne 'Magarr') -or ($names.Count -eq 1 -and !$serviceRoot)){
+        return [pscustomobject]@{Mode='conflict';ServiceRoot=[string]$serviceRoot;ApplicationRoot=$app}
+    }
+    if(Test-MagarrSourceCheckout $app){
+        return [pscustomobject]@{Mode='source-target';ServiceRoot=$(if($serviceRoot){$serviceRoot}else{$app});ApplicationRoot=$app}
+    }
+    if(!$names.Count){return [pscustomobject]@{Mode='install';ServiceRoot='';ApplicationRoot=$app}}
+    if(Test-MagarrSamePath $serviceRoot $app){return [pscustomobject]@{Mode='upgrade';ServiceRoot=$serviceRoot;ApplicationRoot=$app}}
+    if(Test-MagarrSourceCheckout $serviceRoot){return [pscustomobject]@{Mode='source-service';ServiceRoot=$serviceRoot;ApplicationRoot=$app}}
+    if(Test-MagarrPackagedInstall $serviceRoot){return [pscustomobject]@{Mode='adopt';ServiceRoot=$serviceRoot;ApplicationRoot=$app}}
+    return [pscustomobject]@{Mode='conflict';ServiceRoot=$serviceRoot;ApplicationRoot=$app}
+}
 function Get-MagarrInstalledService([string]$ApplicationRoot) {
     $name='Magarr'
     $registration=Join-Path $ApplicationRoot 'runtime/service-registration.json'
@@ -6,15 +89,11 @@ function Get-MagarrInstalledService([string]$ApplicationRoot) {
     $service=Get-Service -Name $name -ErrorAction SilentlyContinue
     if(!$service){return $null}
     $image=(Get-ItemProperty -LiteralPath ('HKLM:\SYSTEM\CurrentControlSet\Services\'+$name)).ImagePath
-    # The executable, service host and application root must all match, in
-    # order. A reference to the DLL elsewhere in an unrelated command is not
-    # enough to grant permission to stop or uninstall a service.
-    $root=[IO.Path]::GetFullPath($ApplicationRoot).TrimEnd('\')
-    $argsPattern=foreach($part in @((Join-Path $root 'runtime/dotnet/dotnet.exe'),(Join-Path $root 'runtime/service-host/ServiceHost.dll'),$root)){
-        $escaped=[regex]::Escape($part)
-        if($part -match '\s'){'"'+$escaped+'"'}else{'(?:"'+$escaped+'"|'+$escaped+')'}
-    }
-    if($image -notmatch ('^\s*'+($argsPattern -join '\s+')+'\s+')){return $null}
+    # The executable and service host must live inside the application root.
+    # A reference to the DLL elsewhere in an unrelated command is not enough
+    # to grant permission to stop or uninstall a service.
+    $root=Get-MagarrServiceRootFromImage $image
+    if(!(Test-MagarrSamePath $root $ApplicationRoot)){return $null}
     return $service
 }
 function Get-MagarrServiceImage([string]$ApplicationRoot,[string]$NodePath) {
@@ -40,7 +119,15 @@ function Assert-MagarrInstallTarget([string]$ApplicationRoot,[string]$ServiceNam
     $owned=Get-MagarrInstalledService $ApplicationRoot
     $services=@(Get-Service -Name 'Magarr*' -ErrorAction Stop | Where-Object {$_.Name -match '^Magarr(?:-|$)'})
     if($services.Count -and (!$owned -or $owned.Name -ne 'Magarr' -or $services.Count -ne 1)){
-        throw 'A Magarr service is registered to another installation. No service was changed. Upgrade its original installation instead.'
+        $plan=Get-MagarrInstallPlan $ApplicationRoot
+        if($plan.Mode -eq 'source-service'){
+            throw ("A Magarr service is registered to another installation ("+$plan.ServiceRoot+"). That folder is a source checkout, so Setup will not replace it or register a second service. No service was changed.")
+        }
+        if($plan.Mode -eq 'adopt'){
+            throw ("A Magarr service is registered to another installation ("+$plan.ServiceRoot+"). Upgrade that installation instead. No service was changed.")
+        }
+        $where=if($plan.ServiceRoot){' ('+$plan.ServiceRoot+')'}else{''}
+        throw ("A Magarr service is registered to another installation"+$where+". No service was changed. Upgrade its original installation instead.")
     }
     $settingsPath=Join-Path $ApplicationRoot 'runtime/settings.json'
     if(Test-Path -LiteralPath $settingsPath){

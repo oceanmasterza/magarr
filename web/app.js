@@ -17,7 +17,8 @@ import {renderAcquisitionHistory} from './acquisition-history.js';
 import {renderTaskCommands} from './task-commands.js';
 import {enhancePersistentTable} from './table-preferences.js';
 import {calendarOptions,renderCalendarOptions,calendarEntryPresentation} from './calendar-options.js';
-import {renderIssueActions,isIssueMonitored} from './issue-actions.js';
+import {renderIssueActions,isIssueMonitored,issueMonitorPayload} from './issue-actions.js';
+import {renderWantedIssues} from './wanted-issues.js';
 import {renderMagazineAddRecovery} from './magazine-add-recovery.js';
 import {updateDownloadProgress} from './download-progress.js';
 import {renderQueueProgress} from './queue-rows.js';
@@ -48,7 +49,7 @@ const names={telegram:'Telegram',catalogue:'Catalogue',backlog:'Missing issues',
 function el(tag,text,className){const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(className)node.className=className;return node;}
 async function api(route,options={}){const response=await fetch(appBase+'/api/v1/'+route,{...options,credentials:'same-origin',headers:{'Content-Type':'application/json'}});if(!response.ok){if(response.status===401)clearSession();let failure={};try{failure=await response.json();}catch{}throw new Error(apiErrorMessage(response.status,failure.error));}return response.json();}
 async function openPackImportDialog(parentId){const dialog=el('dialog',undefined,'bulk-editor'),close=el('button','Close');close.type='button';close.onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();dialog.append(close);document.body.append(dialog);dialog.showModal();try{await renderPackImport(dialog,api,{parentId,onImported:async()=>{dialog.close();await render();}});}catch(error){if(dialog.isConnected)dialog.append(el('p',error.message));}}
-function clearSession(){authenticated=false;renderSequence++;for(const dialog of document.querySelectorAll('dialog')){if(dialog.id==='edit')continue;if(dialog.open)dialog.close();dialog.remove();}document.body.classList.add('signed-out');globalMagazineSearch.hide();if($('login-password'))$('login-password').value='';$('token').value='';$('content').replaceChildren();$('content').hidden=true;$('login').hidden=false;if($('edit').open)$('edit').close();}
+function clearSession(){authenticated=false;renderSequence++;for(const dialog of document.querySelectorAll('dialog')){if(dialog.id==='edit')continue;if(dialog.open)dialog.close();dialog.remove();}document.body.classList.add('signed-out');showNavigation(false);globalMagazineSearch.hide();globalSearch.value='';if($('login-password'))$('login-password').value='';$('token').value='';$('content').replaceChildren();$('content').hidden=true;$('login').hidden=false;if($('edit').open)$('edit').close();}
 async function lock(){const button=$('lock');button.disabled=true;try{await api('session',{method:'DELETE'});clearSession();$('message').textContent='Signed out. This browser session has been revoked.';}catch(error){$('message').textContent=authenticated?'Could not revoke the session. Check the connection and retry signing out.':error.message;}finally{button.disabled=false;}}
 function card(title,subtitle){const node=el('article',undefined,'card');node.append(el('h2',title),el('p',subtitle,'muted'));return node;}
 function metric(value,label){const node=el('div',undefined,'metric');node.append(el('strong',String(value)),el('span',label));return node;}
@@ -124,7 +125,7 @@ async function loadIndexerOptions(select,protocol,selected=null){
  try{let cached=indexerInventories.get(protocol);if(!cached||cached.at<Date.now()-30000){cached={at:Date.now(),promise:api('indexers?protocol='+protocol)};indexerInventories.set(protocol,cached);}const data=await cached.promise;if(select.dataset.generation!==generation)return;for(const item of data.items)append(String(item.id),item.name);if(selected!==null&&selected!=='all'&&!data.items.some(item=>item.id===selected))append(String(selected),'Saved indexer '+selected+' (unavailable)');}catch{indexerInventories.delete(protocol);if(select.dataset.generation===generation&&selected!==null&&selected!=='all')append(String(selected),'Saved indexer '+selected+' (inventory unavailable)');}finally{if(select.dataset.generation===generation)select.disabled=false;}
 }
 function monitorEditor(record,profiles,publication=false){
- const node=card(publication?record.title:record.issueId,publication?'Follows the selected verified issue kinds in this edition. Newly catalogued means added after this monitor was first saved.':record.status),form=el('form'),query=el('input');query.value=record.query;query.required=true;query.minLength=2;query.maxLength=150;
+ const node=card(publication?record.title:record.issueId,publication?'Follows the selected verified issue kinds in this edition. Newly catalogued means added after this monitor was first saved.':record.status),form=el('form'),query=el('input');query.value=record.query;query.required=true;query.minLength=2;query.maxLength=publication?100:150;
  if(record.selectionDiagnostics?.notice)node.append(el('p',record.selectionDiagnostics.notice,'muted'));const source=el('select');for(const protocol of ['torrent','usenet','auto']){const option=el('option',protocol);option.value=protocol;option.selected=protocol===(record.protocol||'torrent');source.append(option);}
  const trackers=el('select');loadIndexerOptions(trackers,source.value,record.indexerId);source.onchange=()=>loadIndexerOptions(trackers,source.value);
  const profile=el('select');for(const item of profiles){const option=el('option',item.document.name);option.value=item.document.id;option.selected=option.value===record.profileId;profile.append(option);}
@@ -176,7 +177,7 @@ function profileEditor(record){
   }catch(error){message.textContent=error.message;}finally{save.disabled=false;}};
   return node;
 }
-async function render(){if(!authenticated)return;document.body.classList.remove('signed-out');const sequence=++renderSequence,requested=view;$('content').setAttribute('aria-busy','true');$('message').textContent='';try{
+async function render({queueItems}={}){if(!authenticated)return;document.body.classList.remove('signed-out');const sequence=++renderSequence,requested=view;$('content').setAttribute('aria-busy','true');$('message').textContent='';try{
   const root=document.createDocumentFragment();
   if(view==='irc'){await renderIrcDownloads(root,'',clearSession,pendingIrcDownload||{});pendingIrcDownload=null;
   }else if(view==='reader'){await renderOpdsSettings(root,'',clearSession);
@@ -198,11 +199,49 @@ async function render(){if(!authenticated)return;document.body.classList.remove(
  }else if(view==='system'){const status=await api('status');root.append(card('Import policy',`Torrent retention: ${status.torrentRetention}. Source import: ${status.sourceImport}. The original torrent keeps seeding until its seed goal is met. Verified library copies are separate files.`));await systemOverview(root);
   }else if(view==='telegram'){await renderTelegram(root,'',clearSession);
   }else if(view==='catalogue'){
-    const [pubs,editions,issues,monitors]=await Promise.all(['publications','editions','issues','monitors'].map(x=>api(x)));
-    const metrics=el('div',undefined,'metrics');metrics.append(metric(pubs.items.length,'Publications'),metric(editions.items.length,'Editions'),metric(issues.items.length,'Catalogued issues'));root.append(metrics);
-    const search=el('input');search.type='search';search.placeholder='Filter issues by title or cover label';search.setAttribute('aria-label','Filter catalogue');const toolbar=el('div',undefined,'toolbar');toolbar.append(search,exportButton(issues.items));root.append(toolbar);
-    const grid=el('div',undefined,'grid');root.append(grid);
-    const draw=()=>{grid.replaceChildren();for(const issue of issues.items){const edition=editions.items.find(e=>e.id===issue.document.editionId),pub=pubs.items.find(p=>p.id===edition?.document.publicationId);const title=pub?.document.title||'Unknown publication';if(!`${title} ${issue.document.coverLabel} ${issue.document.number}`.toLowerCase().includes(search.value.toLowerCase()))continue;const node=card(issue.document.coverLabel,`${edition?.document.label||'Unknown edition'} · Issue ${issue.document.number||'unassigned'}`);node.prepend(el('span',title,'pill'));node.append(el('p',issue.document.status,'muted'));const edit=el('button','Correct metadata');edit.onclick=()=>{editing=issue;$('cover-label').value=issue.document.coverLabel;$('issue-number').value=issue.document.number||'';$('cover-date').value=issue.document.coverDate||'';$('date-precision').value=issue.document.datePrecision;$('issue-kind').value=issue.document.kind;$('correction-evidence').value='';$('edit-context').textContent=title+' · '+(edition?.document.label||'Unknown edition')+' · '+issue.document.status;$('edit-message').textContent='';$('override-details').replaceChildren();for(const key of ['coverLabel','number','coverDate','datePrecision','kind'])$('override-details').append(el('p',key+': source '+(issue.base[key]??'Unknown')+(Object.hasOwn(issue.overrides,key)?' · local '+(issue.overrides[key]??'Unknown'):' · no local override')));$('restore-source').disabled=!['coverLabel','number','coverDate','datePrecision','kind'].some(key=>Object.hasOwn(issue.overrides,key));$('edit').showModal();};node.append(edit);const monitored=monitors.items.find(m=>m.issueId===issue.id);const monitor=el('button',monitored?.enabled?'Disable monitoring':'Monitor issue');monitor.onclick=async()=>{monitor.disabled=true;try{await api('monitors',{method:'PUT',body:JSON.stringify({...monitored,expectedRevision:monitored?.revision||0,issueId:issue.id,enabled:!monitored?.enabled,query:monitored?.query||((pub?.document.aliases?.[0]||title)+' '+(issue.document.number||issue.document.coverLabel)).slice(0,150)})});await render();}catch(error){$('message').textContent=error.message;}finally{monitor.disabled=false;}};node.append(monitor);if(monitored)node.append(el('p',monitored.status,'muted'));grid.append(node);}if(!grid.childElementCount)grid.append(el('p','No issues match this filter.'));};search.oninput=()=>{draw();compactRows(grid);};draw();
+    const [pubs,editions,issues,monitors,parents]=await Promise.all(
+      ['publications','editions','issues','monitors','publication-monitors'].map(apiGet));
+    const metrics=el('div',undefined,'metrics');
+    metrics.append(metric(pubs.items.length,'Publications'),metric(editions.items.length,'Editions'),metric(issues.items.length,'Catalogued issues'));
+    const byEdition=new Map(editions.items.map(item=>[item.id,item])),byPub=new Map(pubs.items.map(item=>[item.id,item]));
+    const byIssue=new Map(monitors.items.map(item=>[item.issueId,item])),byParent=new Map(parents.items.map(item=>[item.editionId,item]));
+    const search=el('input'),toolbar=el('div',undefined,'toolbar'),grid=el('div',undefined,'grid');
+    search.type='search';
+    search.placeholder='Filter issues by title or cover label';
+    search.setAttribute('aria-label','Filter catalogue');
+    toolbar.append(search,exportButton(issues.items));
+    root.append(metrics,toolbar,grid);
+    const draw=()=>{
+      grid.replaceChildren();
+      const query=search.value.trim().toLowerCase();
+      for(const issue of issues.items){
+        const edition=byEdition.get(issue.document.editionId),pub=byPub.get(edition?.document.publicationId);
+        const title=pub?.document.title||'Unknown publication';
+        if(!(title+' '+issue.document.coverLabel+' '+(issue.document.number||'')).toLowerCase().includes(query))continue;
+        const node=card(issue.document.coverLabel,(edition?.document.label||'Unknown edition')+' · Issue '+(issue.document.number||'unassigned'));
+        const edit=el('button','Correct metadata');
+        edit.onclick=()=>openIssueCorrection(issue,title,edition?.document.label);
+        const current=byIssue.get(issue.id),parent=byParent.get(edition?.id),enabled=isIssueMonitored(current,parent);
+        const toggle=el('button',enabled?'Unmonitor issue':'Monitor issue');
+        toggle.setAttribute('aria-pressed',String(enabled));
+        toggle.onclick=async()=>{
+          toggle.disabled=true;
+          try{
+            const payload=issueMonitorPayload({issue,monitor:current,publicationMonitor:parent,publicationTitle:pub?.document.aliases?.[0]||title,enabled:!enabled});
+            await api('monitors',{method:'PUT',body:JSON.stringify(payload)});
+            if(sequence===renderSequence){publicationFilter=search.value;await render();}
+          }catch(error){$('message').textContent=error.message;toggle.disabled=false;}
+        };
+        node.append(el('span',title,'pill'),el('p',issue.document.status,'muted'),edit,toggle);
+        if(current)node.append(el('p',current.status,'muted'));
+        grid.append(node);
+      }
+      if(!grid.childElementCount)grid.append(el('p','No issues match this filter.'));
+    };
+    search.value=publicationFilter;
+    publicationFilter='';
+    search.oninput=()=>{draw();compactRows(grid);};
+    draw();
   }else if(view==='notifications'){
     const {items}=await api('notifications');root.append(el('p','Import completions and jobs needing attention. Marking a notification read does not change its download.','muted'));for(const item of items){const node=card(item.title,`${item.at} · ${item.state}`);node.prepend(el('span',item.read_at?'Read':'Unread','pill'));if(!item.read_at){const read=el('button','Mark read');read.onclick=async()=>{read.disabled=true;try{await api('notifications/'+item.id+'/read',{method:'POST'});await render();}catch(error){$('message').textContent=error.message;read.disabled=false;}};node.append(read);}root.append(node);}if(!items.length)root.append(el('p','No notifications yet. New job transitions will appear here.'));
   }else if(view==='manual'){
@@ -211,24 +250,74 @@ async function render(){if(!authenticated)return;document.body.classList.remove(
  const [data,issues,editions,pubs,monitors,parents]=await Promise.all(['cutoff-unmet','issues','editions','publications','monitors','publication-monitors'].map(apiGet));const grid=el('div',undefined,'grid');root.append(el('p','Upgrade searches use your quality profile and monitoring settings. Existing copies and torrents are retained. Unknown quality requires review.','muted'),grid);for(const item of data.items){const issue=issues.items.find(i=>i.id===item.issueId),edition=editions.items.find(e=>e.id===issue?.document.editionId),pub=pubs.items.find(p=>p.id===edition?.document.publicationId),monitor=monitors.items.find(m=>m.issueId===item.issueId),parent=parents.items.find(m=>m.editionId===edition?.id);const node=card((pub?.document.title||item.issueId)+(issue?' · '+issue.document.coverLabel:''),item.profile+' · Score '+(item.score===null?'Unknown':item.score)+' / '+item.cutoff+(item.formatCutoff?' · Format cutoff '+item.formatCutoff.toUpperCase():''));node.prepend(el('span',item.status,'pill'));const interactive=el('button','Interactive search');interactive.onclick=()=>{const query=monitor?.query||((pub?.document.title||'')+' '+(issue?.document.number||issue?.document.coverLabel||'')).trim();releaseSearchContext={issueId:item.issueId,query,profileId:monitor?.parentEditionId?parent?.profileId||monitor?.profileId:monitor?.profileId,protocol:monitor?.protocol||'auto',indexerId:monitor?.indexerId};releaseQuery=query;navigate('search');};node.append(interactive);if(item.status==='Cutoff unmet'){const search=el('button','Search upgrade');search.disabled=!isIssueMonitored(monitor,parent);search.onclick=async()=>{if(search.disabled)return;search.disabled=true;try{const result=await api('monitors/search-upgrades',{method:'POST',body:JSON.stringify({issueIds:[item.issueId]})});search.textContent=result.queued.length?'Upgrade search queued':'Skipped — check monitoring and cutoff';}catch(error){search.textContent=error.message;search.disabled=false;}};node.append(search);}grid.append(node);}if(!data.items.length)grid.append(el('p','No imported issues below an enabled upgrade cutoff.'));
  }else if(view==='backlog'){
     const {items}=await api('backlog');const metrics=el('div',undefined,'metrics');for(const state of ['available','missing','in-progress','attention'])metrics.append(metric(items.filter(i=>i.status===state).length,state));root.append(metrics,el('p','Based on catalogued issues and saved import records. This is not a prediction of every issue a publisher has released or a fresh disk integrity scan.','muted'));
-    const missing=items.filter(item=>item.status==='missing'&&item.monitored),bulk=el('button','Search monitored missing','primary'),bulkStatus=el('p');bulk.disabled=!missing.length;bulk.onclick=()=>{const dialog=el('dialog'),confirm=el('button','Queue searches','primary'),cancel=el('button','Cancel'),message=el('p');dialog.append(el('h2','Search missing issues?'),el('p',`Queue ${missing.length} monitored missing issues. Searches run one at a time, every 30 seconds. Eligible matches download automatically using each monitor’s profile and source.`),confirm,cancel,message);cancel.onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();confirm.onclick=async()=>{confirm.disabled=true;try{let queued=0,skipped=0;for(let at=0;at<missing.length;at+=100){const result=await api('monitors/search',{method:'POST',body:JSON.stringify({issueIds:missing.slice(at,at+100).map(item=>item.issueId)})});queued+=result.queued.length;skipped+=result.skipped.length;bulkStatus.textContent=`${queued} searches queued; ${skipped} skipped because monitoring or acquisition state changed.`;}dialog.close();}catch(error){message.textContent=error.message;confirm.disabled=false;}};document.body.append(dialog);dialog.showModal();};root.append(bulk,bulkStatus);
-    const grid=el('div',undefined,'grid');for(const item of items.filter(i=>i.status!=='available')){const node=card(item.coverLabel,`${item.publication} · ${item.edition}`);node.prepend(el('span',item.status,'pill'));node.append(el('p',item.monitored?'Monitoring enabled':'Not monitored','muted'),el('p',item.metadataStatus,'muted'));grid.append(node);}if(!grid.childElementCount)grid.append(el('p','All catalogued issues have a recorded verified import.'));root.append(grid);
+    const issueAction=async(item,edit)=>{
+      const [children,parents,profiles]=await Promise.all([
+        api('monitors'),api('publication-monitors'),edit?api('profiles'):null
+      ]);
+      if(sequence!==renderSequence||!authenticated)return;
+      const monitor=children.items.find(m=>m.issueId===item.issueId);
+      const publicationMonitor=parents.items.find(m=>m.editionId===item.editionId);
+      const payload=issueMonitorPayload({issue:{...item,id:item.issueId},publicationTitle:item.publication,
+        monitor,publicationMonitor,enabled:isIssueMonitored(monitor,publicationMonitor)});
+      if(!edit){
+        releaseSearchContext=payload;
+        releaseQuery=payload.query;
+        navigate('search');
+        return;
+      }
+      const dialog=el('dialog'),close=el('button','Close');
+      const record={...payload,revision:payload.expectedRevision,status:'Saving creates an individual issue override.'};
+      const editor=monitorEditor(record,profiles.items);
+      editor.querySelector('h2').textContent=item.publication+' · '+item.coverLabel;
+      close.onclick=()=>dialog.close();
+      dialog.onclose=()=>{
+        dialog.remove();
+        if(sequence===renderSequence&&record.revision!==payload.expectedRevision)render();
+      };
+      dialog.append(editor,close);
+      document.body.append(dialog);
+      dialog.showModal();
+      polishLayout();
+    };
+    renderWantedIssues(root,api,{items,onInteractiveSearch:item=>issueAction(item,false),onManageMonitor:item=>issueAction(item,true)});
   }else if(view==='search'){
     const form=el('form'),label=el('label','Search magazines');label.htmlFor='release-query';const input=el('input');input.id='release-query';input.required=true;input.minLength=2;input.maxLength=150;input.placeholder='e.g. MagPi 137';input.value=releaseQuery;releaseQuery='';const searchContext=releaseSearchContext;releaseSearchContext=null;const button=el('button','Search','primary');button.type='submit';const protocol=el('select');protocol.setAttribute('aria-label','Download source');for(const [value,text] of [['torrent','Prowlarr (torrent)'],['usenet','Usenet (Newznab / Prowlarr)'],['auto','Torrent and Usenet']]){const option=el('option',text);option.value=value;protocol.append(option);}const tracker=el('select');tracker.setAttribute('aria-label','Indexer');protocol.onchange=()=>loadIndexerOptions(tracker,protocol.value);if(searchContext)protocol.value=searchContext.protocol;const profileChoice=el('select');profileChoice.setAttribute('aria-label','Quality profile');for(const profile of (await api('profiles')).items){const option=el('option',profile.document.name);option.value=profile.document.id;option.selected=profile.document.id===(searchContext?.profileId||'magazine-pdf');profileChoice.append(option);}form.append(label,input,protocol,tracker,profileChoice,button);await loadIndexerOptions(tracker,protocol.value);if(searchContext?.indexerId)tracker.value=String(searchContext.indexerId);if(searchContext)setTimeout(()=>{if(form.isConnected)form.requestSubmit();},0);root.append(form,el('p','Magazine-category results are checked against your catalogue and quality profile. Unknown issues and VIP listings require review. Matched releases use your configured download client. Torrents keep seeding until their seed goal is met; imports are verified copies only.','muted'));const results=el('div',undefined,'grid');root.append(results);
     form.onsubmit=async event=>{event.preventDefault();if(button.disabled)return;button.disabled=true;results.replaceChildren(el('p','Searching selected indexer…'));try{const data=await api('search',{method:'POST',body:JSON.stringify({query:input.value,profileId:profileChoice.value,...(searchContext&&input.value===searchContext.query?{issueId:searchContext.issueId}:{}),protocol:protocol.value,indexerId:tracker.value?(tracker.value==='all'?'all':Number(tracker.value)):null})});renderReleaseResults(results,data,{indexers:[...tracker.options].filter(o=>/^\d+$/.test(o.value)).map(o=>({id:Number(o.value),name:o.textContent})),renderActions:(item,node,updateItem)=>{if(item.eligible){const grab=el('button','Download / check upgrade');grab.onclick=async()=>{grab.disabled=true;try{const job=await api('grab',{method:'POST',body:JSON.stringify({resultId:item.id,upgrade:true})});grab.textContent=job.existing?'Existing acquisition retained; no upgrade submitted':job.state;}catch(error){grab.textContent=error.message;}finally{grab.disabled=false;}};node.append(grab);}else if(item.decision!=='rejected'){releaseReview(item,node,updateItem);if(item.protocol==='torrent'&&item.quality.eligible&&!item.quality.review&&item.quality.format==='pdf'){const inspect=el('button','Download for inspection');inspect.type='button';inspect.onclick=()=>{const warning=el('p','This queues an inspection torrent that keeps seeding until its seed goal is met. It will not enter the library until you verify its identity and use Library Import.');const confirm=el('button','Confirm inspection-only download');confirm.type='button';confirm.onclick=async()=>{confirm.disabled=true;try{const job=await api('grab-inspection',{method:'POST',body:JSON.stringify({resultId:item.id,confirmed:true})});warning.textContent=job.existing?'Existing acquisition retained.':'Inspection download '+job.state+'. Follow progress in Downloads.';}catch(error){warning.textContent=error.message;}finally{confirm.disabled=false;}};inspect.replaceWith(warning,confirm);};node.append(inspect);}}if(item.protocol==='torrent'&&!item.blocked&&item.releaseKind==='pack'){const pack=el('button','Review pack files');pack.type='button';pack.onclick=()=>openPackReview({api,resultId:item.id,onGrabbed:()=>navigate('queue')});node.append(pack);}if(!item.blocked&&Number.isSafeInteger(item.size)&&item.size>0){const block=el('button','Block release');block.onclick=()=>blockRelease(item,block.closest('tr')||node,updateItem);node.append(block);}}});}catch(error){results.replaceChildren(el('p',error.message));}finally{button.disabled=false;}};
   }else if(view==='acquisitions'){
     await renderAcquisitionHistory(root,api);
   }else if(view==='library'||view==='queue'){
-    if(view==='library')await libraryScanControls();
-    let {items}=await api(view==='library'?'library':'jobs');if(view==='queue'){queueLifecycle.snapshot(items);items=items.filter(j=>!['imported','inspected','reviewed','pack-reviewed'].includes(j.state)||showReviewedPacks&&j.pack&&j.state==='pack-reviewed');const label=el('label',' Show reviewed packs for additional file imports'),toggle=el('input');toggle.type='checkbox';toggle.checked=showReviewedPacks;toggle.onchange=()=>{showReviewedPacks=toggle.checked;localStorage.setItem('magarr-show-reviewed-packs',String(showReviewedPacks));render();};label.prepend(toggle);root.append(label);}const grid=el('div',undefined,'grid');root.append(el('p',view==='library'?`${items.length} verified acquisitions. Multiple sources may contain the same issue.`:view==='queue'?'Torrent and Usenet jobs on this list. Direct, IRC, and Telegram transfers are under Activity → Queue. Original torrents keep seeding until their seed goal is met.':'All recorded acquisitions, including completed imports and retained inspection downloads.','muted'),grid);
+    let items;
+    if(view==='library'){
+      const [library]=await Promise.all([api('library'),libraryScanControls(root)]);
+      items=library.items;
+    }else items=queueItems??(await api('jobs')).items;
+    if(sequence!==renderSequence)return;
+    if(view==='queue'){
+      queueLifecycle.snapshot(items);
+      items=items.filter(j=>!['imported','inspected','reviewed','pack-reviewed'].includes(j.state)||showReviewedPacks&&j.pack&&j.state==='pack-reviewed');
+      const label=el('label',' Show reviewed packs for additional file imports'),toggle=el('input');
+      toggle.type='checkbox';
+      toggle.checked=showReviewedPacks;
+      toggle.onchange=()=>{
+        showReviewedPacks=toggle.checked;
+        localStorage.setItem('magarr-show-reviewed-packs',String(showReviewedPacks));
+        render();
+      };
+      label.prepend(toggle);
+      root.append(label);
+    }
+    const grid=el('div',undefined,'grid');
+    root.append(el('p',view==='library'?`${items.length} recorded files. Multiple sources may contain the same issue.`:
+      'Torrent and Usenet jobs. For Direct, IRC or Telegram transfers, use the links under Queue. Original torrents keep seeding until their seed goal is met.','muted'),grid);
     for(const item of items){const node=card(item.title||item.issueId,`${item.protocol} · ${item.issueId||''}`);node.dataset.jobId=item.id;node.dataset.protocol=item.protocol;node.dataset.issue=item.issueId||'Unassigned';node.dataset.size=item.import?.size||item.inspection?.size||'';node.dataset.pages=item.import?.pages||item.inspection?.pages||'';node.prepend(el('span',item.state,'pill'));if(item.diagnostics)node.append(el('h3',item.diagnostics.title),el('p',item.diagnostics.action),el('p',item.diagnostics.retention,'muted'));else if(item.error)node.append(el('p',item.error+' · Attempts: '+item.attempts));if(view==='queue'||view==='acquisitions'){const history=el('button','Show history');history.onclick=async()=>{try{const data=await api('jobs/'+item.id+'/history');const list=el('div');for(const event of data.items)list.append(el('p',event.at+' · '+event.event,'muted'));history.replaceWith(list);}catch(error){$('message').textContent=error.message;}};node.append(history);if(item.diagnostics?.canRetry){const retry=el('button','Retry reconciliation');retry.onclick=async()=>{retry.disabled=true;try{await api('jobs/'+item.id+'/retry',{method:'POST'});await render();}catch(error){$('message').textContent=error.message;retry.disabled=false;}};node.append(retry);}}if(item.pack){node.append(el('p','Magazine pack: documents require explicit file-to-issue mapping before import.'));if(['pack-awaiting-review','pack-reviewed'].includes(item.state)){const review=el('button','Map pack files');review.type='button';review.onclick=()=>openPackImportDialog(item.id);node.append(review);}}if(item.inspectionOnly){node.append(el('p',item.inspectionResolution?'Inspection completed through manual import for '+item.inspectionResolution.issueId+'. The torrent and original are retained.':'Inspection only: no catalogue identity or library import assigned. Inspect the PDF, then use Manual import after verifying its metadata.','muted'));if(item.inspection)node.append(el('p',`${item.inspection.pages} pages · ${(item.inspection.size/1048576).toFixed(1)} MiB`),el('p',`SHA-256 ${item.inspection.sha256}`,'path'));}if(item.import){if(item.parentTorrentId){const packFiles=el('button','Review parent pack files');packFiles.type='button';packFiles.onclick=()=>openPackImportDialog(item.parentTorrentId);node.append(packFiles);}if(view==='library'){const organize=el('button','Reorganize copy');organize.type='button';organize.onclick=()=>openLibraryReorganize({api,jobId:item.id,onApplied:render});node.append(organize);}node.append(el('p',`${item.import.pages??'Unknown'} pages · ${(item.import.size/1048576).toFixed(1)} MiB`),el('p',item.import.destination,'path'),el('p',`SHA-256 ${item.import.sha256}`,'path'));}grid.append(node);}if(!items.length)grid.append(el('p',view==='queue'?'No active acquisitions. Completed torrents continue seeding.':'No downloads recorded yet.'));
   }else if(view==='history'){
     const {items}=await api('changes?limit=100');root.append(el('p','Latest 100 catalogue changes. Local corrections and publisher refreshes remain separate.','muted'));for(const item of items.reverse()){const node=card(`${item.action} · ${item.id}`,`${item.created_at} · Revision ${item.revision}`);node.append(el('p',`Source: ${item.evidence.provider}`));root.append(node);}
-  }else{const [status,profiles,monitors,publications,editions,publicationMonitors]=await Promise.all([api('status'),api('profiles'),api('monitors'),api('publications'),api('editions'),api('publication-monitors')]);const node=card('Permanent sharing','Applies to successful imports, upgrades, duplicates and failed downloads.');node.append(el('p',`Torrent retention: ${status.torrentRetention}`),el('p','Original files are never moved or deleted. Library imports use separate verified copies.'),el('p','Enable individual issues from the Catalogue. Configure client endpoints under Download Clients and Indexers. Browser sessions last 30 days; Lock revokes the current session.','muted'));root.append(node);for(const profile of profiles.items)root.append(profileEditor(profile));root.append(connectionPanel(),namingPanel(),catalogueImportPanel(),publisherPanel(),el('h2','Publication monitors'));for(const edition of editions.items){const pub=publications.items.find(p=>p.id===edition.document.publicationId);const existing=publicationMonitors.items.find(m=>m.editionId===edition.id);root.append(monitorEditor({editionId:edition.id,enabled:false,mode:'future',query:pub?.document.aliases?.[0]||pub?.document.title||'',profileId:'magazine-pdf',intervalMinutes:360,protocol:'torrent',...existing,title:(pub?.document.title||'Publication')+' · '+edition.document.label},profiles.items,true));}root.append(el('h2','Issue monitors'));for(const monitor of monitors.items)root.append(monitorEditor(monitor,profiles.items));if(!monitors.items.length)root.append(el('p','Enable an issue from the Catalogue to configure its monitor here.'));}
+  }else if(view==='settings'){
+    await buildSettings(root,settingsPage);
+  }
   if(sequence!==renderSequence||view!==requested||!authenticated)return;const pageHost=el('section');pageHost.id='content';pageHost.setAttribute('aria-busy','true');pageHost.append(root);$('content').replaceWith(pageHost);pageHost.hidden=false;$('login').hidden=true;arrLayout();if(view==='settings'&&['media','clients','indexers','general'].includes(settingsPage))await editableSettings(settingsPage);if(sequence!==renderSequence||!authenticated)return;if(view==='settings'&&settingsPage==='clients'){await renderDownloadClientSettings(pageHost,api);if(sequence!==renderSequence||!authenticated)return;await renderPackSettings(pageHost,api);if(sequence!==renderSequence||!authenticated)return;await clientPathMappings();if(sequence!==renderSequence||!authenticated)return;const panel=card('Additional download clients','Configure and manage channel and direct transfers.');for(const [label,target] of [['Telegram channels and login','telegram'],['Direct / Mega downloads','direct'],['IRC downloads','irc']]){const button=el('button',label);button.onclick=()=>navigate(target);panel.append(button);}pageHost.append(panel);}if(view==='settings'&&settingsPage==='indexers')await renderSourcePolicy(pageHost,api,{onSaved:render});if(sequence!==renderSequence||!authenticated)return;if(view==='settings'&&settingsPage==='media')await renderRootFolders(pageHost,api);if(sequence!==renderSequence||!authenticated)return;if(view==='settings'&&settingsPage==='metadata')await renderMetadataSources(pageHost,api);if(sequence!==renderSequence||!authenticated)return;if(view==='settings'&&settingsPage==='formats')await customFormatSettings();if(sequence!==renderSequence||!authenticated)return;if(view==='settings'&&settingsPage==='tags')await tagSettings();if(sequence!==renderSequence||!authenticated)return;if(view==='settings'&&settingsPage==='connect')await connectSettings();if(sequence!==renderSequence||!authenticated)return;if(view==='settings'&&settingsPage==='lists')await importListSettings();if(sequence!==renderSequence||!authenticated)return;if(view==='settings'&&settingsPage==='monitoring')await rssSettings();if(sequence!==renderSequence||!authenticated)return;if(view==='settings'&&settingsPage==='profiles')await delayProfileControls();if(sequence!==renderSequence||!authenticated)return;if(sequence!==renderSequence)return;polishLayout();pageHost.setAttribute('aria-busy','false');if(view==='queue')void refreshDownloadProgress();
 }catch(error){if(sequence!==renderSequence||view!==requested||!authenticated)return;$('message').textContent=error.message;$('content').replaceChildren(el('p',names[requested]+' could not be loaded. Use Refresh to try again.'));$('content').hidden=false;$('login').hidden=true;$('content').setAttribute('aria-busy','false');}}
 $('login-form').onsubmit=async event=>{event.preventDefault();loginAttempted=true;const button=event.submitter,enteredToken=$('token').value.trim();$('token').value='';button.disabled=true;try{const response=await fetch(appBase+'/api/v1/session',{method:'POST',credentials:'same-origin',headers:{Authorization:'Bearer '+enteredToken,'Content-Type':'application/json'},body:'{}'});if(!response.ok)throw new Error(response.status===401?'The access token was not accepted.':'Sign-in failed. Try again.');authenticated=true;await render();}catch(error){clearSession();$('message').textContent=error.message;}finally{button.disabled=false;}};
-document.querySelectorAll('[data-view]').forEach(button=>button.onclick=()=>{view=button.dataset.view;$('heading').textContent=names[view];document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b===button));render();});
 $('refresh').onclick=render;$('lock').onclick=lock;$('cancel-edit').onclick=()=>$('edit').close();
 $('edit-form').onsubmit=async event=>{event.preventDefault();const button=event.submitter;button.disabled=true;try{const precision=$('date-precision').value,date=$('cover-date').value.trim();const patterns={year:/^\d{4}$/,month:/^\d{4}-(0[1-9]|1[0-2])$/,day:/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/};if(patterns[precision]?!patterns[precision].test(date):!!date)throw new Error('The cover date must agree with its precision. Leave it empty for unknown, season and range.');if(precision==='day'&&new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date)throw new Error('Enter a real calendar date.');const values={coverLabel:$('cover-label').value.trim(),number:$('issue-number').value.trim()||null,coverDate:date||null,datePrecision:precision,kind:$('issue-kind').value};const patch=Object.fromEntries(Object.entries(values).filter(([key,value])=>value!==editing.document[key]));if(!Object.keys(patch).length){$('edit-message').textContent='No values changed.';return;}await api(`issues/${editing.id}/overrides`,{method:'PATCH',body:JSON.stringify({expectedRevision:editing.revision,patch,provenance:{provider:'local-user',record:$('correction-evidence').value.trim(),retrievedAt:new Date().toISOString()}})});$('edit').close();await render();}catch(error){$('edit-message').textContent=error.message;}finally{button.disabled=false;}};
 
@@ -243,16 +332,29 @@ $('edit-form').onsubmit=async event=>{event.preventDefault();const button=event.
 
 $('restore-source').onclick=async()=>{const button=$('restore-source');button.disabled=true;try{const note=$('correction-evidence').value.trim();if(note.length<10)throw new Error('Add an evidence note explaining why the source values should be restored.');const keys=['coverLabel','number','coverDate','datePrecision','kind'].filter(key=>Object.hasOwn(editing.overrides,key));await api('issues/'+editing.id+'/clear-overrides',{method:'POST',body:JSON.stringify({expectedRevision:editing.revision,keys,provenance:{provider:'local-user',record:note,retrievedAt:new Date().toISOString()}})});$('edit').close();await render();}catch(error){$('edit-message').textContent=error.message;}finally{button.disabled=false;}};
 
-const settingsSections={media:['Media Management','Configuration','Library naming preview'],profiles:['Profiles','Magazine PDF'],quality:['Quality','Magazine PDF'],formats:['Custom Formats'],indexers:['Indexers','Connections','Download service connections'],clients:['Download Clients','Connections'],sources:['Sources'],metadata:['Metadata','Import catalogue JSON','Publisher catalogue refresh'],monitoring:['Monitoring','Publication monitors','Issue monitors'],tags:['Tags'],lists:['Import Lists'],connect:['Connect'],general:['General','Configuration','Permanent sharing'],ui:['UI']};
+const settingsSections={
+ media:'Media Management',profiles:'Profiles',quality:'Quality',formats:'Custom Formats',
+ indexers:'Indexers',clients:'Download Clients',sources:'Sources',metadata:'Metadata',
+ monitoring:'Monitoring',tags:'Tags',lists:'Import Lists',connect:'Connect',general:'General',ui:'UI'
+};
 Object.assign(names,{add:'Add New',irc:'IRC Downloads',reader:'Reader access',metadata:'Metadata',discover:'Discover',direct:'Direct Downloads',blocklist:'Blocklist',logs:'Logs',updates:'Updates',tasks:'Tasks',backups:'Backups',cutoff:'Cutoff Unmet',acquisitions:'History',publication:'Publication',magazines:'Magazines',calendar:'Calendar',system:'Status',queue:'Queue',backlog:'Missing',catalogue:'Issues',search:'Search Releases',manual:'Library Import',library:'Files',telegram:'Telegram',notifications:'Notifications'});
-function navigate(next,section=''){if(next==='publication'&&selectedPublication)sessionStorage.setItem('magarr-publication',selectedPublication);view=next;settingsPage=section;$('heading').textContent=names[next]||next;location.hash=next+(section?'/'+section:'');buildNavigation();render();}
+function navigate(next,section=''){
+ if(next==='publication'&&selectedPublication)sessionStorage.setItem('magarr-publication',selectedPublication);
+ view=next;
+ settingsPage=section;
+ $('heading').textContent=names[next]||next;
+ const segment=next==='publication'?selectedPublication:section;
+ location.hash=next+(segment?'/'+encodeURIComponent(segment):'');
+ buildNavigation();
+ render();
+}
 function buildNavigation(){
  const nav=document.querySelector('nav');nav.replaceChildren();
  const group=text=>{const label=el('span',text,'nav-group');nav.append(label);};
  const divider=()=>{const rule=document.createElement('div');rule.className='nav-divider';rule.setAttribute('aria-hidden','true');nav.append(rule);};
  const svg=markup=>`<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${markup}</svg>`;
  const icons={magazines:svg('<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 0-3 3z"/><path d="M5 4v16"/>'),calendar:svg('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'),wanted:svg('<path d="M12 3l8 3v6c0 4.5-3.2 7.2-8 9-4.8-1.8-8-4.5-8-9V6z"/>'),queue:svg('<circle cx="12" cy="12" r="8"/><path d="M12 8v5l3 2"/>'),history:svg('<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>'),blocklist:svg('<circle cx="12" cy="12" r="8"/><path d="M7.5 7.5l9 9"/>'),metadata:svg('<path d="M4 6h16M4 12h16M4 18h10"/>'),settings:svg('<circle cx="12" cy="12" r="3"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.8 5.8l1.6 1.6M16.6 16.6l1.6 1.6M18.2 5.8l-1.6 1.6M7.4 16.6l-1.6 1.6"/>'),system:svg('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>')};
- const add=(title,target,icon='',sub=false,section='')=>{const b=el('button',undefined,sub?'nav-sub':'nav-main');if(icon){const mark=el('span',undefined,'nav-icon');mark.innerHTML=icon;b.append(mark);}b.append(document.createTextNode(title));const selected=view===target&&(target!=='settings'||settingsPage===section);const parentOpen=!sub&&((target==='magazines'&&['magazines','add','publication','catalogue','search','library','manual','metadata','discover'].includes(view))||(target==='backlog'&&['backlog','cutoff'].includes(view))||(target==='queue'&&['queue','direct','irc','telegram','notifications'].includes(view))||(target==='settings'&&view==='settings')||(target==='system'&&['system','tasks','backups','updates','logs'].includes(view)));b.classList.toggle('active',selected);b.classList.toggle('active-parent',parentOpen&&!selected);b.setAttribute('aria-current',selected?'page':'false');b.onclick=()=>{document.body.classList.remove('nav-open');navigate(target,section);};nav.append(b);};
+ const add=(title,target,icon='',sub=false,section='')=>{const b=el('button',undefined,sub?'nav-sub':'nav-main');if(icon){const mark=el('span',undefined,'nav-icon');mark.innerHTML=icon;b.append(mark);}b.append(document.createTextNode(title));const selected=view===target&&(target!=='settings'||settingsPage===section);const parentOpen=!sub&&((target==='magazines'&&['magazines','add','publication','catalogue','search','library','manual','metadata','discover'].includes(view))||(target==='backlog'&&['backlog','cutoff'].includes(view))||(target==='queue'&&['queue','direct','irc','telegram','notifications'].includes(view))||(target==='settings'&&view==='settings')||(target==='system'&&['system','tasks','backups','updates','logs'].includes(view)));b.classList.toggle('active',selected);b.classList.toggle('active-parent',parentOpen&&!selected);b.setAttribute('aria-current',selected?'page':'false');b.onclick=()=>navigate(target,section);nav.append(b);};
  group('Media');
  add('Magazines','magazines',icons.magazines);if(['magazines','add','publication','catalogue','search','library','manual','metadata','discover'].includes(view)){add('Add New','add','',true);add('Issues','catalogue','',true);add('Discover','discover','',true);add('Metadata','metadata','',true);add('Search Releases','search','',true);add('Library Import','manual','',true);add('Files','library','',true);}
  add('Calendar','calendar',icons.calendar);
@@ -263,7 +365,7 @@ function buildNavigation(){
  add('Blocklist','blocklist',icons.blocklist);
  add('Metadata History','history',icons.metadata);
  divider();
- add('Settings','settings',icons.settings);if(view==='settings')for(const [key,[title]] of Object.entries(settingsSections))add(title,'settings','',true,key);
+ add('Settings','settings',icons.settings);if(view==='settings')for(const [key,title] of Object.entries(settingsSections))add(title,'settings','',true,key);
  add('System','system',icons.system);add('Status','system','',true);add('Tasks','tasks','',true);add('Backups','backups','',true);add('Updates','updates','',true);add('Logs','logs','',true);
 }
 async function tagSettings(){
@@ -289,30 +391,225 @@ async function rssSettings(){
  for(const [text,input]of [['Enable RSS Sync',enabled],['Interval (minutes)',interval]]){const label=el('label',text);label.append(input);form.append(label);}sync.type='button';sync.disabled=!settings.enabled;status.textContent='Status: '+settings.status+(settings.lastRunAt?' · Last sync: '+displayTime(settings.lastRunAt):'')+(settings.lastResults!==undefined?' · '+settings.lastResults+' results; '+settings.lastSubmitted+' submitted':'');form.append(save,sync,status);panel.append(form);pageHost.append(panel);
  form.onsubmit=async event=>{event.preventDefault();save.disabled=true;try{await api('rss',{method:'PUT',body:JSON.stringify({enabled:enabled.checked,intervalMinutes:Number(interval.value),expectedRevision:settings.revision})});await render();}catch(error){status.textContent=error.message;save.disabled=false;}};sync.onclick=async()=>{sync.disabled=true;try{await api('rss',{method:'POST',body:'{}'});status.textContent='RSS sync queued for the next worker cycle.';}catch(error){status.textContent=error.message;}finally{sync.disabled=false;}};
 }
+async function buildSettings(root,section){
+ // Do not build a hidden form (or fetch indexer inventories) for every issue on unrelated pages.
+ if(section==='media')root.append(namingPanel());
+ if(section==='indexers')root.append(connectionPanel());
+ if(section==='metadata')root.append(catalogueImportPanel(),publisherPanel());
+ if(section==='general'){
+  const status=await api('status');
+  const node=card('Import policy','Applies to imports, upgrades, duplicates and failed downloads.');
+  node.append(el('p','Torrent retention: '+status.torrentRetention),
+    el('p','Original files are never moved or deleted. Library imports use separate verified copies.'));
+  root.append(node);
+ }
+ if(['profiles','quality'].includes(section)){
+  for(const profile of (await api('profiles')).items)root.append(profileEditor(profile));
+ }
+ if(section!=='monitoring')return;
+ const [profiles,monitors,publications,editions,parents]=await Promise.all(
+  ['profiles','monitors','publications','editions','publication-monitors'].map(apiGet));
+ const titles=new Map(publications.items.map(p=>[p.id,p.document]));
+ const byEdition=new Map(parents.items.map(p=>[p.editionId,p]));
+ function summary(record,publication){
+  const node=card(record.title||record.issueId,record.status||(record.enabled?'Enabled':'Disabled'));
+  node.classList.add('monitor-card');
+  const edit=el('button','Edit monitoring');
+  edit.onclick=()=>{
+   const dialog=el('dialog'),close=el('button','Close'),before=record.revision;
+   dialog.append(monitorEditor(record,profiles.items,publication),close);
+   close.onclick=()=>dialog.close();
+   dialog.onclose=()=>{
+    dialog.remove();
+    if(node.isConnected&&record.revision!==before)render();
+   };
+   document.body.append(dialog);
+   dialog.showModal();
+   polishLayout();
+  };
+  node.append(edit);
+  root.append(node);
+ }
+ root.append(el('h2','Publication monitors'));
+ for(const edition of editions.items){
+  const pub=titles.get(edition.document.publicationId);
+  summary({editionId:edition.id,enabled:false,mode:'future',query:(pub?.aliases?.[0]||pub?.title||'').slice(0,100),
+   profileId:'magazine-pdf',intervalMinutes:360,protocol:'torrent',...byEdition.get(edition.id),
+   title:(pub?.title||'Publication')+' · '+edition.document.label},true);
+ }
+ root.append(el('h2','Issue monitors'));
+ for(const monitor of monitors.items)summary(monitor,false);
+ if(!monitors.items.length)root.append(el('p','Enable an issue from the catalogue to configure its monitor here.'));
+}
+
 async function magazineHome(root){
  const [p,e,i,j,tags]=await Promise.all(['publications','editions','issues','library','tags'].map(apiGet));
  const savedView=libraryViewPreferences(localStorage);const bar=el('div',undefined,'arr-toolbar'),filter=el('input');filter.type='search';filter.placeholder='Filter magazines';filter.setAttribute('aria-label','Filter magazines');filter.value=magazineFilter;const mode=el('select');mode.setAttribute('aria-label','View');for(const title of ['Posters','Table'])mode.append(el('option',title));const sort=el('select');sort.setAttribute('aria-label','Sort');for(const title of ['Title','Issue count'])sort.append(el('option',title));const tagFilter=el('select');tagFilter.setAttribute('aria-label','Filter by tag');const allTags=el('option','All tags');allTags.value='';tagFilter.append(allTags);for(const tag of tags.items){const option=el('option',tag.label);option.value=tag.id;tagFilter.append(option);}mode.value=savedView.mode;sort.value=savedView.sort;tagFilter.value=tags.items.some(t=>t.id===savedView.tagId)?savedView.tagId:'';const direction=el('button',savedView.descending?'Descending':'Ascending');direction.type='button';direction.setAttribute('aria-label','Sort direction');let descending=savedView.descending;bar.append(filter,mode,sort,direction,tagFilter);root.append(bar);
  const edit=el('button','Edit Magazines');edit.onclick=()=>bulkMagazineEditor(p.items,e.items);const add=el('button','Add New');add.onclick=()=>navigate('add');bar.prepend(add,edit);
  const grid=el('div',undefined,'publication-grid');const posterSelection=bindPosterSelect(grid,{onEdit:ids=>{const chosen=new Set(ids);bulkMagazineEditor(p.items.filter(item=>chosen.has(item.id)),e.items.filter(item=>chosen.has(item.document.publicationId)));}});root.append(posterSelection.bar,grid);
- const draw=()=>{grid.replaceChildren();grid.className=mode.value==='Table'?'publication-list':'publication-grid';const pubs=searchMagazines(p.items,filter.value).filter(x=>!tagFilter.value||tags.items.find(t=>t.id===tagFilter.value)?.publicationIds.includes(x.id));const count=id=>i.items.filter(x=>e.items.find(y=>y.id===x.document.editionId)?.document.publicationId===id).length;pubs.sort((a,b)=>sort.value==='Title'?a.document.title.localeCompare(b.document.title):count(a.id)-count(b.id));if(descending)pubs.reverse();for(const pub of pubs){const issues=i.items.filter(x=>e.items.find(y=>y.id===x.document.editionId)?.document.publicationId===pub.id),owned=issues.filter(x=>j.items.some(y=>y.issueId===x.id)).length;const tile=el('button',undefined,'publication-tile');tile.type='button';tile.dataset.publicationId=pub.id;const poster=el('div',undefined,'publication-poster');const cover=el('img');cover.src=appBase+'/api/v1/covers/'+encodeURIComponent(pub.id);cover.alt=pub.document.title+' cover';cover.loading='lazy';cover.onerror=()=>cover.remove();poster.append(cover);poster.append(el('small','MAGAZINE'),el('strong',pub.document.title),el('span','Browse issues'));tile.append(poster,el('strong',pub.document.title),el('span',`${owned} / ${issues.length} issues in library`));const meter=el('progress');meter.max=Math.max(1,issues.length);meter.value=owned;meter.setAttribute('aria-label',pub.document.title+' library coverage');tile.append(meter);tile.onclick=()=>{selectedPublication=pub.id;navigate('publication');};grid.append(tile);}if(mode.value==='Table'&&pubs.length){const table=el('table',undefined,'arr-table'),thead=el('thead'),head=el('tr'),tbody=el('tbody');for(const name of ['Title','Library coverage','Actions'])head.append(el('th',name));thead.append(head);for(const tile of [...grid.children]){const row=el('tr'),title=el('td'),coverage=el('td'),action=el('td');title.textContent=tile.querySelector(':scope>strong').textContent;coverage.append(tile.querySelector(':scope>span'),tile.querySelector('progress'));const open=el('button','Details');open.onclick=tile.onclick;action.append(open);row.append(title,coverage,action);tbody.append(row);}table.append(thead,tbody);grid.replaceChildren(table);enhanceTable(table);}if(!pubs.length)grid.append(el('p','No magazines match your filter.'));posterSelection.refresh();};filter.oninput=()=>{magazineFilter=filter.value;draw();};const saveView=()=>{saveLibraryViewPreferences(localStorage,{mode:mode.value,sort:sort.value,tagId:tagFilter.value,descending});draw();};mode.onchange=sort.onchange=tagFilter.onchange=saveView;direction.onclick=()=>{descending=!descending;direction.textContent=descending?'Descending':'Ascending';saveView();};draw();root.append(el('p',`${p.items.length} magazines · ${e.items.length} editions · ${i.items.length} issues`,'muted'));
+ const coverage=new Map(p.items.map(pub=>[pub.id,{owned:0,total:0}]));
+ const editionOwners=new Map(e.items.map(edition=>[edition.id,edition.document.publicationId]));
+ const imported=new Set(j.items.filter(job=>job.import?.sha256).map(job=>job.issueId));
+ for(const issue of i.items){
+  const counts=coverage.get(editionOwners.get(issue.document.editionId));
+  if(counts){counts.total++;if(imported.has(issue.id))counts.owned++;}
+ }
+ const tagsById=new Map(tags.items.map(t=>[t.id,new Set(t.publicationIds)]));
+ const draw=()=>{
+  const asTable=mode.value==='Table',tagged=tagsById.get(tagFilter.value);
+  const pubs=searchMagazines(p.items,filter.value).filter(pub=>!tagged||tagged.has(pub.id));
+  if(sort.value==='Issue count')pubs.sort((a,b)=>coverage.get(a.id).total-coverage.get(b.id).total);
+  else if(filter.value.trim())pubs.sort((a,b)=>a.document.title.localeCompare(b.document.title));
+  if(descending)pubs.reverse();
+  grid.replaceChildren();
+  grid.className=asTable?'publication-list':'publication-grid';
+  const rows=document.createDocumentFragment();
+  for(const pub of pubs){
+   const {owned,total}=coverage.get(pub.id),title=pub.document.title;
+   const meter=el('progress'),summary=el('span',owned+' / '+total+' issues in library');
+   meter.max=Math.max(1,total);
+   meter.value=owned;
+   meter.setAttribute('aria-label',title+' library coverage');
+   const open=()=>{selectedPublication=pub.id;navigate('publication');};
+   if(asTable){
+    const row=el('tr'),details=el('button','Details'),cell=el('td'),action=el('td');
+    details.onclick=open;
+    cell.append(summary,meter);
+    action.append(details);
+    row.append(el('td',title),cell,action);
+    rows.append(row);
+   }else{
+    const tile=el('article',undefined,'publication-tile'),button=el('button',undefined,'publication-open');
+    tile.dataset.publicationId=pub.id;
+    tile.dataset.title=title;
+    button.type='button';
+    button.onclick=open;
+    const poster=el('span',undefined,'publication-poster'),cover=el('img');
+    cover.src=appBase+'/api/v1/covers/'+encodeURIComponent(pub.id);
+    cover.alt='';
+    cover.loading='lazy';
+    cover.onerror=()=>cover.remove();
+    poster.setAttribute('aria-hidden','true');
+    poster.append(cover,el('strong',title));
+    button.append(poster,el('strong',title),summary,meter);
+    tile.append(button);
+    rows.append(tile);
+   }
+  }
+  if(!pubs.length){
+   const empty=el('div',undefined,'empty-library');
+   empty.append(el('h2',p.items.length?'No magazines match your filter':'Your magazine library is empty'),
+    el('p',p.items.length?'Try another title or clear your tag filter.':'Use Add New to find a title and choose which issues to monitor.'));
+   const action=el('button',p.items.length?'Clear filters':'Add a magazine','primary');
+   action.onclick=()=>{if(!p.items.length)return navigate('add');magazineFilter=filter.value=tagFilter.value='';saveView();};
+   empty.append(action);
+   grid.append(empty);
+  }else if(asTable){
+   const table=el('table',undefined,'arr-table'),thead=el('thead'),head=el('tr'),tbody=el('tbody');
+   for(const name of ['Title','Library coverage','Actions'])head.append(el('th',name));
+   thead.append(head);
+   tbody.append(rows);
+   table.append(thead,tbody);
+   grid.append(table);
+   enhanceTable(table);
+  }else grid.append(rows);
+  posterSelection.refresh();
+ };
+ edit.disabled=!e.items.length;
+ filter.oninput=()=>{magazineFilter=filter.value;draw();};const saveView=()=>{saveLibraryViewPreferences(localStorage,{mode:mode.value,sort:sort.value,tagId:tagFilter.value,descending});draw();};mode.onchange=sort.onchange=tagFilter.onchange=saveView;direction.onclick=()=>{descending=!descending;direction.textContent=descending?'Descending':'Ascending';saveView();};draw();root.append(el('p',`${p.items.length} magazines · ${e.items.length} editions · ${i.items.length} issues`,'muted'));
 }
 const apiGet=route=>api(route);
 async function magazineCalendar(root){
  const [issues,editions,pubs,library,monitors,parents,cutoffs]=await Promise.all(['issues','editions','publications','library','monitors','publication-monitors','cutoff-unmet'].map(apiGet));let options=calendarOptions();const cutoffIds=new Set(cutoffs.items.map(i=>i.issueId));
- const input=el('input');input.type='month';input.value=new Date().toISOString().slice(0,7);input.setAttribute('aria-label','Cover month');
+ const localToday=()=>{
+  const now=new Date();
+  return [now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+ };
+ const input=el('input');
  const bar=el('div',undefined,'arr-toolbar'),previous=el('button','Previous month'),today=el('button','This month'),next=el('button','Next month'),mode=el('select'),filter=el('select');mode.setAttribute('aria-label','Calendar view');filter.setAttribute('aria-label','Calendar filter');
- for(const text of ['Month','Week','Day','Agenda'])mode.append(el('option',text));for(const text of ['All','Monitored','Missing','Downloaded'])filter.append(el('option',text));mode.value=['Month','Week','Day','Agenda'].includes(localStorage.getItem('magarr-calendar-view'))?localStorage.getItem('magarr-calendar-view'):'Month';let anchor=new Date().toISOString().slice(0,10);const configureDate=()=>{const short=['Week','Day'].includes(mode.value);input.type=short?'date':'month';input.value=short?anchor:anchor.slice(0,7);previous.textContent='Previous '+(short?mode.value.toLowerCase():'month');next.textContent='Next '+(short?mode.value.toLowerCase():'month');today.textContent=short?'Today':'This month';input.setAttribute('aria-label',short?'Cover date':'Cover month');};configureDate();
+ for(const text of ['Month','Week','Day','Agenda'])mode.append(el('option',text));
+ for(const text of ['All','Monitored','Missing','Downloaded'])filter.append(el('option',text));
+ const saved=localStorage.getItem('magarr-calendar-view');
+ mode.value=['Month','Week','Day','Agenda'].includes(saved)?saved:'Month';
+ let anchor=localToday();
+ const configureDate=()=>{
+  const short=['Week','Day'].includes(mode.value);
+  input.type=short?'date':'month';
+  input.value=short?anchor:anchor.slice(0,7);
+  previous.textContent='Previous '+(short?mode.value.toLowerCase():'month');
+  next.textContent='Next '+(short?mode.value.toLowerCase():'month');
+  today.textContent=short?'Today':'This month';
+  input.setAttribute('aria-label',short?'Cover date':'Cover month');
+ };
+ configureDate();
  const basis=el('select');basis.setAttribute('aria-label','Calendar date source');for(const [value,title]of [['cover','Cover dates'],['release','Release dates']]){const option=el('option',title);option.value=value;basis.append(option);}basis.value=localStorage.getItem('magarr-calendar-basis')==='release'?'release':'cover';
  bar.append(previous,today,input,next,mode,filter,basis);root.append(bar,el('p','Cover dates retain their recorded precision. Release dates show confirmed or explicitly estimated dates only; unknown release dates are excluded.','muted'));const list=el('div');root.append(list);
- const owned=new Set(library.items.map(j=>j.issueId)),monitored=new Set(monitors.items.filter(m=>isIssueMonitored(m,parents.items.find(p=>p.editionId===m.parentEditionId))).map(m=>m.issueId));
- const label=issue=>{const edition=editions.items.find(e=>e.id===issue.document.editionId),pub=pubs.items.find(p=>p.id===edition?.document.publicationId);return {pub,title:(pub?.document.title||'Magazine')+' · '+issue.document.coverLabel};};
+ const parentById=new Map(parents.items.map(p=>[p.editionId,p]));
+ const byTitle=new Map(pubs.items.map(p=>[p.id,p]));
+ const publicationByEdition=new Map(editions.items.map(e=>[e.id,byTitle.get(e.document.publicationId)]));
+ const owned=new Set(library.items.filter(j=>j.import?.sha256).map(j=>j.issueId));
+ const monitored=new Set(monitors.items.filter(m=>isIssueMonitored(m,parentById.get(m.parentEditionId))).map(m=>m.issueId));
+ const label=issue=>{const pub=publicationByEdition.get(issue.document.editionId);return {pub,title:(pub?.document.title||'Magazine')+' · '+issue.document.coverLabel};};
  const entry=issue=>{const {pub,title}=label(issue),presentation=calendarEntryPresentation({owned:owned.has(issue.id),monitored:monitored.has(issue.id),kind:issue.document.kind,cutoffUnmet:cutoffIds.has(issue.id)},options),button=el('button',presentation.showDetails?title:pub?.document.title||'Magazine',presentation.className+(options.fullColorEvents?' calendar-full-color':''));Object.assign(button.style,presentation.style);if(presentation.showCover&&pub){const image=el('img');image.src=appBase+'/api/v1/covers/'+encodeURIComponent(pub.id);image.alt=pub.document.title+' cover';image.loading='lazy';image.onerror=()=>image.remove();button.prepend(image);}for(const marker of presentation.markers)button.append(el('small',' · '+marker));if(basis.value==='release')button.append(el('small',issue.document.releaseDateStatus==='estimated'?' · Estimated release':' · Confirmed release'));button.title=title+' · '+presentation.statusLabel;button.onclick=()=>{if(pub){selectedPublication=pub.id;navigate('publication');}};return button;};
  const draw=()=>{list.replaceChildren();if(!input.value)return;const selected=calendarIssues(issues.items,basis.value).filter(i=>options.showUnmonitored||monitored.has(i.id)).filter(i=>filter.value==='All'||filter.value==='Monitored'&&monitored.has(i.id)||filter.value==='Missing'&&!owned.has(i.id)||filter.value==='Downloaded'&&owned.has(i.id)),model=['Week','Day'].includes(mode.value)?calendarPeriod(selected,input.value,mode.value,displayPreferences().weekStart):calendarMonth(selected,input.value,displayPreferences().weekStart);
-  if(['Month','Week'].includes(mode.value)){const grid=el('div',undefined,'calendar-month');for(const day of (mode.value==='Week'?model.cells.slice(0,7).map(cell=>calendarColumnHeader(cell.date,displayPreferences())):weekDays(displayPreferences().weekStart)))grid.append(el('div',day,'calendar-weekday'));for(const cell of model.cells){const day=el('section',undefined,'calendar-day'+(cell.inMonth?'':' outside-month'));day.setAttribute('aria-label',cell.date);day.append(el('time',String(cell.day)));for(const issue of cell.issues)day.append(entry(issue));grid.append(day);}list.append(grid);}
-  else{const agenda=el('div',undefined,'calendar-list');for(const cell of model.cells.filter(c=>mode.value==='Day'||c.issues.length)){const row=el('section');row.append(el('h3',formatLongDate(cell.date,displayPreferences())));if(!cell.issues.length)row.append(el('p','No issues with an exact cover date on this day.','muted'));for(const issue of cell.issues)row.append(entry(issue));agenda.append(row);}list.append(agenda);}
-  const monthly=el('section',undefined,'calendar-monthly');monthly.append(el('h2','Month-dated issues'));for(const issue of model.monthly)monthly.append(entry(issue));if(!model.monthly.length)monthly.append(el('p','No month-dated issues match this selection.','muted'));list.append(monthly);
+  if(['Month','Week'].includes(mode.value)){
+   const grid=el('div',undefined,'calendar-month'),prefs=displayPreferences(),current=localToday();
+   for(const day of (mode.value==='Week'?model.cells.map(cell=>calendarColumnHeader(cell.date,prefs)):weekDays(prefs.weekStart)))grid.append(el('div',day,'calendar-weekday'));
+   for(const cell of model.cells){
+    const day=el('section',undefined,'calendar-day'+(cell.inMonth?'':' outside-month'));
+    day.setAttribute('aria-label',cell.date);
+    if(cell.date===current)day.setAttribute('aria-current','date');
+    const time=el('time',String(cell.day));
+    time.dateTime=cell.date;
+    if(cell.issues.length||cell.date===current)time.dataset.label=formatLongDate(cell.date,prefs);
+    day.append(time);
+    for(const issue of cell.issues)day.append(entry(issue));
+    grid.append(day);
+   }
+   list.append(grid);
+  }
+  else{
+   const agenda=el('div',undefined,'calendar-list');
+   if(mode.value==='Agenda')model.cells=model.cells.filter(cell=>cell.inMonth);
+   for(const cell of model.cells.filter(c=>mode.value==='Day'||c.issues.length)){
+    const row=el('section');
+    row.append(el('h3',formatLongDate(cell.date,displayPreferences())));
+    for(const issue of cell.issues)row.append(entry(issue));
+    agenda.append(row);
+   }
+   list.append(agenda);
+  }
+  if(model.monthly.length){
+   const monthly=el('section',undefined,'calendar-monthly');
+   monthly.append(el('h2','Month-dated issues'));
+   for(const issue of model.monthly)monthly.append(entry(issue));
+   list.append(monthly);
+  }
   if(!model.monthly.length&&!model.cells.some(c=>c.issues.length))list.prepend(el('p','No catalogued issues match this period and filter.'));
- };renderCalendarOptions(bar,{onChange:value=>{options=value;draw();}});const exportCalendar=el('a','Export calendar');exportCalendar.download='magarr-calendar.ics';exportCalendar.href=appBase+'/api/v1/calendar.ics?basis='+basis.value;exportCalendar.onclick=()=>{exportCalendar.href=appBase+'/api/v1/calendar.ics?basis='+basis.value+'&includeUnmonitored='+options.showUnmonitored;};bar.append(exportCalendar);root.append(el('p','Calendar export includes verified exact dates only. Month-only and estimated dates are omitted. External subscriptions require an authenticated client; credentials are never embedded in the URL.','muted'));input.onchange=()=>{if(input.value)anchor=input.type==='month'?input.value+'-01':input.value;draw();};filter.onchange=draw;basis.onchange=()=>{localStorage.setItem('magarr-calendar-basis',basis.value);draw();};mode.onchange=()=>{localStorage.setItem('magarr-calendar-view',mode.value);configureDate();draw();};const shift=delta=>{const date=new Date(anchor+'T12:00:00Z');if(['Week','Day'].includes(mode.value))date.setUTCDate(date.getUTCDate()+delta*(mode.value==='Week'?7:1));else{date.setUTCDate(1);date.setUTCMonth(date.getUTCMonth()+delta);}anchor=date.toISOString().slice(0,10);configureDate();draw();};previous.onclick=()=>shift(-1);next.onclick=()=>shift(1);today.onclick=()=>{anchor=new Date().toISOString().slice(0,10);configureDate();draw();};draw();
+ };
+ const exportCalendar=el('a','Export calendar');
+ exportCalendar.download='magarr-calendar.ics';
+ const setExport=()=>{exportCalendar.href=appBase+'/api/v1/calendar.ics?basis='+basis.value+'&includeUnmonitored='+options.showUnmonitored;};
+ renderCalendarOptions(bar,{onChange:value=>{options=value;setExport();draw();}});
+ setExport();
+ bar.append(exportCalendar);
+ root.append(el('p','Calendar export includes verified exact dates only. Month-only and estimated dates are omitted. External subscriptions require an authenticated client; credentials are never embedded in the URL.','muted'));
+ input.onchange=()=>{if(input.value)anchor=input.type==='month'?input.value+'-01':input.value;draw();};
+ filter.onchange=draw;
+ basis.onchange=()=>{localStorage.setItem('magarr-calendar-basis',basis.value);setExport();draw();};
+ mode.onchange=()=>{localStorage.setItem('magarr-calendar-view',mode.value);configureDate();draw();};
+ const shift=delta=>{
+  const date=new Date(anchor+'T12:00:00Z');
+  if(['Week','Day'].includes(mode.value))date.setUTCDate(date.getUTCDate()+delta*(mode.value==='Week'?7:1));
+  else{date.setUTCDate(1);date.setUTCMonth(date.getUTCMonth()+delta);}
+  anchor=date.toISOString().slice(0,10);
+  configureDate();
+  draw();
+ };
+ previous.onclick=()=>shift(-1);
+ next.onclick=()=>shift(1);
+ today.onclick=()=>{anchor=localToday();configureDate();draw();};
+ draw();
 }
 
 function compactRows(grid){
@@ -321,33 +618,74 @@ function compactRows(grid){
  for(const card of cards){const row=el('tr'),status=el('td'),title=el('td'),info=el('td'),actions=el('td');const badge=card.querySelector('.pill'),heading=card.querySelector('h2'),subtitle=card.querySelector('p');if(badge)status.append(badge);if(heading)title.append(heading);if(subtitle)info.append(subtitle);for(const button of [...card.children].filter(n=>n.tagName==='BUTTON'))actions.append(button);if(card.childElementCount){const details=el('details'),summary=el('summary','Details');details.append(summary,...card.childNodes);info.append(details);}if(view==='queue'){row.dataset.downloadJob=card.dataset.jobId;row.append(status,title,el('td',card.dataset.protocol||'—'),el('td',card.dataset.issue||'—'),el('td',card.dataset.size?(Number(card.dataset.size)/1048576).toFixed(1)+' MiB':'—'));for(const field of ['client','progress','speed','eta','state']){const cell=el('td','Loading…');cell.dataset.transferField=field;row.append(cell);}row.append(info,actions);}else if(fileTable){row.append(status,title,el('td',card.dataset.protocol||'—'),el('td',card.dataset.issue||'—'),el('td',card.dataset.size?(Number(card.dataset.size)/1048576).toFixed(1)+' MiB':'—'),el('td',card.dataset.pages||'—'),info,actions);}else row.append(status,title,info,actions);body.append(row);card.remove();}grid.append(table);enhanceTable(table);
 }
 function arrLayout(){
- document.body.dataset.view=view;buildNavigation();if(['notifications','history'].includes(view))compactRows($('content'));$('heading').textContent=view==='settings'&&settingsPage?settingsSections[settingsPage][0]:names[view];
- if(view==='catalogue'&&publicationFilter){const input=$('content').querySelector('input[type=search]');input.value=publicationFilter;input.dispatchEvent(new Event('input'));publicationFilter='';}
+ document.body.dataset.view=view;buildNavigation();if(['notifications','history'].includes(view))compactRows($('content'));$('heading').textContent=view==='settings'&&settingsPage?settingsSections[settingsPage]:names[view];
+ document.title=$('heading').textContent+' · '+instanceName;
  if(view==='settings'){
   const content=$('content'),children=[...content.children];
-  if(!settingsPage){content.replaceChildren();const grid=el('div',undefined,'settings-index');for(const [key,[title]] of Object.entries(settingsSections)){const b=el('button',undefined,'settings-tile');b.append(el('h2',title),el('p',({media:'Naming and library paths',profiles:'Document preferences and upgrade cutoffs',quality:'PDF eligibility and size limits',formats:'Preferred and rejected release terms',indexers:'Prowlarr and Usenet connectivity',clients:'Download clients and permanent sharing',sources:'Discovery and direct-download providers',metadata:'Catalogue import and publisher sources',monitoring:'Publication and issue monitoring',general:'Security and retention',ui:'Appearance and display',tags:'Organize and filter publications',connect:'Webhook notifications and delivery history',lists:'Scheduled magazine catalogue lists and exclusions'})[key]));b.onclick=()=>navigate('settings',key);grid.append(b);}content.append(grid);return;}
+  if(!settingsPage){content.replaceChildren();const grid=el('div',undefined,'settings-index');for(const [key,title] of Object.entries(settingsSections)){const b=el('button',undefined,'settings-tile');b.append(el('h2',title),el('p',({media:'Naming and library paths',profiles:'Document preferences and upgrade cutoffs',quality:'PDF eligibility and size limits',formats:'Preferred and rejected release terms',indexers:'Prowlarr and Usenet connectivity',clients:'Download clients and permanent sharing',sources:'Discovery and direct-download providers',metadata:'Catalogue import and publisher sources',monitoring:'Publication and issue monitoring',general:'Security and retention',ui:'Appearance and display',tags:'Organize and filter publications',connect:'Webhook notifications and delivery history',lists:'Scheduled magazine catalogue lists and exclusions'})[key]));b.onclick=()=>navigate('settings',key);grid.append(b);}content.append(grid);return;}
   if(settingsPage==='sources'){content.replaceChildren();const panel=card('Sources','Provider preferences and credentials are managed in the web interface.');for(const [title,target]of [['Discovery providers','discover'],['Direct download providers','direct'],['IRC transfer settings','irc'],['OPDS reader access','reader']]){const button=el('button',title);button.onclick=()=>navigate(target);panel.append(button);}const metadataLink=el('button','Magazine metadata sources');metadataLink.onclick=()=>navigate('settings','metadata');panel.append(metadataLink);content.append(panel);return;}
   if(settingsPage==='metadata'){const button=el('button','Review metadata sources and locked fields');button.onclick=()=>navigate('metadata');content.prepend(button);}
-  const wanted=settingsSections[settingsPage].slice(1);const useProfileCards=['profiles','quality'].includes(settingsPage);const hideInitialDump=['formats','tags','connect','lists'].includes(settingsPage);let monitoring=false;for(const child of children){if(child.tagName==='H2'&&/monitors/.test(child.textContent))monitoring=true;if(hideInitialDump){child.hidden=true;continue;}if(settingsPage==='clients'&&child.querySelector('h2')?.textContent==='Download service connections'){child.hidden=true;continue;}child.hidden=settingsPage==='monitoring'?!monitoring:monitoring||!(useProfileCards?child.querySelector('fieldset'):wanted.includes(child.querySelector('h2')?.textContent));}
-  if(['profiles','quality','formats'].includes(settingsPage)){for(const child of children.filter(c=>!c.hidden&&c.querySelector('fieldset'))){
- if(settingsPage==='formats'){child.querySelector('h2').textContent+=' — Release terms';for(const input of child.querySelectorAll('input')){const keep=input.id.endsWith('-preferredTerms')||input.id.endsWith('-rejectedTerms');if(keep)continue;input.hidden=true;const label=input.id?child.querySelector('label[for="'+input.id+'"]'):null;if(label)label.hidden=true;else if(input.closest('label'))input.closest('label').hidden=true;}for(const fieldset of child.querySelectorAll('fieldset'))fieldset.hidden=true;}
- else if(settingsPage==='quality'){child.querySelector('h2').textContent+=' — Size limits';for(const input of child.querySelectorAll('input')){if(input.id.endsWith('-minMiB')||input.id.endsWith('-maxMiB'))continue;input.hidden=true;const label=input.id?child.querySelector('label[for="'+input.id+'"]'):null;if(label)label.hidden=true;else if(input.closest('label'))input.closest('label').hidden=true;}for(const fieldset of child.querySelectorAll('fieldset'))fieldset.hidden=true;}
+  if(['profiles','quality'].includes(settingsPage))for(const child of children){
+ if(settingsPage==='quality'){child.querySelector('h2').textContent+=' — Size limits';for(const input of child.querySelectorAll('input')){if(input.id.endsWith('-minMiB')||input.id.endsWith('-maxMiB'))continue;input.hidden=true;const label=input.id?child.querySelector('label[for="'+input.id+'"]'):null;if(label)label.hidden=true;else if(input.closest('label'))input.closest('label').hidden=true;}for(const fieldset of child.querySelectorAll('fieldset'))fieldset.hidden=true;}
  else{const form=child.querySelector('form'),dialog=el('dialog'),close=el('button','Close'),edit=el('button','Edit profile');close.type='button';dialog.append(el('h2',child.querySelector('h2').textContent),form,close);close.onclick=()=>dialog.close();dialog.addEventListener('close',()=>dialog.remove());edit.onclick=()=>{document.body.append(dialog);dialog.showModal();polishLayout();};child.append(el('p','PDF · document preferences · upgrade cutoff'),edit);}
- }}
+ }
  if(settingsPage==='ui'){const panel=card('Style','Display preferences apply to this browser.'),select=el('select');select.setAttribute('aria-label','Theme');for(const theme of ['Dark','Light']){const o=el('option',theme);o.selected=(localStorage.getItem('magarr-theme')||'Dark')===theme;select.append(o);}select.onchange=()=>{localStorage.setItem('magarr-theme',select.value);document.body.classList.toggle('light',select.value==='Light');};panel.append(select);const density=el('select');density.setAttribute('aria-label','Table density');for(const label of ['Compact','Comfortable']){const option=el('option',label);option.selected=label===(localStorage.getItem('magarr-density')||'Compact');density.append(option);}density.onchange=()=>{localStorage.setItem('magarr-density',density.value);polishLayout();};const rows=el('select');rows.setAttribute('aria-label','Default rows per page');for(const n of [25,50,100]){const o=el('option',String(n));o.selected=String(n)===(localStorage.getItem('magarr-page-size')||'25');rows.append(o);}rows.onchange=()=>localStorage.setItem('magarr-page-size',rows.value);panel.append(el('label','Table density'),density,el('label','Default rows per page'),rows);addDisplayPreferences(panel);content.append(panel);}
  }
  if(['catalogue','backlog','cutoff','library','queue','acquisitions','search'].includes(view))document.querySelectorAll('#content .grid').forEach(grid=>{grid.classList.add('arr-rows');compactRows(grid);});
 }
 document.body.classList.toggle('light',localStorage.getItem('magarr-theme')==='Light');
-const topbar=el('header',undefined,'topbar');topbar.setAttribute('aria-label','Application');const menu=el('button','☰','sidebar-toggle');menu.type='button';menu.setAttribute('aria-label','Menu');menu.onclick=()=>document.body.classList.toggle('nav-open');const logo=el('a',undefined,'top-logo');const logoImage=el('img');logoImage.src=appBase+'/magarr-icon.png';logoImage.alt='';logoImage.width=24;logoImage.height=24;const brandName=el('span',instanceName,'brand-name');logo.append(logoImage,brandName);logo.title=instanceName;logo.href='#magazines';logo.onclick=e=>{e.preventDefault();navigate('magazines');};const globalSearch=el('input');globalSearch.type='search';globalSearch.placeholder='Search magazines';globalSearch.setAttribute('aria-label','Global magazine search');const searchBox=el('div',undefined,'global-magazine-search'),suggestions=el('div',undefined,'magazine-search-results');suggestions.id='magazine-search-results';searchBox.append(globalSearch,suggestions);const globalMagazineSearch=attachMagazineSearch({input:globalSearch,popup:suggestions,isAuthenticated:()=>authenticated,load:async query=>{const local=(await api('publications')).items;let result;try{const responses=await Promise.allSettled([api('publication-discovery?query='+encodeURIComponent(query)),api('metadata-sources/identity?query='+encodeURIComponent(query))]);if(responses.every(r=>r.status==='rejected'))throw Error('Title sources unavailable');result=responses[0].status==='fulfilled'?responses[0].value:{items:[],partialFailure:true};if(responses[1].status==='fulfilled'){const seen=new Set(result.items.map(item=>normalizeMagazineName(item.title)));result={...result,items:[...result.items,...responses[1].value.items.filter(item=>!seen.has(normalizeMagazineName(item.title))).map(item=>({id:item.id,title:item.title,source:'Wikidata',sourceUrl:item.sourceUrl,aliases:item.aliases||[],coverage:'Identity candidate; review edition and source before adding.'}))]};}else result.partialFailure=true;}catch(error){if(!authenticated)throw error;return {items:local,warnings:['External title search is unavailable; showing library matches only.']};}const existing=new Set(local.flatMap(record=>[record.document.title,...(record.document.aliases||[])].map(normalizeMagazineName)));return {items:[...local,...result.items.filter(item=>!existing.has(normalizeMagazineName(item.title))).map(item=>({...item,discovery:true,candidate:item,document:{title:item.title,aliases:item.aliases||[]}}))],warnings:result.partialFailure?['Some magazine sources did not respond; results may be incomplete.']:[]};},select:record=>{const plan=guidedAddPlan(record);if(plan.action==='guided-add')openMagazineAdd({api,candidate:plan.candidate,query:globalSearch.value||plan.candidate.title,onAdded:result=>{selectedPublication=result.publicationId;navigate('publication');}});else if(plan.action==='open'){selectedPublication=plan.publicationId;navigate('publication');}}});const topTools=el('div',undefined,'top-tools');topTools.append(el('span','Personal beta','top-status'));topbar.append(menu,logo,searchBox,topTools);document.body.prepend(topbar);buildNavigation();$('heading').textContent=names[view];
-window.addEventListener('hashchange',()=>{const [next,section='']=location.hash.slice(1).split('/');if(names[next]&&(next!==view||section!==settingsPage)){view=next;settingsPage=Object.hasOwn(settingsSections,section)?section:'';buildNavigation();render();}});
-const [initialView,initialSection='']=location.hash.slice(1).split('/');if(names[initialView]){view=initialView;settingsPage=Object.hasOwn(settingsSections,initialSection)?initialSection:'';buildNavigation();}
+const topbar=el('header',undefined,'topbar');topbar.setAttribute('aria-label','Application');const menu=el('button','☰','sidebar-toggle');menu.type='button';menu.setAttribute('aria-label','Menu');const logo=el('a',undefined,'top-logo');const logoImage=el('img');logoImage.src=appBase+'/magarr-icon.png';logoImage.alt='';logoImage.width=24;logoImage.height=24;const brandName=el('span',instanceName,'brand-name');logo.append(logoImage,brandName);logo.title=instanceName;logo.href='#magazines';logo.onclick=e=>{e.preventDefault();navigate('magazines');};const globalSearch=el('input');globalSearch.type='search';globalSearch.placeholder='Search magazines';globalSearch.setAttribute('aria-label','Global magazine search');const searchBox=el('div',undefined,'global-magazine-search'),suggestions=el('div',undefined,'magazine-search-results');suggestions.id='magazine-search-results';searchBox.append(globalSearch,suggestions);const globalMagazineSearch=attachMagazineSearch({input:globalSearch,popup:suggestions,isAuthenticated:()=>authenticated,load:async (query,preview)=>{
+ const local=(await api('publications')).items;
+ preview(local);
+ let result;try{const responses=await Promise.allSettled([api('publication-discovery?query='+encodeURIComponent(query)),api('metadata-sources/identity?query='+encodeURIComponent(query))]);if(responses.every(r=>r.status==='rejected'))throw Error('Title sources unavailable');result=responses[0].status==='fulfilled'?responses[0].value:{items:[],partialFailure:true};if(responses[1].status==='fulfilled'){const seen=new Set(result.items.map(item=>normalizeMagazineName(item.title)));result={...result,items:[...result.items,...responses[1].value.items.filter(item=>!seen.has(normalizeMagazineName(item.title))).map(item=>({id:item.id,title:item.title,source:'Wikidata',sourceUrl:item.sourceUrl,aliases:item.aliases||[],coverage:'Identity candidate; review edition and source before adding.'}))]};}else result.partialFailure=true;}catch(error){if(!authenticated)throw error;return {items:local,warnings:['External title search is unavailable; showing library matches only.']};}const existing=new Set(local.flatMap(record=>[record.document.title,...(record.document.aliases||[])].map(normalizeMagazineName)));return {items:[...local,...result.items.filter(item=>!existing.has(normalizeMagazineName(item.title))).map(item=>({...item,discovery:true,candidate:item,document:{title:item.title,aliases:item.aliases||[]}}))],warnings:result.partialFailure?['Some magazine sources did not respond; results may be incomplete.']:[]};},select:record=>{const plan=guidedAddPlan(record);if(plan.action==='guided-add')openMagazineAdd({api,candidate:plan.candidate,query:globalSearch.value||plan.candidate.title,onAdded:result=>{selectedPublication=result.publicationId;navigate('publication');}});else if(plan.action==='open'){selectedPublication=plan.publicationId;navigate('publication');}}});const topTools=el('div',undefined,'top-tools');topTools.append(el('span','Beta','top-status'));topbar.append(menu,logo,searchBox,topTools);document.body.prepend(topbar);buildNavigation();$('heading').textContent=names[view];
+const mobile=matchMedia('(max-width:760px)');
+const sidebar=$('sidebar'),main=document.querySelector('main');
+menu.setAttribute('aria-controls','sidebar');
+function showNavigation(open){
+ const expanded=mobile.matches&&open;
+ document.body.classList.toggle('nav-open',expanded);
+ menu.setAttribute('aria-expanded',String(expanded));
+ sidebar.inert=mobile.matches&&!expanded;
+ main.inert=expanded;
+ if(expanded)sidebar.querySelector('[aria-current=page],.active-parent')?.focus();
+}
+showNavigation(false);
+menu.onclick=()=>showNavigation(!document.body.classList.contains('nav-open'));
+mobile.addEventListener('change',()=>showNavigation(false));
+$('nav-backdrop').onclick=()=>{showNavigation(false);menu.focus();};
+sidebar.addEventListener('click',event=>{
+ if(event.target.closest('button')&&mobile.matches){showNavigation(false);$('heading').focus();}
+},true);
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&document.body.classList.contains('nav-open')){
+  showNavigation(false);
+  menu.focus();
+ }
+});
+document.addEventListener('focusin',event=>{
+ if(document.body.classList.contains('nav-open')&&!sidebar.contains(event.target)&&event.target!==menu)showNavigation(false);
+});
+function readRoute(){
+ showNavigation(false);
+ const [route,segment='']=location.hash.slice(1).split('/');
+ const next=Object.hasOwn(names,route)?route:'magazines';
+ const section=next==='settings'&&Object.hasOwn(settingsSections,segment)?segment:'';
+ const publication=next==='publication'&&/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(segment)?segment:selectedPublication;
+ if(next===view&&section===settingsPage&&publication===selectedPublication)return;
+ selectedPublication=publication;
+ view=next;
+ settingsPage=section;
+ buildNavigation();
+ render();
+}
+let selectedPublication=sessionStorage.getItem('magarr-publication')||'';
+window.addEventListener('hashchange',readRoute);
+readRoute();
 // Restore the HttpOnly browser session without exposing its token to JavaScript.
 (async()=>{try{const response=await fetch(appBase+"/api/v1/session",{credentials:"same-origin"});if(loginAttempted)return;if(response.ok){authenticated=true;await render();}else clearSession();}catch{if(!loginAttempted)clearSession();}})();
 
 
 let releaseQuery='';
-let selectedPublication=sessionStorage.getItem('magarr-publication')||'';
 function editCatalogueRecord(record,publicationId=null){
  const isEdition=!!publicationId,dialog=el('dialog',undefined,'bulk-editor'),form=el('form'),inputs={},fields=isEdition?[['label','Edition name'],['language','Language code'],['market','Market']]:[['title','Title'],['publisher','Publisher'],['aliases','Aliases (comma separated)']];
  for(const [key,title]of fields){const label=el('label',title),input=el('input');input.value=key==='aliases'?(record?.document.aliases||[]).join(', '):record?.document[key]||'';input.required=['title','label','language'].includes(key);input.maxLength=key==='aliases'?1000:200;label.append(input);inputs[key]=input;form.append(label);}
@@ -360,10 +698,78 @@ function editCatalogueRecord(record,publicationId=null){
 }
 async function publicationDetails(root){
  const requestedPublication=selectedPublication,pageSequence=renderSequence;const [pubs,editions,issues,library,publicationMonitors,issueMonitors,cutoffs]=await Promise.all(['publications','editions','issues','library','publication-monitors','monitors','cutoff-unmet'].map(apiGet));if(pageSequence!==renderSequence)return;const cutoffIds=new Set(cutoffs.items.filter(i=>i.status==='Cutoff unmet').map(i=>i.issueId));const pub=requestedPublication?pubs.items.find(p=>p.id===requestedPublication):pubs.items[0];if(!pub){root.append(el('p','This magazine is no longer in the catalogue. Return to Magazines to select another.'));return;}selectedPublication=pub.id;sessionStorage.setItem('magarr-publication',pub.id);
- const hero=el('div',undefined,'publication-detail'),image=el('img');image.src=appBase+'/api/v1/covers/'+encodeURIComponent(pub.id);image.alt=pub.document.title+' cover';image.onerror=()=>image.remove();const info=el('div');info.append(el('h2',pub.document.title),el('p',pub.document.publisher||'Publisher not recorded'),el('p',(pub.document.aliases||[]).join(' · '),'muted'));const metadataButton=el('button','Metadata sources');metadataButton.onclick=()=>navigate('metadata');info.append(metadataButton);const edit=el('button','Manage issues');edit.onclick=()=>{publicationFilter=pub.document.title;navigate('catalogue');};const editionsForPub=editions.items.filter(e=>e.document.publicationId===pub.id);info.append(el('p',editionsForPub.map(e=>e.document.label).join(' · '),'muted'),el('p',publicationMonitors.items.some(m=>m.enabled&&editionsForPub.some(e=>e.id===m.editionId))?'Monitored':'Not monitored'));const search=el('button','Search releases');search.onclick=()=>{releaseQuery=pub.document.title;navigate('search');};const addIssue=el('button','Add issue');addIssue.onclick=()=>catalogueEditor(editionsForPub);const editPublication=el('button','Edit publication'),addEdition=el('button','Add edition');editPublication.onclick=()=>editCatalogueRecord(pub);addEdition.onclick=()=>editCatalogueRecord(null,pub.id);info.append(editPublication,addEdition,edit,addIssue,search);for(const edition of editionsForPub){const editEdition=el('button','Edit '+edition.document.label);editEdition.onclick=()=>editCatalogueRecord(edition,pub.id);info.append(editEdition);}hero.append(image,info);root.append(hero);await renderRootFolders(root,api,{publicationId:pub.id});const coverage=await api('metadata-coverage?publicationId='+encodeURIComponent(pub.id)),coveragePanel=card('Metadata coverage',coverage.notice);coveragePanel.append(el('p','Sources: '+(coverage.sourceProviders.join(', ')||'No sourced records')),el('p','Latest catalogued issue: '+(coverage.latestCataloguedIssue?.coverLabel||'None')),el('p',coverage.bindings?.length?'Edition-specific refresh configuration is shown below.':coverage.automaticRefresh.supported?'Publisher refresh: '+(coverage.automaticRefresh.enabled?'daily while monitored':'not scheduled')+' · Last success: '+(coverage.automaticRefresh.lastSuccessAt?displayTime(coverage.automaticRefresh.lastSuccessAt):'Not checked'):'Automatic latest-issue updates: no publisher adapter'));for(const binding of coverage.bindings||[]){coveragePanel.append(el('p',binding.provider+' · '+(binding.completed?'Completed; refresh paused':binding.scheduled?'Scheduled':'Manual')+' · '+(binding.autoApply?'Reviewed automatic additions':'Review before import')+' · Last checked: '+(binding.lastCheckedAt?displayTime(binding.lastCheckedAt):'Never')),el('p',binding.coverage,'muted'));for(const archive of binding.archives||[])coveragePanel.append(el('p',archive.cachedIssues+' '+archive.kind+' back-issue records cached across '+archive.cachedPages+' pages'+(archive.sourceTotal===null?'':'; source total '+archive.sourceTotal)+'. '+(archive.sourceTraversalComplete?'Advertised archive exhausted.':'Archive traversal in progress.')+' Full publication history remains unverified.','muted'));if(binding.lastError)coveragePanel.append(el('p','Source error: '+binding.lastError.code));}for(const forecast of coverage.forecasts||[])if(forecast.status==='estimated')coveragePanel.append(el('p',forecast.edition+': estimated next cover period '+forecast.expectedCoverPeriod.start+' to '+forecast.expectedCoverPeriod.end+'. This is not a confirmed issue or release date.','muted'));const sourceSettings=el('button','Configure metadata sources');sourceSettings.onclick=()=>navigate('settings','metadata');coveragePanel.append(sourceSettings);root.append(coveragePanel);
- renderPublicationActions(info,{publicationId:pub.id,issues:issues.items.filter(i=>editionsForPub.some(e=>e.id===i.document.editionId)),bindings:coverage.bindings,api,onExpand:open=>{for(const d of $('content').querySelectorAll('.publication-detail~details'))d.open=open;},onHistory:async publicationId=>{const dialog=el('dialog',undefined,'bulk-editor'),close=el('button','Close');close.type='button';close.onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();dialog.append(el('h2',pub.document.title+' — History'),close);document.body.append(dialog);dialog.showModal();await renderAcquisitionHistory(dialog,api,{publicationId});},onMonitoring:async()=>{const profiles=await api('profiles'),dialog=el('dialog',undefined,'bulk-editor'),close=el('button','Close');close.type='button';close.onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();dialog.append(el('h2',pub.document.title+' — Monitoring'),close);for(const edition of editionsForPub){const existing=publicationMonitors.items.find(m=>m.editionId===edition.id);dialog.append(monitorEditor({editionId:edition.id,enabled:false,mode:'future',query:pub.document.title,profileId:'magazine-pdf',intervalMinutes:360,protocol:'auto',...existing,title:edition.document.label},profiles.items,true));}document.body.append(dialog);dialog.showModal();}});
- const relevant=issues.items.filter(i=>editions.items.find(e=>e.id===i.document.editionId)?.document.publicationId===pub.id);const years=[...new Set(relevant.map(i=>i.document.coverDate?.slice(0,4)||'Undated'))].sort((a,b)=>a==='Undated'?1:b==='Undated'?-1:b.localeCompare(a));
- for(const year of years){const section=el('details');section.open=yearGroupExpanded(year,years,displayPreferences());section.append(el('summary',year+' · '+relevant.filter(i=>(i.document.coverDate?.slice(0,4)||'Undated')===year).length+' issues'));const yearActions=el('div');section.append(yearActions);const verifiedMetadata=['publisher-verified','user-verified'];renderYearGroupActions(yearActions,{year,api,onChanged:()=>render(),issues:relevant.filter(i=>(i.document.coverDate?.slice(0,4)||'Undated')===year).map(issue=>{const current=issueMonitors.items.find(m=>m.issueId===issue.id),parent=publicationMonitors.items.find(m=>m.editionId===issue.document.editionId),downloaded=library.items.some(j=>j.issueId===issue.id);return {...issue,publicationTitle:pub.document.title,monitor:current||null,publicationMonitor:parent||null,monitored:isIssueMonitored(current,parent),metadataStatus:issue.document.status,status:downloaded?'available':verifiedMetadata.includes(issue.document.status)?'missing':'metadata-review'};})});const table=el('table',undefined,'arr-table'),head=el('tr');for(const h of ['Issue','Cover label','Edition','Status','Actions'])head.append(el('th',h));const thead=el('thead');thead.append(head);table.append(thead);const tbody=el('tbody');for(const issue of relevant.filter(i=>(i.document.coverDate?.slice(0,4)||'Undated')===year)){const row=el('tr'),edition=editions.items.find(e=>e.id===issue.document.editionId);for(const v of [issue.document.number||'—',issue.document.coverLabel,edition?.document.label||'Unknown',library.items.some(j=>j.issueId===issue.id)?'Downloaded':'Missing'])row.append(el('td',v));const actions=el('td'),current=issueMonitors.items.find(m=>m.issueId===issue.id),parent=publicationMonitors.items.find(m=>m.editionId===issue.document.editionId),effective=isIssueMonitored(current,parent);actions.append(renderIssueActions({issue,monitor:current,publicationMonitor:parent,monitored:effective,publicationTitle:pub.document.title,files:library.items.filter(j=>j.issueId===issue.id),upgradeAvailable:cutoffIds.has(issue.id),onQueueUpgradeSearch:input=>api('monitors/search-upgrades',{method:'POST',body:JSON.stringify(input)}),onMonitor:input=>api('monitors',{method:'PUT',body:JSON.stringify(input)}),onQueueSearch:input=>api('monitors/search',{method:'POST',body:JSON.stringify(input)}),onInteractiveSearch:input=>{releaseSearchContext=input;releaseQuery=input.query;navigate('search');},onEditMetadata:record=>openIssueCorrection(record,pub.document.title,edition?.document.label||''),onFileDate:issueId=>api('file-date',{method:'POST',body:JSON.stringify({issueId})}),onChanged:()=>render()}));row.append(actions);tbody.append(row);}table.append(tbody);section.append(table);root.append(section);enhanceTable(table);}
+ const hero=el('div',undefined,'publication-detail'),image=el('img');image.src=appBase+'/api/v1/covers/'+encodeURIComponent(pub.id);image.alt=pub.document.title+' cover';image.onerror=()=>image.remove();const info=el('div');info.append(el('h2',pub.document.title),el('p',pub.document.publisher||'Publisher not recorded'),el('p',(pub.document.aliases||[]).join(' · '),'muted'));const metadataButton=el('button','Metadata sources');metadataButton.onclick=()=>navigate('metadata');info.append(metadataButton);const edit=el('button','Manage issues');edit.onclick=()=>{publicationFilter=pub.document.title;navigate('catalogue');};const editionsForPub=editions.items.filter(e=>e.document.publicationId===pub.id);
+ const byEdition=new Map(editionsForPub.map(e=>[e.id,e]));
+ const relevant=issues.items.filter(i=>byEdition.has(i.document.editionId));
+ const byParent=new Map(publicationMonitors.items.map(m=>[m.editionId,m]));
+ const byIssue=new Map(issueMonitors.items.map(m=>[m.issueId,m]));
+ const files=new Map();
+ for(const job of library.items){
+  if(!job.import?.sha256)continue;
+  if(!files.has(job.issueId))files.set(job.issueId,[]);
+  files.get(job.issueId).push(job);
+ }
+ info.append(el('p',editionsForPub.map(e=>e.document.label).join(' · '),'muted'),el('p',publicationMonitors.items.some(m=>m.enabled&&editionsForPub.some(e=>e.id===m.editionId))?'Monitored':'Not monitored'));const search=el('button','Search releases');search.onclick=()=>{releaseQuery=pub.document.title;navigate('search');};const addIssue=el('button','Add issue');addIssue.onclick=()=>catalogueEditor(editionsForPub);const editPublication=el('button','Edit publication'),addEdition=el('button','Add edition');editPublication.onclick=()=>editCatalogueRecord(pub);addEdition.onclick=()=>editCatalogueRecord(null,pub.id);info.append(editPublication,addEdition,edit,addIssue,search);for(const edition of editionsForPub){const editEdition=el('button','Edit '+edition.document.label);editEdition.onclick=()=>editCatalogueRecord(edition,pub.id);info.append(editEdition);}hero.append(image,info);root.append(hero);
+ const [coverage]=await Promise.all([
+  api('metadata-coverage?publicationId='+encodeURIComponent(pub.id)),
+  renderRootFolders(root,api,{publicationId:pub.id})
+ ]);
+ if(pageSequence!==renderSequence)return;
+ const coveragePanel=card('Metadata coverage',coverage.notice);coveragePanel.append(el('p','Sources: '+(coverage.sourceProviders.join(', ')||'No sourced records')),el('p','Latest catalogued issue: '+(coverage.latestCataloguedIssue?.coverLabel||'None')),el('p',coverage.bindings?.length?'Edition-specific refresh configuration is shown below.':coverage.automaticRefresh.supported?'Publisher refresh: '+(coverage.automaticRefresh.enabled?'daily while monitored':'not scheduled')+' · Last success: '+(coverage.automaticRefresh.lastSuccessAt?displayTime(coverage.automaticRefresh.lastSuccessAt):'Not checked'):'Automatic latest-issue updates: no publisher adapter'));for(const binding of coverage.bindings||[]){coveragePanel.append(el('p',binding.provider+' · '+(binding.completed?'Completed; refresh paused':binding.scheduled?'Scheduled':'Manual')+' · '+(binding.autoApply?'Reviewed automatic additions':'Review before import')+' · Last checked: '+(binding.lastCheckedAt?displayTime(binding.lastCheckedAt):'Never')),el('p',binding.coverage,'muted'));for(const archive of binding.archives||[])coveragePanel.append(el('p',archive.cachedIssues+' '+archive.kind+' back-issue records cached across '+archive.cachedPages+' pages'+(archive.sourceTotal===null?'':'; source total '+archive.sourceTotal)+'. '+(archive.sourceTraversalComplete?'Advertised archive exhausted.':'Archive traversal in progress.')+' Full publication history remains unverified.','muted'));if(binding.lastError)coveragePanel.append(el('p','Source error: '+binding.lastError.code));}for(const forecast of coverage.forecasts||[])if(forecast.status==='estimated')coveragePanel.append(el('p',forecast.edition+': estimated next cover period '+forecast.expectedCoverPeriod.start+' to '+forecast.expectedCoverPeriod.end+'. This is not a confirmed issue or release date.','muted'));const sourceSettings=el('button','Configure metadata sources');sourceSettings.onclick=()=>navigate('settings','metadata');coveragePanel.append(sourceSettings);root.append(coveragePanel);
+ renderPublicationActions(info,{publicationId:pub.id,issues:relevant,bindings:coverage.bindings,api,onExpand:open=>{for(const d of $('content').querySelectorAll('.publication-detail~details'))d.open=open;},onHistory:async publicationId=>{const dialog=el('dialog',undefined,'bulk-editor'),close=el('button','Close');close.type='button';close.onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();dialog.append(el('h2',pub.document.title+' — History'),close);document.body.append(dialog);dialog.showModal();await renderAcquisitionHistory(dialog,api,{publicationId});},onMonitoring:async()=>{const profiles=await api('profiles');if(pageSequence!==renderSequence)return;const dialog=el('dialog',undefined,'bulk-editor'),close=el('button','Close');close.type='button';close.onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();dialog.append(el('h2',pub.document.title+' — Monitoring'),close);for(const edition of editionsForPub){const existing=publicationMonitors.items.find(m=>m.editionId===edition.id);dialog.append(monitorEditor({editionId:edition.id,enabled:false,mode:'future',query:pub.document.title,profileId:'magazine-pdf',intervalMinutes:360,protocol:'auto',...existing,title:edition.document.label},profiles.items,true));}document.body.append(dialog);dialog.showModal();}});
+ const groups=new Map();
+ for(const issue of relevant){
+  const year=issue.document.coverDate?.slice(0,4)||'Undated';
+  if(!groups.has(year))groups.set(year,[]);
+  groups.get(year).push(issue);
+ }
+ if(!groups.size)root.append(el('p','No issues catalogued yet. Use Add issue or configure metadata sources.','muted'));
+ const years=[...groups.keys()].sort((a,b)=>a==='Undated'?1:b==='Undated'?-1:b.localeCompare(a));
+ const prefs=displayPreferences();
+ for(const year of years){
+  const section=el('details'),group=groups.get(year);
+  section.append(el('summary',year+' · '+group.length+(group.length===1?' issue':' issues')));
+  root.append(section);
+  const populate=()=>{
+   if(!section.open||section.childElementCount>1||pageSequence!==renderSequence)return;
+   const yearActions=el('div'),table=el('table',undefined,'arr-table'),head=el('tr'),thead=el('thead'),tbody=el('tbody');
+   section.append(yearActions);
+   for(const h of ['Issue','Cover label','Edition','Status','Actions'])head.append(el('th',h));
+   thead.append(head);
+   table.append(thead,tbody);
+   const yearIssues=[];
+   for(const issue of group){
+    const edition=byEdition.get(issue.document.editionId),monitor=byIssue.get(issue.id),parent=byParent.get(edition.id);
+    const monitored=isIssueMonitored(monitor,parent),copies=files.get(issue.id)||[];
+    const verified=['publisher-verified','user-verified'].includes(issue.document.status);
+    const status=copies.length?'available':verified?'missing':'metadata-review';
+    yearIssues.push({...issue,publicationTitle:pub.document.title,monitor:monitor||null,publicationMonitor:parent||null,
+      monitored,metadataStatus:issue.document.status,status});
+    const row=el('tr'),actions=el('td');
+    for(const value of [issue.document.number||'—',issue.document.coverLabel,edition.document.label,
+      copies.length?'Downloaded':verified?'Missing':'Metadata review'])row.append(el('td',value));
+    actions.append(renderIssueActions({
+     issue,monitor,publicationMonitor:parent,monitored,publicationTitle:pub.document.title,files:copies,
+     upgradeAvailable:cutoffIds.has(issue.id),
+     onQueueUpgradeSearch:input=>api('monitors/search-upgrades',{method:'POST',body:JSON.stringify(input)}),
+     onMonitor:input=>api('monitors',{method:'PUT',body:JSON.stringify(input)}),
+     onQueueSearch:input=>api('monitors/search',{method:'POST',body:JSON.stringify(input)}),
+     onInteractiveSearch:input=>{releaseSearchContext=input;releaseQuery=input.query;navigate('search');},
+     onEditMetadata:record=>openIssueCorrection(record,pub.document.title,edition.document.label),
+     onFileDate:issueId=>api('file-date',{method:'POST',body:JSON.stringify({issueId})}),
+     onChanged:()=>{if(pageSequence===renderSequence)return render();}
+    }));
+    row.append(actions);
+    tbody.append(row);
+   }
+   renderYearGroupActions(yearActions,{year,api,onChanged:()=>render(),issues:yearIssues});
+   section.append(table);
+   enhanceTable(table,'year-'+year);
+  };
+  section.ontoggle=populate;
+  section.open=yearGroupExpanded(year,years,prefs);
+  populate();
+ }
 }
 async function editableSettings(section){
  const pageHost=$('content'),pageSequence=renderSequence;
@@ -400,7 +806,7 @@ async function editableSettings(section){
 }
 
 const enhancedTables=new WeakMap();
-function enhanceTable(table){const saved=Number(localStorage.getItem('magarr-page-size'));let filters=[];if(['queue','acquisitions','library'].includes(view))filters=['torrent','usenet','manual'].map(id=>({id,label:id==='usenet'?'Usenet':id==='torrent'?'Torrent':'Manual imports',predicate:row=>row.cells[2]?.textContent.toLowerCase()===id}));if(view==='publication')filters=['downloaded','missing'].map(id=>({id,label:id==='downloaded'?'Downloaded':'Missing',predicate:row=>row.cells[3]?.textContent.toLowerCase()===id}));const controller=enhancePersistentTable(table,{viewId:view+':'+(settingsPage||'')+':table',defaultPageSize:[10,25,50,100].includes(saved)?saved:25,filters});if(controller)enhancedTables.set(table,controller);return controller;}
+function enhanceTable(table,key='table'){const saved=Number(localStorage.getItem('magarr-page-size'));let filters=[];if(['queue','acquisitions','library'].includes(view))filters=['torrent','usenet','manual'].map(id=>({id,label:id==='usenet'?'Usenet':id==='torrent'?'Torrent':'Manual imports',predicate:row=>row.cells[2]?.textContent.toLowerCase()===id}));if(view==='publication')filters=['downloaded','missing','metadata review'].map(id=>({id:id.replace(' ','-'),label:id[0].toUpperCase()+id.slice(1),predicate:row=>row.cells[3]?.textContent.toLowerCase()===id}));const controller=enhancePersistentTable(table,{viewId:view+':'+(settingsPage||'')+':'+key,defaultPageSize:[10,25,50,100].includes(saved)?saved:25,filters});if(controller)enhancedTables.set(table,controller);return controller;}
 
 function addDisplayPreferences(panel){
  const current=displayPreferences(),form=el('form');form.append(el('h3','Dates and accessibility'));
@@ -424,7 +830,6 @@ function polishLayout(){
   }
  }
  if(view==='settings'){
-  if(settingsPage==='monitoring')for(const card of document.querySelectorAll('#content>.card:not([hidden])')){const form=card.querySelector('form');if(!form||card.classList.contains('monitor-card')||card.querySelector('h2')?.textContent==='RSS Sync')continue;card.classList.add('monitor-card');const dialog=el('dialog'),close=el('button','Close'),edit=el('button','Edit monitoring');close.type='button';dialog.append(el('h2',card.querySelector('h2').textContent),form,close);close.onclick=()=>dialog.close();dialog.addEventListener('close',()=>dialog.remove());edit.onclick=()=>{document.body.append(dialog);dialog.showModal();};card.append(edit);}
   for(const group of document.querySelectorAll('#content>article>form>fieldset')){
    if(group.dataset.arrStyled)continue;group.dataset.arrStyled='true';const legend=group.querySelector('legend'),title=({qbittorrent:'qBittorrent',sabnzbd:'SABnzbd',prowlarr:'Prowlarr',newznab:'Newznab'})[legend?.textContent];if(!title)continue;
    const details=el('details',undefined,'provider-settings'),summary=el('summary',title),enabled=group.querySelector('input[type=checkbox]');details.append(summary,el('p',enabled?.checked?'Custom connection configured':'Connection disabled','muted'));const body=el('div');for(const child of [...group.children])if(child!==legend)body.append(child);const advanced=el('details'),summaryAdvanced=el('summary','Advanced credential references');advanced.append(summaryAdvanced);for(const input of body.querySelectorAll('[data-config-key$=Env]')){const row=input.closest('.form-row')||input.closest('label');if(row)advanced.append(row);}body.append(advanced);details.append(body);group.replaceWith(details);
@@ -566,13 +971,105 @@ async function customFormatSettings(){
  }
 }
 
-async function libraryScanControls(){
- const pageHost=$('content'),pageSequence=renderSequence;
- const panel=card('Refresh & Scan','Checks library files against their saved SHA-256 hashes and lists untracked documents. Identify reads the filename, ISBN or ISSN, PDF title, and page count. A file is registered only when two of those agree, or a unique ISBN matches. Everything else stays for review. Files are not moved.'),scan=el('button','Refresh & Scan'),identify=el('button','Identify untracked files'),refresh=el('button','Refresh results'),status=el('p'),results=el('div');status.setAttribute('role','status');panel.append(scan,identify,refresh,status,results);pageHost.append(panel);
- const issues=(await api('issues')).items;
- const draw=data=>{scan.disabled=data.state==='running';status.textContent=data.state+(data.completedAt?' · '+displayTime(data.completedAt):'')+(data.truncated||data.resultsTruncated?' · Scan limit reached; some files were not checked.':'');results.replaceChildren();if(!data.items.length)return;const table=el('table',undefined,'arr-table'),head=el('thead'),tr=el('tr'),body=el('tbody');for(const name of ['File','Issue','Status','Registration'])tr.append(el('th',name));head.append(tr);for(const item of data.items){const row=el('tr');for(const value of [item.relativePath||'Outside current library',item.issueId||'Unassigned',item.status])row.append(el('td',value));const actions=el('td');if(item.status==='untracked'||item.status==='identified'){if(item.proposal)actions.append(el('p',`${item.proposal.registered?'Registered':'Needs review'}: ${(item.proposal.reasons||[]).join(', ')||item.proposal.decision}`));}if(item.status==='untracked'){const select=el('select'),empty=el('option','Select verified issue');empty.value='';select.append(empty);for(const issue of issues){const option=el('option',issue.id+' · '+issue.document.coverLabel);option.value=issue.id;select.append(option);}const confirm=el('input');confirm.type='checkbox';const label=el('label',' I verified this file’s issue identity');label.prepend(confirm);const register=el('button','Register existing file');register.onclick=async()=>{if(!select.value||!confirm.checked)return;register.disabled=true;try{await api('library/register',{method:'POST',body:JSON.stringify({relativePath:item.relativePath,rootFolderId:item.rootFolderId,issueId:select.value,confirmed:true})});actions.replaceChildren(el('span','Registered; file unchanged.'));}catch(error){status.textContent=error.message;register.disabled=false;}};actions.append(select,label,register);}row.append(actions);body.append(row);}table.append(head,body);results.append(table);enhanceTable(table);};
- refresh.onclick=async()=>{try{draw(await api('library/scan'));}catch(error){status.textContent=error.message;}};scan.onclick=async()=>{scan.disabled=true;try{draw(await api('library/scan',{method:'POST'}));}catch(error){status.textContent=error.message;scan.disabled=false;}};
- let identifying=false;identify.onclick=async()=>{if(identifying){identifying=false;identify.textContent='Stopping…';return;}identifying=true;identify.textContent='Stop identification';try{let remaining=1;while(identifying&&remaining>0){const data=await api('library/identify',{method:'POST',body:JSON.stringify({registerAccepted:true,limit:10})});remaining=data.remaining;status.textContent=`${data.accepted} registered from filename plus metadata or a unique ISBN. ${data.review} need review. ${data.unknown} unrecognized. ${remaining} still queued.`;if(!data.processed)break;}draw(await api('library/scan'));}catch(error){status.textContent=error.message;}finally{identifying=false;identify.textContent='Identify untracked files';}};await refresh.onclick();
+async function libraryScanControls(pageHost){
+ const pageSequence=renderSequence;
+ const panel=card('Refresh & Scan','Check library copies against their saved hashes and find untracked documents. A scan never moves or changes files.');
+ const scan=el('button','Refresh & Scan'),identify=el('button','Identify untracked files'),refresh=el('button','Refresh results');
+ const status=el('p'),results=el('div');
+ status.setAttribute('role','status');
+ identify.disabled=true;
+ panel.append(scan,identify,refresh,status,results);
+ pageHost.append(panel);
+ let issues,identifying=false;
+ const addRegistration=(actions,item)=>{
+  const choose=el('button','Match issue');
+  actions.append(choose);
+  choose.onclick=async()=>{
+   choose.disabled=true;
+   try{
+    issues??=(await api('issues')).items;
+    if(!actions.isConnected)return;
+    const select=el('select'),empty=el('option','Choose issue'),confirm=el('input'),register=el('button','Register existing file');
+    select.setAttribute('aria-label','Issue for '+item.relativePath);
+    empty.value='';
+    select.append(empty);
+    for(const issue of issues){
+     const option=el('option',issue.id+' · '+issue.document.coverLabel);
+     option.value=issue.id;
+     select.append(option);
+    }
+    confirm.type='checkbox';
+    register.disabled=true;
+    const label=el('label',' I verified this file’s issue identity');
+    label.prepend(confirm);
+    select.onchange=()=>{confirm.checked=false;register.disabled=true;};
+    confirm.onchange=()=>{register.disabled=!select.value||!confirm.checked;};
+    register.onclick=async()=>{
+     if(!select.value||!confirm.checked||register.disabled)return;
+     register.disabled=select.disabled=confirm.disabled=true;
+     try{
+      await api('library/register',{method:'POST',body:JSON.stringify({relativePath:item.relativePath,rootFolderId:item.rootFolderId,issueId:select.value,confirmed:true})});
+      actions.replaceChildren(el('span','Registered; file unchanged. Refresh to update Files.'));
+     }catch(error){status.textContent=error.message;register.disabled=select.disabled=confirm.disabled=false;}
+    };
+    choose.replaceWith(select,label,register);
+    select.focus();
+   }catch(error){status.textContent=error.message;choose.disabled=false;}
+  };
+ };
+ const draw=data=>{
+  scan.disabled=data.state==='running';
+  identify.disabled=scan.disabled||!data.items.some(item=>item.status==='untracked'&&!item.proposal);
+  status.textContent=(data.skipped?'Skipped by rescan policy':data.state)+(data.completedAt?' · '+displayTime(data.completedAt):'')+
+   (data.truncated||data.resultsTruncated?' · Scan limit reached; some files were not checked.':'');
+  results.replaceChildren();
+  if(!data.items.length)return;
+  const table=el('table',undefined,'arr-table'),head=el('thead'),tr=el('tr'),body=el('tbody');
+  for(const name of ['File','Issue','Status','Registration'])tr.append(el('th',name));
+  head.append(tr);
+  for(const item of data.items){
+   const row=el('tr'),actions=el('td');
+   for(const value of [item.relativePath||'Outside current library',item.issueId||'Unassigned',item.status])row.append(el('td',value));
+   if(item.proposal)actions.append(el('p',(item.proposal.registered?'Registered':'Needs review')+': '+((item.proposal.reasons||[]).join(', ')||item.proposal.decision)));
+   if(item.status==='untracked'&&!item.proposal?.registered)addRegistration(actions,item);
+   row.append(actions);
+   body.append(row);
+  }
+  table.append(head,body);
+  results.append(table);
+  enhancePersistentTable(table,{viewId:'library.scan'});
+ };
+ const load=async(start=false)=>{
+  const wasRunning=scan.disabled,wasDisabled=identify.disabled;
+  scan.disabled=refresh.disabled=identify.disabled=true;
+  try{draw(await api('library/scan',start?{method:'POST',body:'{}'}:{}));}
+  catch(error){status.textContent=error.message;scan.disabled=wasRunning;identify.disabled=wasDisabled;}
+  finally{refresh.disabled=false;}
+ };
+ refresh.onclick=()=>load();
+ scan.onclick=()=>load(true);
+ identify.onclick=async()=>{
+  if(identifying){identifying=false;identify.disabled=true;identify.textContent='Stopping…';return;}
+  if(!window.confirm('Identify untracked files and register confident matches in the library? Files stay in place. Ambiguous matches require manual review.'))return;
+  identifying=true;
+  scan.disabled=refresh.disabled=true;
+  identify.textContent='Stop identification';
+  let accepted=0,review=0,unknown=0;
+  try{
+   while(identifying&&panel.isConnected&&pageSequence===renderSequence){
+    const data=await api('library/identify',{method:'POST',body:JSON.stringify({registerAccepted:true,limit:10})});
+    accepted+=data.accepted;review+=data.review;unknown+=data.unknown;
+    status.textContent=accepted+' registered · '+review+' need review · '+unknown+' unrecognized · '+data.remaining+' queued';
+    if(!data.processed||!data.remaining)break;
+   }
+   if(panel.isConnected&&pageSequence===renderSequence){
+    draw(await api('library/scan'));
+    status.textContent+=' · '+accepted+' registered · '+review+' need review · '+unknown+' unrecognized';
+   }
+  }catch(error){status.textContent=error.message;scan.disabled=identify.disabled=false;}
+  finally{identifying=false;refresh.disabled=false;identify.textContent='Identify untracked files';}
+ };
+ await load();
 }
 
 async function delayProfileControls(){
@@ -588,9 +1085,52 @@ async function outboundProxyControls(){
  const save=el('button','Save proxy','primary'),message=el('p',data.credentialsConfigured?'Credentials are stored.':'No proxy credentials stored.');form.append(save,message);panel.append(form);pageHost.append(panel);form.onsubmit=async event=>{event.preventDefault();save.disabled=true;try{data=await api('outbound-proxy',{method:'PUT',body:JSON.stringify({expectedRevision:data.revision,...Object.fromEntries(Object.entries(fields).map(([key,input])=>[key,input.type==='checkbox'?input.checked:input.value]))})});fields.username.value='';fields.password.value='';fields.clearCredentials.checked=false;message.textContent='Saved. Restart Magarr to apply.';}catch(error){message.textContent=error.message;}finally{save.disabled=false;}};
 }
 
-async function publicationDiscoveryPanel(){const state=await api('publication-discovery/settings'),panel=card('Magazine title discovery',state.coverage),checks={};for(const provider of state.providers){const label=el('label'),input=el('input');input.type='checkbox';input.checked=state.settings[provider.setting];checks[provider.setting]=input;label.append(input,document.createTextNode(provider.name+' — '+provider.role));panel.append(label,el('p',provider.coverage,'muted'));}const save=el('button','Save title sources'),message=el('p');save.onclick=async()=>{save.disabled=true;try{const result=await api('publication-discovery/settings',{method:'PUT',body:JSON.stringify({expectedRevision:state.revision,settings:Object.fromEntries(Object.entries(checks).map(([k,v])=>[k,v.checked]))})});state.revision=result.revision;message.textContent='Saved.';}catch(error){message.textContent=error.message;}finally{save.disabled=false;}};panel.append(save,message);return panel;}
+let progressHost=null;
+async function refreshDownloadProgress(){
+ const host=$('content');
+ if(progressHost===host||!authenticated||view!=='queue'||document.hidden||host.getAttribute('aria-busy')==='true'||!host.querySelector('table'))return;
+ progressHost=host;
+ try{
+  const data=await api('download-progress');
+  if(!host.isConnected||view!=='queue'||!authenticated)return;
+  for(const table of host.querySelectorAll('table')){
+   const controller=enhancedTables.get(table);
+   updateDownloadProgress(table,data,{rows:controller?.rows,renderProgress:renderQueueProgress});
+   controller?.redraw();
+  }
+ }catch(error){if(host.isConnected&&view==='queue'&&authenticated)$('message').textContent=error.message;}
+ finally{if(progressHost===host)progressHost=null;}
+}
+setInterval(refreshDownloadProgress,15000);
 
-let progressRefreshing=false;async function refreshDownloadProgress(){if(progressRefreshing||!authenticated||view!=='queue'||document.hidden)return;progressRefreshing=true;try{const data=await api('download-progress');if(view==='queue'&&authenticated){for(const table of $('content').querySelectorAll('table')){const controller=enhancedTables.get(table);const rows=controller?.rows||[...table.querySelectorAll('[data-download-job]')];updateDownloadProgress(table,data,{rows});for(const row of rows){const item=data.items.find(entry=>entry.jobId===row.dataset.downloadJob);const cell=row.querySelector('[data-transfer-field="progress"]');if(item&&cell)renderQueueProgress(cell,item,document);}controller?.redraw();}}}catch(error){if(view==='queue')$('message').textContent=error.message;}finally{progressRefreshing=false;}}setInterval(refreshDownloadProgress,15000);
-
-const queueLifecycle=createQueueLifecycle({getPage:()=>authenticated&&view==='queue'&&!document.hidden?$('content'):null,loadJobs:()=>api('jobs'),safeToRefresh:host=>!document.querySelector('dialog[open]')&&!host.querySelector('details[open],td button:disabled,form')&&!(host.contains(document.activeElement)&&document.activeElement.matches('input,select,textarea')),onDeferred:host=>{if(!host.querySelector('[data-queue-pending]')){const note=el('p','Queue changes are ready. They will appear after you finish the current action.','muted');note.dataset.queuePending='true';host.prepend(note);}},applyJobs:async()=>{const expectedSequence=renderSequence+1;const snapshots=[...$('content').querySelectorAll('table')].map(t=>enhancedTables.get(t)?.capture()),scroll=window.scrollY;await render();if(!authenticated||view!=='queue'||renderSequence!==expectedSequence)return;[...$('content').querySelectorAll('table')].forEach((table,i)=>{if(snapshots[i])enhancedTables.get(table)?.restore(snapshots[i]);});window.scrollTo({top:scroll});},onError:error=>{if(authenticated&&view==='queue')$('message').textContent=error.message;}});
+const queueLifecycle=createQueueLifecycle({
+ getPage:()=>authenticated&&view==='queue'&&!document.hidden&&$('content').getAttribute('aria-busy')!=='true'?$('content'):null,
+ loadJobs:()=>api('jobs'),
+ safeToRefresh:host=>!document.querySelector('dialog[open]')&&!host.querySelector('details[open],td button:disabled,form')&&
+  !(host.contains(document.activeElement)&&document.activeElement.matches('input,select,textarea')),
+ onDeferred:host=>{
+  if(host.querySelector('[data-queue-pending]'))return;
+  const note=el('p','Queue changes are ready. They will appear after you finish the current action.','muted');
+  note.dataset.queuePending='true';
+  host.prepend(note);
+ },
+ applyJobs:async queueItems=>{
+  const expectedSequence=renderSequence+1,scroll=window.scrollY;
+  const snapshots=[...$('content').querySelectorAll('table')].map(t=>({
+   state:enhancedTables.get(t)?.capture(),left:t.parentElement.scrollLeft
+  }));
+  await render({queueItems});
+  if(!authenticated||view!=='queue'||renderSequence!==expectedSequence)return;
+  [...$('content').querySelectorAll('table')].forEach((table,i)=>{
+   if(!snapshots[i]?.state)return;
+   enhancedTables.get(table)?.restore(snapshots[i].state);
+   table.parentElement.scrollLeft=snapshots[i].left;
+  });
+  window.scrollTo({top:scroll});
+ },
+ onError:error=>{if(authenticated&&view==='queue')$('message').textContent=error.message;}
+});
 setInterval(()=>void queueLifecycle.poll(),15000);
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden){void queueLifecycle.poll();void refreshDownloadProgress();}
+});

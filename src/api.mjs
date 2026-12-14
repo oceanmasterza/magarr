@@ -44,6 +44,7 @@ export function createApi({metadata,jobs,profiles,search,acquisition,monitors,ma
   // Keep the page and the loaded API code on the same deployment until restart.
   // Reading edited files per request can expose a new login UI to an older server.
   const assets={'/poster-select.js':['poster-select.js','text/javascript'],'/queue-rows.js':['queue-rows.js','text/javascript'],'/header-search-add.js':['header-search-add.js','text/javascript'],'/extra-file-settings.js':['extra-file-settings.js','text/javascript'],'/year-group-actions.js':['year-group-actions.js','text/javascript'],'/library-watch-settings.js':['library-watch-settings.js','text/javascript'],'/queue-lifecycle.js':['queue-lifecycle.js','text/javascript'],'/bulk-library-options.js':['bulk-library-options.js','text/javascript'],'/release-results.js':['release-results.js','text/javascript'],'/magarr-logo.png':['magarr-logo.png','image/png'],'/magarr-icon.png':['magarr-icon.png','image/png'],'/pack-review.js':['pack-review.js','text/javascript'],'/connect-settings.js':['connect-settings.js','text/javascript'],'/download-client-settings.js':['download-client-settings.js','text/javascript'],'/source-policy.js':['source-policy.js','text/javascript'],'/issue-kind-controls.js':['issue-kind-controls.js','text/javascript'],'/import-list-settings.js':['import-list-settings.js','text/javascript'],'/publication-actions.js':['publication-actions.js','text/javascript'],'/library-reorganize.js':['library-reorganize.js','text/javascript'],'/api-errors.js':['api-errors.js','text/javascript'],'/acquisition-history.js':['acquisition-history.js','text/javascript'],'/task-commands.js':['task-commands.js','text/javascript'],'/table-preferences.js':['table-preferences.js','text/javascript'],'/calendar-options.js':['calendar-options.js','text/javascript'],'/issue-actions.js':['issue-actions.js','text/javascript'],'/magazine-add-recovery.js':['magazine-add-recovery.js','text/javascript'],'/download-progress.js':['download-progress.js','text/javascript'],'/quality-order.js':['quality-order.js','text/javascript'],'/root-folders.js':['root-folders.js','text/javascript'],'/magazine-add.js':['magazine-add.js','text/javascript'],'/auth-ui.js':['auth-ui.js','text/javascript'],'/metadata-sources.js':['metadata-sources.js','text/javascript'],'/irc-downloads.js':['irc-downloads.js','text/javascript'],'/magazine-search.mjs':['magazine-search.mjs','text/javascript'],'/import-issue-choices.js':['import-issue-choices.js','text/javascript'],'/direct-feeds.js':['direct-feeds.js','text/javascript'],'/opds.js':['opds.js','text/javascript'],'/metadata-editor.js':['metadata-editor.js','text/javascript'],'/discovery-providers.js':['discovery-providers.js','text/javascript'],'/direct-downloads.js':['direct-downloads.js','text/javascript'],'/':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/telegram.js':['telegram.js','text/javascript'],'/calendar.mjs':['calendar.mjs','text/javascript'],'/display-preferences.mjs':['display-preferences.mjs','text/javascript'],'/style.css':['style.css','text/css']};
+  assets['/wanted-issues.js']=['wanted-issues.js','text/javascript'];
   const contentByPath=new Map(Object.entries(assets).map(([route,[name]])=>[route,readFileSync(new URL(name,webRoot))]));
   contentByPath.set('/',Buffer.from(contentByPath.get('/').toString('utf8').replace('<head>','<head><meta name="magarr-base" content="'+urlBase+'"><meta name="magarr-instance" content="'+escapeHtml(instanceName)+'">').replaceAll('href="/','href="'+urlBase+'/').replaceAll('src="/','src="'+urlBase+'/')));
   const server=(tlsOptions?handler=>https.createServer(tlsOptions,handler):handler=>http.createServer(handler))(async(req,res)=>{
@@ -102,7 +103,17 @@ export function createApi({metadata,jobs,profiles,search,acquisition,monitors,ma
       if(req.method==='GET'&&url.pathname==='/api/v1/acquisition-history'&&acquisitionHistory)return send(200,acquisitionHistory.list({eventType:url.searchParams.get('eventType')||'all',publicationId:url.searchParams.get('publicationId')||'',cursor:url.searchParams.get('cursor'),pageSize:Number(url.searchParams.get('pageSize')||50)}));
       if(url.pathname==='/api/v1/packs/settings'&&packs){if(req.method==='GET')return send(200,packs.settings());if(req.method==='PUT')return send(200,packs.saveSettings(await body(req)));throw fail(405,'method_not_allowed');}
       const packMethod=new Map([['/api/v1/packs/preview','preview'],['/api/v1/packs/grab','grab'],['/api/v1/packs/inventory','inventory'],['/api/v1/packs/preview-imports','previewImports'],['/api/v1/packs/import','importReviewed']]).get(url.pathname);if(packMethod&&packs){if(req.method!=='POST')throw fail(405,'method_not_allowed');return send(200,await packs[packMethod](await body(req,256*1024)));}
-      if(url.pathname==='/api/v1/download-client-instances'&&downloadClients){if(req.method==='GET')return send(200,downloadClients.status());if(req.method==='PUT')return send(200,await downloadClients.save(await body(req,512*1024)));throw fail(405,'method_not_allowed');}
+      if(url.pathname==='/api/v1/download-client-instances'&&downloadClients){
+        const present=state=>({...state,torrentRetention:'forever',items:state.items.map(item=>
+          item.removeCompleted===true?{...item,removeCompleted:false}:item)});
+        if(req.method==='GET')return send(200,present(downloadClients.status()));
+        if(req.method==='PUT'){
+          const input=await body(req,512*1024);
+          if(Array.isArray(input.items)&&input.items.some(item=>item?.removeCompleted===true))throw fail(400,'torrent_retention_required');
+          return send(200,present(await downloadClients.save(input)));
+        }
+        throw fail(405,'method_not_allowed');
+      }
       if(req.method==='POST'&&url.pathname==='/api/v1/download-client-instances/test'&&downloadClients)return send(200,await downloadClients.test((await body(req)).id));
       if(url.pathname==='/api/v1/source-policy'&&sourcePolicy){if(req.method==='GET')return send(200,sourcePolicy.settings());if(req.method==='PUT')return send(200,sourcePolicy.save(await body(req)));throw fail(405,'method_not_allowed');}
       if(req.method==='GET'&&url.pathname==='/api/v1/tasks'&&taskCommands)return send(200,taskCommands.list());
@@ -199,7 +210,22 @@ export function createApi({metadata,jobs,profiles,search,acquisition,monitors,ma
       }
       if(req.method==='GET'&&url.pathname==='/api/v1/cutoff-unmet'&&jobs&&profiles){
         const imported=jobs.all().filter(j=>j.state==='imported'&&j.issueId),items=[];
-        for(const issueId of new Set(imported.map(j=>j.issueId))){const related=imported.filter(j=>j.issueId===issueId),child=monitors?.get?.(issueId),editionId=metadata.get('issue',issueId)?.document.editionId,parent=monitors?.publications?.().find(m=>m.editionId===editionId),profileId=child&&!child.parentEditionId?child.profileId:parent?.profileId||child?.profileId||related[0].qualityProfile?.id,profile=profiles.list().find(p=>p.document.id===profileId)?.document||profiles.list()[0]?.document;if(!profile||!profile.allowUpgrades)continue;const baseline=upgradeBaselineQuality(related,profile),cutoff=baseline?qualityCutoffStatus(baseline,profile):null;if(!cutoff?.met)items.push({issueId,score:baseline?.score??null,format:baseline?.format??null,formatCutoff:profile.formatCutoff??null,cutoff:profile.upgradeCutoff,profile:profile.name,status:baseline===null?'Review required':'Cutoff unmet'});}
+        if(!imported.length)return send(200,{items});
+        const parents=new Map((monitors?.publications?.()||[]).map(m=>[m.editionId,m]));
+        const available=profiles.list().map(record=>record.document);
+        const byProfile=new Map(available.map(profile=>[profile.id,profile]));
+        for(const [issueId,related] of Map.groupBy(imported,job=>job.issueId)){
+          const child=monitors?.get?.(issueId);
+          const parent=parents.size?parents.get(metadata.get('issue',issueId)?.document.editionId):null;
+          const profileId=child&&!child.parentEditionId?child.profileId:parent?.profileId||child?.profileId||related[0].qualityProfile?.id;
+          const profile=byProfile.get(profileId)||available[0];
+          if(!profile?.allowUpgrades)continue;
+          const baseline=upgradeBaselineQuality(related,profile);
+          const cutoff=baseline?qualityCutoffStatus(baseline,profile):null;
+          if(!cutoff?.met)items.push({issueId,score:baseline?.score??null,format:baseline?.format??null,
+            formatCutoff:profile.formatCutoff??null,cutoff:profile.upgradeCutoff,profile:profile.name,
+            status:baseline===null?'Review required':'Cutoff unmet'});
+        }
         return send(200,{items});
       }
       if(req.method==='POST'&&url.pathname==='/api/v1/naming-preview'&&settings){const input=await body(req);return send(200,namingPreview(metadata,rootFolders?{...settings,libraryRoot:await rootFolders.resolveIssue(input.issueId)}:settings,input));}
@@ -231,7 +257,10 @@ export function createApi({metadata,jobs,profiles,search,acquisition,monitors,ma
       if(req.method==='POST'&&notification&&jobs)return send(200,jobs.markNotificationRead(Number(notification[1])));
       if(req.method==='POST'&&url.pathname==='/api/v1/manual-import'&&manualImporter)return send(200,await manualImporter.import(await body(req)));
       if(req.method==='GET'&&url.pathname==='/api/v1/manual-inventory'&&manualImporter)return send(200,await manualImporter.inventory(url.searchParams.get('directory')||''));
-      if(req.method==='GET'&&url.pathname==='/api/v1/backlog')return send(200,{items:buildBacklog({issues:metadata.list('issue'),editions:metadata.list('edition'),publications:metadata.list('publication'),jobs:jobs?.all()||[],monitors:monitors?.list().map(m=>({...m,enabled:monitors.isEnabled(m)}))||[]})});
+      if(req.method==='GET'&&url.pathname==='/api/v1/backlog')return send(200,{items:buildBacklog({
+        issues:metadata.list('issue'),editions:metadata.list('edition'),publications:metadata.list('publication'),
+        jobs:jobs?.all()||[],monitors:monitors?.list()||[],publicationMonitors:monitors?.publications()||[]
+      })});
       if(req.method==='POST'&&url.pathname==='/api/v1/monitors/search'&&monitors&&jobs)return send(200,monitors.queueMissingSearches((await body(req)).issueIds,jobs.all()));
       if(req.method==='POST'&&url.pathname==='/api/v1/monitors/search-upgrades'&&monitors&&jobs&&profiles)return send(200,monitors.queueUpgradeSearches((await body(req)).issueIds,jobs.all(),profiles));
       if(url.pathname==='/api/v1/monitors'&&monitors){

@@ -17,10 +17,11 @@ function boundedRelease(value){
 export class SearchService {
   constructor({metadata,profiles,client,usenetClient=null,indexerId=null,category=7010,clock=Date.now,statistics=null,blocklist=null,sourcePolicy={},jobs=null,delayPolicy=null,indexerSettings=null,supportedFormats=['pdf','epub','cbz']}){this.indexerSettings=indexerSettings;this.supportedFormats=supportedFormats;this.jobs=jobs;this.delayPolicy=delayPolicy;this.sourcePolicy=indexerPolicy(sourcePolicy);Object.assign(this,{metadata,profiles,client,usenetClient,indexerId,category,clock,statistics,blocklist});this.results=new Map();this.lastSearch=-Infinity;this.busy=false;}
   catalogue(){
-    const editions=this.metadata.list('edition'),publications=this.metadata.list('publication');
+    const editions=new Map(this.metadata.list('edition').map(record=>[record.id,record]));
+    const publications=new Map(this.metadata.list('publication').map(record=>[record.id,record]));
     return this.metadata.list('issue').flatMap(record=>{
-      const edition=editions.find(e=>e.id===record.document.editionId);if(!edition)return [];
-      const publication=publications.find(p=>p.id===edition.document.publicationId);
+      const edition=editions.get(record.document.editionId);if(!edition)return [];
+      const publication=publications.get(edition.document.publicationId);
       return [{...record.document,id:record.id,publicationId:edition.document.publicationId,publicationTitle:publication?.document.title,publicationAliases:publication?.document.aliases||[],edition:edition.document.label,language:edition.document.language}];
     });
   }
@@ -100,11 +101,15 @@ export class SearchService {
       for(const [id,value] of this.results)if(value.expiresAt<=this.clock())this.results.delete(id);
       const viaProwlarr=protocol==='torrent'||indexerId!==null;
       const bounded=releases.slice(0,100).map(boundedRelease).filter(Boolean).filter(release=>!viaProwlarr||selectedId===null||!release.indexerId||release.indexerId===selectedId).map(release=>viaProwlarr&&selectedId!==null?{...release,indexerId:selectedId}:release);
+      // Failed-release matching is Usenet-only. Read a single consistent snapshot,
+      // not every saved job and its JSON payload once per indexer result.
+      const failures=protocol==='usenet'&&bounded.length?
+        (this.jobs?.all()||[]).filter(job=>job.protocol==='usenet'&&job.state==='failed'):[];
       const items=bounded.map(release=>{
         const match=resolveRelease(release,catalogue,target?{publicationId:target.publicationId,edition:target.edition,language:target.language}:{}),quality=evaluateQuality(release,profile);
         const source=sourceEligibility(release,protocol,this.sourcePolicy,this.clock()),reasons=[...match.reasons,...quality.reasons,...source.reasons];
         if(target&&match.issueId!==target.id)reasons.push('not-requested-issue');
-        const failed=knownFailedRelease(release,protocol,this.jobs?.all()||[]);if(failed)reasons.push('previous-download-failed');
+        const failed=knownFailedRelease(release,protocol,failures);if(failed)reasons.push('previous-download-failed');
         const blocked=this.blocklist?.has(release,protocol)||false;if(blocked)reasons.push('release-blocklisted');
         if(quality.format&&!this.supportedFormats.includes(quality.format)){quality.eligible=false;quality.reasons.push('format-import-not-supported');reasons.push('format-import-not-supported');}
         const sourceAllowed=!policy||policy.allows(sourceId(viaProwlarr?(release.indexerId||selectedId):null),mode,{issueId:match.issueId});if(!sourceAllowed)reasons.push('source-policy-rejected');

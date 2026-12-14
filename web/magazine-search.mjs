@@ -10,11 +10,92 @@ export function attachMagazineSearch({input,popup,load,isAuthenticated,select}){
  input.setAttribute('role','combobox');input.setAttribute('aria-autocomplete','list');input.setAttribute('aria-expanded','false');input.setAttribute('aria-controls',popup.id);popup.setAttribute('role','listbox');popup.hidden=true;
  const hide=()=>{generation++;clearTimeout(timer);popup.hidden=true;popup.replaceChildren();items=[];cached=[];input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');active=-1;};
  const open=()=>{popup.hidden=false;input.setAttribute('aria-expanded','true');};
- const highlight=()=>{[...popup.querySelectorAll('[role=option]')].forEach((node,index)=>node.setAttribute('aria-selected',String(index===active)));if(active>=0)input.setAttribute('aria-activedescendant',popup.querySelectorAll('[role=option]')[active].id);else input.removeAttribute('aria-activedescendant');};
- const render=(expanded=false)=>{items=cached.slice(0,expanded?100:10);active=-1;popup.replaceChildren();for(const [index,item]of items.entries()){const button=document.createElement('button');button.type='button';button.id=popup.id+'-'+index;button.setAttribute('role','option');button.setAttribute('aria-selected','false');button.textContent=(item.document||item).title+(item.discovery?' · '+(item.source||'Available to add'):' · In library');button.onmousedown=event=>event.preventDefault();button.onclick=()=>{hide();select(item);};popup.append(button);}if(cached.length>items.length){const more=document.createElement('button');more.type='button';more.className='magazine-search-all';more.textContent='Show all '+cached.length+' returned titles';more.onmousedown=event=>event.preventDefault();more.onclick=()=>render(true);popup.append(more);}const status=document.createElement('p');status.className='magazine-search-note';status.textContent=(cached.length?cached.length+' matching titles returned.':'No matching magazine titles returned.')+(warnings.length?' '+warnings.join(' '):'');popup.append(status);open();};
- const draw=async()=>{clearTimeout(timer);items=[];active=-1;input.removeAttribute('aria-activedescendant');const version=++generation,query=input.value.trim();if(!query||!isAuthenticated()){hide();return;}if(query.length<2){popup.replaceChildren();const hint=document.createElement('p');hint.textContent='Type at least two letters to search magazine titles.';popup.append(hint);open();return;}items=[];active=-1;input.removeAttribute('aria-activedescendant');popup.replaceChildren();const loading=document.createElement('p');loading.textContent='Searching magazine titles…';popup.append(loading);open();try{const result=await load(query);if(version!==generation||input.value.trim()!==query||!isAuthenticated())return;const records=Array.isArray(result)?result:result.items;warnings=Array.isArray(result.warnings)?result.warnings:[];cached=searchMagazines(records,query);render();}catch{if(version===generation&&isAuthenticated()){items=[];active=-1;popup.replaceChildren();const error=document.createElement('p');error.textContent='Magazine sources could not be reached. Press Enter to retry.';popup.append(error);open();}}};
+ const highlight=()=>{
+  const options=popup.querySelectorAll('[role=option]');
+  [...options].forEach((node,index)=>node.setAttribute('aria-selected',String(index===active)));
+  if(active>=0){
+   input.setAttribute('aria-activedescendant',options[active].id);
+   options[active].scrollIntoView?.({block:'nearest'});
+  }else input.removeAttribute('aria-activedescendant');
+ };
+ const render=(limit=10)=>{
+  const previous=items[active];
+  active=previous?cached.indexOf(previous):-1;
+  items=cached.slice(0,Math.max(limit,active+1));
+  popup.replaceChildren();
+  for(const [index,item]of items.entries()){
+   const button=document.createElement('button');
+   button.type='button';
+   button.tabIndex=-1;
+   button.id=popup.id+'-'+index;
+   button.setAttribute('role','option');
+   button.textContent=(item.document||item).title+(item.discovery?' · '+(item.source||'Available to add'):' · In library');
+   button.onmousedown=event=>event.preventDefault();
+   button.onclick=()=>{hide();select(item);};
+   popup.append(button);
+  }
+  if(cached.length>items.length){
+   const more=document.createElement('button');
+   more.type='button';
+   more.className='magazine-search-all';
+   more.textContent='Show '+Math.min(100,cached.length-items.length)+' more titles';
+   more.onmousedown=event=>event.preventDefault();
+   more.onclick=()=>render(items.length+100);
+   popup.append(more);
+  }
+  const status=document.createElement('p');
+  status.className='magazine-search-note';
+  status.setAttribute('role','status');
+  status.textContent=(cached.length?cached.length+' matching titles returned.':'No matching magazine titles returned.')+(warnings.length?' '+warnings.join(' '):'');
+  popup.append(status);
+  open();
+  highlight();
+ };
+ const draw=async()=>{
+  clearTimeout(timer);
+  items=[];active=-1;
+  input.removeAttribute('aria-activedescendant');
+  const version=++generation,query=input.value.trim();
+  const current=()=>version===generation&&input.value.trim()===query&&isAuthenticated();
+  if(!query||!isAuthenticated()){hide();return;}
+  const notice=document.createElement('p');
+  notice.textContent=query.length<2?'Type at least two letters to search magazine titles.':'Searching magazine titles…';
+  popup.replaceChildren(notice);
+  open();
+  if(query.length<2)return;
+  try{
+   const result=await load(query,local=>{
+    if(!current())return;
+    cached=searchMagazines(local,query);
+    if(!cached.length)return;
+    warnings=['Searching external sources…'];
+    render();
+   });
+   if(!current())return;
+   warnings=Array.isArray(result.warnings)?result.warnings:[];
+   cached=searchMagazines(Array.isArray(result)?result:result.items,query);
+   render(Math.max(10,items.length));
+  }catch{
+   if(!current())return;
+   if(items.length){warnings=['External search failed. Showing library matches only.'];render(items.length);return;}
+   notice.textContent='Magazine sources could not be reached. Press Enter to retry.';
+  }
+ };
  input.oninput=()=>{generation++;clearTimeout(timer);items=[];cached=[];warnings=[];input.removeAttribute('aria-activedescendant');active=-1;popup.hidden=true;input.setAttribute('aria-expanded','false');timer=setTimeout(draw,450);};input.onfocus=draw;input.onblur=hide;
- input.onkeydown=event=>{if(event.key==='Escape'){hide();return;}if(['ArrowDown','ArrowUp'].includes(event.key)&&!popup.hidden&&items.length){event.preventDefault();active=active<0?(event.key==='ArrowDown'?0:items.length-1):(active+(event.key==='ArrowDown'?1:-1)+items.length)%items.length;highlight();}else if(event.key==='Enter'){event.preventDefault();if(!isAuthenticated())return;const chosen=!popup.hidden&&active>=0?items[active]:null;if(chosen){hide();select(chosen);}else return draw();}};
+ input.onkeydown=event=>{
+  if(event.key==='Escape'){hide();return;}
+  if(['ArrowDown','ArrowUp'].includes(event.key)&&!popup.hidden&&items.length){
+   event.preventDefault();
+   if(event.key==='ArrowDown'&&active===items.length-1&&cached.length>items.length)render(items.length+100);
+   active=active<0?(event.key==='ArrowDown'?0:items.length-1):(active+(event.key==='ArrowDown'?1:-1)+items.length)%items.length;
+   highlight();
+  }else if(event.key==='Enter'){
+   event.preventDefault();
+   if(!isAuthenticated())return;
+   const chosen=!popup.hidden&&active>=0?items[active]:null;
+   if(chosen){hide();select(chosen);}else return draw();
+  }
+ };
  return {hide};
 }
 

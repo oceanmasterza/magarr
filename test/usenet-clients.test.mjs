@@ -129,7 +129,8 @@ test('NZBGet queue progress uses category bytes and names the client NZBGet', as
 
 test('a blackhole client can be saved and selected for Usenet', async () => {
   const registry = new ClientRegistry({jobs: {all: () => []}, factories: {'usenet-blackhole': config => config}});
-  await registry.save({expectedRevision: 0, items: [{id: 'hole', name: 'Watch folder', type: 'usenet-blackhole', enabled: true, priority: 1, tagIds: [], baseUrl: 'http://127.0.0.1', nzbFolder: 'C:\\Magarr\\nzb', watchFolder: 'C:\\Magarr\\done'}]});
+  const nzbFolder = path.resolve('nzb'), watchFolder = path.resolve('done');
+  await registry.save({expectedRevision: 0, items: [{id: 'hole', name: 'Watch folder', type: 'usenet-blackhole', enabled: true, priority: 1, tagIds: [], baseUrl: 'http://127.0.0.1', nzbFolder, watchFolder}]});
   assert.equal(registry.select({protocol: 'usenet'}).id, 'hole');
-  assert.equal(registry.forJob({protocol: 'usenet', downloadClientId: 'hole'}).nzbFolder, path.resolve('C:\\Magarr\\nzb'));
+  assert.deepEqual(registry.forJob({protocol: 'usenet', downloadClientId: 'hole'}),{baseUrl:'http://127.0.0.1',nzbFolder,watchFolder});
 });

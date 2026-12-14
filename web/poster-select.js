@@ -12,7 +12,12 @@ export function bindPosterSelect(grid, {onEdit, document} = {}) {
   const edit = doc.createElement('button');
   edit.type = 'button';
   edit.textContent = 'Edit';
-  bar.append(count, edit);
+  const clearButton = doc.createElement('button');
+  clearButton.type = 'button';
+  clearButton.textContent = 'Clear selection';
+  clearButton.addEventListener('click', clear);
+  count.setAttribute('aria-live', 'polite');
+  bar.append(count, edit, clearButton);
   bar.hidden = true;
 
   const tiles = () => [...grid.querySelectorAll('.publication-tile')];
@@ -20,7 +25,7 @@ export function bindPosterSelect(grid, {onEdit, document} = {}) {
     const value = tile.dataset?.publicationId;
     return value == null || value === '' ? '' : String(value);
   };
-  const titleOf = tile => tile.querySelector(':scope>strong')?.textContent ?? '';
+  const titleOf = tile => tile.dataset.title ?? tile.querySelector(':scope>strong')?.textContent ?? '';
   const selectButton = tile => tile.querySelector(':scope>button.poster-select');
 
   function ensureSelect(tile) {

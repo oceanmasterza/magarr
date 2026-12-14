@@ -1,5 +1,5 @@
 import { createReadStream, constants } from 'node:fs';
-import { mkdir, realpath, stat, statfs, copyFile, link, unlink, access, open } from 'node:fs/promises';
+import { mkdir, realpath, stat, lstat, statfs, copyFile, link, unlink, open } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -15,6 +15,13 @@ export async function reserveCopySpace(directory,bytes,minimumFreeSpaceMiB=1024,
 
 export const isWithin = (root,target) => { const rel=path.relative(root,target); return rel!=='' && rel!=='..' && !rel.startsWith('..'+path.sep) && !path.isAbsolute(rel); };
 export async function sha256(filename) { const hash=createHash('sha256');for await(const part of createReadStream(filename))hash.update(part);return hash.digest('hex'); }
+
+// Path equality is not file identity: an existing hard link would let library edits
+// change the seeding original. BigInt preserves full Windows file IDs.
+export async function assertSeparateCopy(source,destination){
+  const [original,copy]=await Promise.all([stat(source,{bigint:true}),lstat(destination,{bigint:true})]);
+  if(!copy.isFile()||original.dev===copy.dev&&original.ino===copy.ino)throw Error('Unsafe existing destination: not a separate regular file');
+}
 
 export async function sourceFile(root,relative) {
   if(path.isAbsolute(relative) || relative.split(/[\\/]/).some(p=>p==='..' || p==='.' || p===''))throw new Error('Unsafe source file path');
@@ -48,10 +55,14 @@ export async function verifiedCopy({source, destination, libraryRoot, inspect,ex
   await mkdir(path.dirname(target),{recursive:true});
   const parent=await realpath(path.dirname(target));
   if(parent!==root&&!isWithin(root,parent))throw new Error('Destination parent escapes library root');
-  let exists=false;try{await access(target);exists=true;}catch(error){if(error.code!=='ENOENT')throw error;}
+  let exists=false;try{await lstat(target);exists=true;}catch(error){if(error.code!=='ENOENT')throw error;}
   if(exists) {
+    await assertSeparateCopy(sourceReal,target);
     const targetReal=await realpath(target);if(!isWithin(root,targetReal)||targetReal===sourceReal)throw new Error('Unsafe existing destination');
     if(await sha256(targetReal)!==sourceHash)throw new Error('Destination collision: existing library file differs');
+    const after=await stat(sourceReal);
+    if(before.size!==after.size||before.mtimeMs!==after.mtimeMs||before.ino!==after.ino||await sha256(sourceReal)!==sourceHash)throw Error('Source changed during copy verification');
+    await assertSeparateCopy(sourceReal,target);
     return {source:sourceReal,destination:targetReal,sha256:sourceHash,size:before.size,...inspection,alreadyImported:true};
   }
   // Copy into a new staging file. The source is only ever opened for reading.

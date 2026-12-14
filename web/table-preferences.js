@@ -8,8 +8,80 @@ export function enhancePersistentTable(table,{viewId,storage=globalThis.localSto
  const rows=[...body.rows],labels=headers.map((header,index)=>(header.textContent||'Column '+(index+1)).trim().slice(0,100)),columns=labels.map((label,index)=>'column-'+index),filterIds=['all',...filters.map(filter=>filter.id)],key='magarr-table-v1:'+viewId+':'+schemaHash(labels);
  let stored;try{stored=JSON.parse(storage?.getItem(key)||'{}');}catch{}let preferences=cleanPrefs(stored,columns,filterIds,defaultPageSize),query='';
  const el=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node;},bar=el('div'),search=el('input'),size=el('select'),preset=el('select'),previous=el('button','Previous'),next=el('button','Next'),count=el('span'),reset=el('button','Reset table'),chooser=el('details'),summary=el('summary','Columns'),storageNotice=el('span');bar.className='table-controls';search.type='search';search.placeholder='Filter table';search.setAttribute('aria-label','Filter table (not saved)');size.setAttribute('aria-label','Rows per page');preset.setAttribute('aria-label','Saved table filter');count.setAttribute('aria-live','polite');storageNotice.setAttribute('role','status');for(const button of [previous,next,reset])button.type='button';for(const n of sizes){const option=el('option',String(n));option.value=String(n);size.append(option);}for(const filter of [{id:'all',label:'All records'},...filters]){const option=el('option',filter.label);option.value=filter.id;preset.append(option);}size.value=String(preferences.pageSize);preset.value=preferences.filterId;chooser.append(summary);const toggles=[];
- const persist=()=>{try{storage?.setItem(key,JSON.stringify(preferences));storageNotice.textContent='';}catch{storageNotice.textContent='Table preferences could not be saved in this browser.';}};
- const redraw=()=>{const filter=filters.find(filter=>filter.id===preferences.filterId);let selected=rows.map((row,index)=>({row,index})).filter(({row})=>(!filter||filter.predicate(row))&&row.textContent.toLocaleLowerCase().includes(query.toLocaleLowerCase()));const column=columns.indexOf(preferences.sortColumn);if(column>=0)selected.sort((a,b)=>{const left=a.row.cells[column]?.dataset?.sortValue??a.row.cells[column]?.textContent??'',right=b.row.cells[column]?.dataset?.sortValue??b.row.cells[column]?.textContent??'';return String(left).localeCompare(String(right),undefined,{numeric:true,sensitivity:'base'})*(preferences.descending?-1:1)||a.index-b.index;});const pages=Math.max(1,Math.ceil(selected.length/preferences.pageSize));preferences.page=Math.min(preferences.page,pages-1);for(const [index,header]of headers.entries()){const hidden=preferences.hiddenColumns.includes(columns[index]);header.hidden=hidden;header.setAttribute('aria-sort',column===index?(preferences.descending?'descending':'ascending'):'none');for(const row of rows)if(row.cells[index])row.cells[index].hidden=hidden;if(toggles[index]){toggles[index].checked=!hidden;toggles[index].disabled=!hidden&&preferences.hiddenColumns.length===columns.length-1;}}body.replaceChildren(...selected.slice(preferences.page*preferences.pageSize,(preferences.page+1)*preferences.pageSize).map(item=>item.row));count.textContent='Page '+(preferences.page+1)+' / '+pages+' · '+selected.length+' records';previous.disabled=preferences.page===0;next.disabled=preferences.page>=pages-1;persist();return {total:selected.length,page:preferences.page,pages};};
+ const collator=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
+ let saved,hiddenColumns;
+ const persist=()=>{
+  const serialized=JSON.stringify(preferences);
+  if(saved===serialized)return;
+  try{
+   storage?.setItem(key,serialized);
+   saved=serialized;
+   storageNotice.textContent='';
+  }catch{storageNotice.textContent='Table preferences could not be saved in this browser.';}
+ };
+ const redraw=()=>{
+  const filter=filters.find(filter=>filter.id===preferences.filterId);
+  const needle=query.trim().toLocaleLowerCase();
+  const matches=filter||needle?rows.filter(row=>
+   (!filter||filter.predicate(row))&&(!needle||row.textContent.toLocaleLowerCase().includes(needle))):rows;
+  const column=columns.indexOf(preferences.sortColumn);
+  let selected=matches;
+  if(column>=0){
+   const direction=preferences.descending?-1:1;
+   selected=matches.map(row=>{
+    const cell=row.cells[column];
+    return {row,value:cell?.dataset?.sortValue??cell?.textContent??''};
+   }).sort((a,b)=>direction*collator.compare(a.value,b.value)).map(item=>item.row);
+  }
+  const pages=Math.max(1,Math.ceil(selected.length/preferences.pageSize));
+  preferences.page=Math.min(preferences.page,pages-1);
+  for(const [index,header]of headers.entries()){
+   header.setAttribute('aria-sort',column===index?(preferences.descending?'descending':'ascending'):'none');
+   if(hiddenColumns===preferences.hiddenColumns)continue;
+   const hidden=preferences.hiddenColumns.includes(columns[index]);
+   header.hidden=hidden;
+   for(const row of rows)if(row.cells[index])row.cells[index].hidden=hidden;
+   toggles[index].checked=!hidden;
+   toggles[index].disabled=!hidden&&preferences.hiddenColumns.length===columns.length-1;
+  }
+  hiddenColumns=preferences.hiddenColumns;
+  const start=preferences.page*preferences.pageSize,visible=selected.slice(start,start+preferences.pageSize);
+  // Telemetry changes in place. Detaching unchanged rows would lose focus and open controls.
+  if(body.rows.length!==visible.length||visible.some((row,i)=>body.rows[i]!==row))body.replaceChildren(...visible);
+  const caption=selected.length?'Page '+(preferences.page+1)+' / '+pages+' · '+selected.length+' records':'No matching records';
+  if(count.textContent!==caption)count.textContent=caption;
+  previous.disabled=preferences.page===0;
+  next.disabled=preferences.page>=pages-1;
+  persist();
+  return {total:selected.length,page:preferences.page,pages};
+ };
  for(const [index,header]of headers.entries()){const label=el('label'),toggle=el('input');toggle.type='checkbox';label.append(toggle,document.createTextNode(labels[index]));chooser.append(label);toggles.push(toggle);toggle.onchange=()=>{const hidden=new Set(preferences.hiddenColumns);toggle.checked?hidden.delete(columns[index]):hidden.add(columns[index]);if(hidden.size<columns.length)preferences.hiddenColumns=[...hidden];redraw();};if(!/^(actions?|selection|registration)$/i.test(labels[index])){const button=el('button',labels[index]+' ↕');button.type='button';button.onclick=()=>{preferences.descending=preferences.sortColumn===columns[index]?!preferences.descending:false;preferences.sortColumn=columns[index];preferences.page=0;redraw();};header.replaceChildren(button);}}
- search.oninput=()=>{query=search.value;preferences.page=0;redraw();};preset.onchange=()=>{preferences.filterId=filterIds.includes(preset.value)?preset.value:'all';preferences.page=0;redraw();};size.onchange=()=>{const n=Number(size.value);if(sizes.includes(n))preferences.pageSize=n;preferences.page=0;redraw();};previous.onclick=()=>{preferences.page=Math.max(0,preferences.page-1);redraw();};next.onclick=()=>{preferences.page++;redraw();};reset.onclick=()=>{preferences=cleanPrefs({},columns,filterIds,defaultPageSize);query='';search.value='';size.value=String(preferences.pageSize);preset.value='all';redraw();};bar.append(search,...(filters.length?[preset]:[]),size,chooser,previous,count,next,reset,storageNotice);table.before(bar);const controller={capture:()=>({query,preferences:structuredClone(preferences)}),restore:snapshot=>{preferences=cleanPrefs(snapshot.preferences,columns,filterIds,defaultPageSize);query=typeof snapshot.query==='string'?snapshot.query:'';search.value=query;size.value=String(preferences.pageSize);preset.value=preferences.filterId;return redraw();},rows,redraw,preferences:()=>structuredClone(preferences),controls:{bar,search,size,preset,previous,next,count,reset,toggles}};mounted.set(table,controller);redraw();return controller;
+ search.oninput=()=>{query=search.value;preferences.page=0;redraw();};
+ preset.onchange=()=>{preferences.filterId=filterIds.includes(preset.value)?preset.value:'all';preferences.page=0;redraw();};
+ size.onchange=()=>{const n=Number(size.value);if(sizes.includes(n))preferences.pageSize=n;preferences.page=0;redraw();};
+ previous.onclick=()=>{preferences.page=Math.max(0,preferences.page-1);redraw();};
+ next.onclick=()=>{preferences.page++;redraw();};
+ reset.onclick=()=>{preferences=cleanPrefs({},columns,filterIds,defaultPageSize);query='';search.value='';size.value=String(preferences.pageSize);preset.value='all';redraw();};
+ bar.append(search,...(filters.length?[preset]:[]),size,chooser,previous,count,next,reset,storageNotice);
+ table.before(bar);
+ if(table.parentNode){
+  const viewport=el('div');
+  viewport.className='table-viewport';
+  viewport.tabIndex=0;
+  viewport.setAttribute('role','region');
+  viewport.setAttribute('aria-label',labels.slice(0,3).join(', ')+' table');
+  table.before(viewport);
+  viewport.append(table);
+ }
+ const controller={capture:()=>({query,preferences:structuredClone(preferences)}),restore:snapshot=>{
+  preferences=cleanPrefs(snapshot.preferences,columns,filterIds,defaultPageSize);
+  query=typeof snapshot.query==='string'?snapshot.query:'';
+  search.value=query;
+  size.value=String(preferences.pageSize);
+  preset.value=preferences.filterId;
+  return redraw();
+ },rows,redraw,preferences:()=>structuredClone(preferences),controls:{bar,search,size,preset,previous,next,count,reset,toggles}};
+ mounted.set(table,controller);
+ redraw();
+ return controller;
 }

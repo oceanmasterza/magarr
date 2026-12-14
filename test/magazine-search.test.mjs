@@ -35,4 +35,41 @@ test('late search responses cannot reveal catalogue suggestions after logout',as
  input.value='BBC';const loading=input.onfocus();authenticated=false;controller.hide();finish(publications);await loading;assert.equal(popup.hidden,true);assert.equal(popup.children.length,0);
  }finally{globalThis.document=previous;}
 });
+test('a local title is selectable immediately; delayed discovery cannot reopen after selection',async()=>{
+ const before=globalThis.document;
+ globalThis.document={createElement:()=>new Element()};
+ try{
+  const input=new Element(),popup=new Element();
+  input.value='BBC';
+  let release,selected;
+  attachMagazineSearch({input,popup,isAuthenticated:()=>true,select:item=>{selected=item;},load:async(query,preview)=>{
+   preview(publications);
+   return new Promise(resolve=>{release=resolve;});
+  }});
+  const pending=input.onfocus();
+  assert.equal(popup.querySelectorAll().length,2);
+  input.onkeydown({key:'ArrowDown',preventDefault(){}});
+  input.onkeydown({key:'Enter',preventDefault(){}});
+  assert.equal(selected.id,'history');
+  release(publications);
+  await pending;
+  assert.equal(popup.hidden,true);
+ }finally{globalThis.document=before;}
+});
+test('additional results are reachable beyond the first hundred matches',async()=>{
+ const before=globalThis.document;
+ globalThis.document={createElement:()=>new Element()};
+ try{
+  const input=new Element(),popup=new Element();
+  const titles=Array.from({length:130},(_,i)=>({title:'Atlas '+i}));
+  input.value='Atlas';
+  attachMagazineSearch({input,popup,isAuthenticated:()=>true,load:async()=>titles});
+  await input.onfocus();
+  const more=()=>popup.children.find(child=>child.className==='magazine-search-all');
+  more().onclick();
+  more().onclick();
+  assert.equal(popup.querySelectorAll().length,130);
+  assert.equal(more(),undefined);
+ }finally{globalThis.document=before;}
+});
 test('shortening a populated query clears keyboard selection and Enter cancels its pending debounce',async()=>{const previous=globalThis.document;globalThis.document={createElement:()=>new Element()};let controller;try{const input=new Element(),popup=new Element();popup.id='results';let calls=0,picked=0;controller=attachMagazineSearch({input,popup,isAuthenticated:()=>true,load:async()=>{calls++;return publications;},select:()=>picked++});input.value='BBC';await input.onfocus();input.value='B';input.oninput();await input.onkeydown({key:'Enter',preventDefault(){}});assert.equal(popup.querySelectorAll().length,0);assert.doesNotThrow(()=>input.onkeydown({key:'ArrowDown',preventDefault(){}}));assert.equal(picked,0);input.value='BBC';input.oninput();await input.onkeydown({key:'Enter',preventDefault(){}});await new Promise(r=>setTimeout(r,480));assert.equal(calls,2);}finally{controller?.hide();globalThis.document=previous;}});

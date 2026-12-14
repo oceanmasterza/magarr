@@ -2,12 +2,11 @@ import {writeMetadataSidecars} from './metadata-sidecars.mjs';
 import {importExtraFiles} from './extra-file-import.mjs';
 import {inspectDocument,supportedDocument,documentFormat} from './document-inspection.mjs';
 import {createHash,randomUUID} from 'node:crypto';
-import {sourceFile,sha256,inspectPdf,verifiedCopy} from './importer.mjs';
+import {sourceFile,sha256,assertSeparateCopy,verifiedCopy,isWithin} from './importer.mjs';
 import {previewPath} from './matcher.mjs';
 import {readdir,realpath,stat} from 'node:fs/promises';
 import path from 'node:path';
 import {createReadStream} from 'node:fs';
-import {isWithin} from './importer.mjs';
 async function previewHash(filename){const hash=createHash('sha256');let bytes=0;const stream=createReadStream(filename),timer=setTimeout(()=>stream.destroy(new Error('Manual preview hashing timed out')),60000);timer.unref();try{for await(const part of stream){bytes+=part.length;if(bytes>2*1024**3)throw new Error('Manual preview exceeds 2 GiB file limit');hash.update(part);}return hash.digest('hex');}finally{clearTimeout(timer);stream.destroy();}}
 export class ManualImporter {
   previews=new Map();
@@ -19,7 +18,15 @@ export class ManualImporter {
       let inspection={};try{inspection=await this.inspect(plan.source);}catch{blockers.push('Document inspection failed; check the document and configured inspector.');}
       if(await previewHash(plan.source)!==plan.sha256)throw new Error('Preview source changed; inspect again');
       let existingCopy='absent';
-      try{const safe=await sourceFile(plan.libraryRoot,path.relative(plan.libraryRoot,plan.destination)),s=await stat(safe);if(s.size>2*1024**3||await previewHash(safe)!==plan.sha256){existingCopy='conflict';blockers.push('Destination exists with different content.');}else existingCopy='verified';}catch(e){if(e.code!=='ENOENT'){existingCopy='unavailable';blockers.push('Destination cannot be safely inspected.');}}
+      try{
+        const safe=await sourceFile(plan.libraryRoot,path.relative(plan.libraryRoot,plan.destination));
+        await assertSeparateCopy(plan.source,plan.destination);
+        if((await stat(safe)).size!==plan.size||await previewHash(safe)!==plan.sha256){
+          existingCopy='conflict';blockers.push('Destination exists with different content.');
+        }else existingCopy='verified';
+      }catch(e){
+        if(e.code!=='ENOENT'){existingCopy='unavailable';blockers.push('Destination is not a separate, readable library copy.');}
+      }
       const now=Date.now();for(const [id,p]of this.previews)if(p.expiresAt<=now)this.previews.delete(id);
       while(this.previews.size>=100)this.previews.delete(this.previews.keys().next().value);
       const previewId=blockers.length?null:randomUUID(),expiresAt=now+15*60*1000;
@@ -92,7 +99,16 @@ export class ManualImporter {
       if(job.state!=='imported'){
         job.state='importing';this.jobs.save(job,'User confirmed manual issue mapping; verified-copy intent');
       }
-      try{job.import=await verifiedCopy({expectedSha256:reviewed?.sha256,minimumFreeSpaceMiB:this.minimumFreeSpaceMiB,source,destination,libraryRoot:job.libraryRoot,inspect:this.inspect});job.sidecars=await writeMetadataSidecars({enabled:this.metadataSidecars,libraryRoot:job.libraryRoot,publication:{...publication.document,id:publication.id},edition:edition.document,issue:{...issue.document,id:issue.id},imported:job.import});if(this.extraFiles?.enabled)job.extraFiles=await importExtraFiles({policy:this.extraFiles,sourcePath:job.import.source,destinationPath:job.import.destination});job.state='imported';delete job.workerError;this.jobs.save(job,'Manual document import verified; source untouched');}
+      try{
+        job.import=await verifiedCopy({expectedSha256:reviewed?.sha256??hash,minimumFreeSpaceMiB:this.minimumFreeSpaceMiB,
+          source,destination,libraryRoot:job.libraryRoot,inspect:this.inspect});
+        job.sidecars=await writeMetadataSidecars({enabled:this.metadataSidecars,libraryRoot:job.libraryRoot,
+          publication:{...publication.document,id:publication.id},edition:edition.document,issue:{...issue.document,id:issue.id},imported:job.import});
+        if(this.extraFiles?.enabled)job.extraFiles=await importExtraFiles({policy:this.extraFiles,sourcePath:job.import.source,destinationPath:job.import.destination});
+        job.state='imported';
+        delete job.workerError;
+        this.jobs.save(job,'Manual document import verified; source untouched');
+      }
       catch(error){job.state='attention';job.workerError=error.message==='insufficient-library-space'?error.message:'manual-import-error';this.jobs.save(job,'Manual import needs review; source retained');throw error;}
       // An explicit manual copy can resolve an inspection download, but only for
       // the exact inspected source and hash. Keep the torrent job and its evidence.

@@ -62,6 +62,15 @@ export class TorrentWorker {
     }catch{job.pendingTorrentRemoval=true;job.removalAttempts=1;job.nextAttemptAt=this.clock()+15000;return 'Document inspected; SHA-256 verified; torrent removal will be retried';}
   }
   async settleSeedRemoval(job){
+    // A persisted cleanup request from an older deployment is not authorization
+    // to contact a client or remove a source on a copy-only installation.
+    if(typeof this.qbit.removalDecision!=='function'||typeof this.qbit.removeAfterImport!=='function'){
+      job.pendingTorrentRemoval=false;
+      delete job.removalAttempts;
+      delete job.nextAttemptAt;
+      this.jobs.save(job,'Legacy cleanup cancelled; torrent and originals retained');
+      return;
+    }
     try{
       const current=await this.qbit.get(job.id);
       if(!current){job.pendingTorrentRemoval=false;this.jobs.save(job,'Imported torrent is no longer in the download client; library copy kept');return;}

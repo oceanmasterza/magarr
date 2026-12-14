@@ -2,8 +2,9 @@ const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
 const infohash=value=>typeof value==='string'&&/^[a-f0-9]{40}$/i.test(value);
 function torrentJob(jobs,hash){if(!infohash(hash))throw fail('invalid_client_hash');const job=jobs.get(hash)||jobs.get(hash.toLowerCase());if(!job||job.protocol!=='torrent'||job.id.toLowerCase()!==hash.toLowerCase())throw fail('client_job_not_found',404);return job;}
 
-// Writes are add, the configured seed policy, and removal of one imported
-// magarr torrent after its ratio or seed-time goal. Generic request stays read-only.
+// The application may submit a download and enforce the configured seeding goal.
+// Never grant its workers the adapters' destructive cleanup capability, including
+// when a legacy client record still contains removeCompleted.
 export function createTorrentRouter({registry,jobs}){
  const client=hash=>registry.forJob(torrentJob(jobs,hash));
  return {
@@ -12,8 +13,6 @@ export function createTorrentRouter({registry,jobs}){
   files(hash){return client(hash).files(hash);},
   preserveForever(hash){return client(hash).preserveForever(hash);},
   enforceSeedPolicy(hash){return client(hash).enforceSeedPolicy(hash);},
-  removalDecision(hash,torrent){if(torrent?.hash&&String(torrent.hash).toLowerCase()!==String(hash).toLowerCase())throw fail('invalid_client_hash');return client(hash).removalDecision(torrent);},
-  removeAfterImport(hash,torrent){return client(hash).removeAfterImport(hash,torrent);},
   mapSavePath(savePath,fallback,hash){return client(hash).mapSavePath(savePath,fallback);},
   async request(route,params={},method='GET'){
    if(route!=='torrents/info'||method!=='GET'||!params||Object.keys(params).some(k=>k!=='hashes')||typeof params.hashes!=='string')throw fail('client_route_not_allowed');

@@ -1,11 +1,13 @@
 name: Bug Report
-description: Report a defect in the current Magarr beta. Support questions without a defect will be closed.
-labels: ['needs-triage']
+description: Report a reproducible problem in Magarr.
+labels: ['bug']
 body:
   - type: markdown
     attributes:
       value: |
-        **Support questions** belong on the [Wiki](https://magarr.media/wiki/), [Forums](https://github.com/oceanmasterza/magarr/discussions), [Discord](https://discord.gg/h8zwRg8j) (`#support`), or [IRC](https://web.libera.chat/?channels=#magarr). This form is for defects only.
+        **Need help with setup?** Start with the [Wiki](https://magarr.media/wiki/) or ask in the [Forums](https://github.com/oceanmasterza/magarr/discussions), [Discord](https://magarr.media/wiki/asking-for-help.html#discord) or [IRC](https://web.libera.chat/?channels=#magarr).
+
+        This report is public. Remove credentials, tracker URLs, personal information and private paths before posting.
   - type: checkboxes
     attributes:
       label: Is there an existing issue for this?
@@ -28,14 +30,13 @@ body:
   - type: textarea
     attributes:
       label: Steps To Reproduce
-      description: Steps to reproduce the behavior.
+      description: Name the screen and actions that trigger the problem. For layout bugs, include the window width and zoom level.
       placeholder: |
-        1. In this environment...
-        2. With this config...
-        3. Run '...'
-        4. See error...
+        1. Open ...
+        2. Select ...
+        3. Observe ...
     validations:
-      required: false
+      required: true
   - type: textarea
     attributes:
       label: Environment
@@ -57,14 +58,13 @@ body:
     attributes:
       label: Logs
       description: |
-        Attach the relevant log from the Magarr log files or the System page. Do not include API keys, passwords, or tracker URLs.
+        Paste only the relevant, redacted lines from System → Logs. Do not attach full logs, configuration files or your database. If no log is available, explain why.
     validations:
       required: true
   - type: textarea
     attributes:
       label: Anything else
       description: |
-        Links, screenshots, or anything else that explains the defect.
-        Tip: You can attach images or log files by clicking this area to highlight it and then dragging files in.
+        Include a cropped, redacted screenshot or additional context. Do not attach magazine files.
     validations:
       required: false

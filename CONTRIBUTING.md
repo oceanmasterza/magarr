@@ -8,7 +8,7 @@ Setup notes are in `docs/`. The public wiki is [https://magarr.media/wiki/](http
 
 ## Support
 
-Community help belongs on the [wiki](https://magarr.media/wiki/), [Forums](https://github.com/oceanmasterza/magarr/discussions), [Discord](https://discord.gg/h8zwRg8j) (`#support`), and [IRC](https://web.libera.chat/?channels=#magarr) (`#magarr` on Libera). GitHub Issues are for bugs and feature requests only. Do not add donate links or claim Docker Hub, Package Center, App Center, or a supported `.deb` when Magarr does not ship them.
+Community help belongs on the [wiki](https://magarr.media/wiki/), [Forums](https://github.com/oceanmasterza/magarr/discussions), [Discord](https://magarr.media/wiki/asking-for-help.html#discord), and [IRC](https://web.libera.chat/?channels=#magarr) (`#magarr` on Libera). GitHub Issues are for bugs and feature requests only. Do not add donate links or claim Docker Hub, Package Center, App Center, or a supported `.deb` when Magarr does not ship them.
 
 ## Development
 

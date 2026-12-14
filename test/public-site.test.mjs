@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {glob, readFile, stat} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 import path from 'node:path';
 
@@ -9,14 +9,21 @@ const read = name => readFile(path.join(root, name), 'utf8');
 
 test('public site has the Arr page sections and working platform tabs', async () => {
   const html = await read('index.html');
-  for (const id of ['home', 'features', 'download', 'support', 'downloads-windows', 'downloads-linux', 'downloads-macos', 'downloads-nas', 'downloads-docker', 'downloads-others']) {
+  for (const id of ['home', 'features', 'download', 'support', 'downloads-windows', 'downloads-linux', 'downloads-nas', 'downloads-docker']) {
     assert.match(html, new RegExp(`id="${id}"`));
+  }
+  assert.doesNotMatch(html, /downloads-(macos|others)/);
+  const platforms = html.split('<div id="downloads-').slice(1);
+  assert.equal(platforms.length, 4);
+  for (const markup of platforms) {
+    const panel = markup.split('"')[0];
+    assert.match(html, new RegExp(`aria-controls="downloads-${panel}"`));
+    assert.match(markup, /class="download-link" href="https:\/\/github.com\/oceanmasterza\/magarr\//);
   }
   assert.match(html, /data-slider/);
   assert.match(html, /data-tabs/);
   assert.doesNotMatch(html, /services\.sonarr\.tv|opencollective|github\.com\/Magarr/i);
-  assert.match(html, /https:\/\/discord\.gg\/h8zwRg8j/);
-  assert.doesNotMatch(html, /discord\.gg\/(?!h8zwRg8j)/);
+  assert.match(html, /href="\/wiki\/asking-for-help\.html#discord"/);
   const syntax = spawnSync(process.execPath, ['--check', path.join(root, 'js', 'site.js')], {encoding: 'utf8'});
   assert.equal(syntax.status, 0, syntax.stderr);
   for (const page of ['donate.html', 'privacy.html', 'source.html', 'css/site.css']) {
@@ -43,16 +50,24 @@ test('public site has the Arr page sections and working platform tabs', async ()
   assert.doesNotMatch(html, /cover-sample-weekly|Sample Weekly|Field Journal|City Review|North Notes|Prefer the SHA-256 on the release page/);
   const css = await read('css/site.css');
   assert.doesNotMatch(css, /cover-sample-weekly|cover-field-journal|cover-city-review|cover-north-notes/);
-  assert.match(css, /--slide-art-w:\s*280px/);
+  assert.doesNotMatch(css, /--slide-art-w/);
+  assert.match(css, /\.slide\.media \.slide-art \{[^}]*repeat\(4, minmax\(0, 1fr\)\)/);
+  assert.match(html, /<h1>Magarr /);
+  assert.match(html, /class="slider-toggle"/);
+  assert.equal(html.match(/aria-roledescription="slide"/g).length, 4);
+  assert.equal(html.match(/class="feature-shot" loading="lazy"/g).length, 4);
   assert.match(css, /\.slide-art img \{[^}]*width:\s*100%/);
   assert.match(css, /\.api-page \{/);
   assert.equal(html.match(/class="slide-art"/g).length, 4);
   assert.match(html, /href="docs\/api\/"/);
   assert.match(html, /href="https:\/\/web\.libera\.chat\/\?channels=#magarr"/);
-  assert.match(html, /discord\.gg\/h8zwRg8j/);
   const faq = await read('wiki/faq.html');
-  assert.match(faq, /discord\.gg\/h8zwRg8j/);
+  assert.match(faq, /href="asking-for-help\.html#discord"/);
   const wiki = await read('wiki/index.html');
+  assert.match(wiki, /href="asking-for-help\.html#discord"/);
+  const help = await read('wiki/asking-for-help.html');
+  assert.match(help, /<section id="discord">[\s\S]*data-invite-code="[\w-]+" data-expires="[^"]+" hidden/);
+  assert.match(help, /href="https:\/\/github.com\/oceanmasterza\/magarr\/discussions"/);
   for (const page of ['library.html', 'calendar.html', 'activity.html', 'wanted.html', 'settings.html', 'first-login.html', 'download-clients.html', 'telegram.html', 'irc-downloads.html', 'asking-for-help.html', 'faq.html']) {
     assert.match(wiki, new RegExp(`href="${page}"`));
     assert.match(await read('wiki/' + page), /<h1>/);
@@ -79,6 +94,38 @@ test('public site has the Arr page sections and working platform tabs', async ()
     assert.equal(bytes[0], 0xff, cover);
     assert.equal(bytes[1], 0xd8, cover);
     assert.match(html, new RegExp(cover));
+  }
+});
+
+test('every public page has working local links, assets and fragment targets', async () => {
+  const origin = 'https://magarr.media';
+  for await (const page of glob('**/*.html', {cwd: root})) {
+    const html = await read(page);
+    const base = new URL(page.replaceAll('\\', '/'), origin);
+    assert.match(html, /class="skip"/, page);
+    assert.match(html, /img\/magarr-icon-96\.png/, page);
+    assert.doesNotMatch(html, /discord\.gg\/|discord(?:app)?\.com\/invite\//i, page);
+    for (const [, link] of html.matchAll(/(?:src|srcset|href)="([^"]+)"/g)) {
+      const url = new URL(link, base);
+      if (url.origin !== origin) continue;
+      const file = url.pathname.slice(1) + (url.pathname.endsWith('/') ? 'index.html' : '');
+      const label = `${page} → ${link}`;
+      assert.ok((await stat(path.join(root, file))).isFile(), label);
+      if (url.hash) assert.ok((await read(file)).includes(`id="${url.hash.slice(1)}"`), label);
+    }
+  }
+});
+
+test('selective site deployment previews exact ordered files and fails closed', {skip: process.platform !== 'win32'}, () => {
+  const preview = paths => spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
+    `& ./scripts/Publish-Site.ps1 -Preview -IncludePath ${paths}`], {encoding: 'utf8'});
+  const result = preview("@('js/site.js','index.html')");
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.stdout.trim().split(/\r?\n/), ['js/site.js', 'index.html']);
+  for (const paths of ["@('index.html','../README.md')", "@('*.html')", '@()']) {
+    const invalid = preview(paths);
+    assert.notEqual(invalid.status, 0);
+    assert.equal(invalid.stdout.trim(), '');
   }
 });
 

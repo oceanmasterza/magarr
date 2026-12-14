@@ -4,16 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Asking for help · Wiki · Magarr</title>
-  <link rel="icon" href="../img/magarr-icon.png">
+  <link rel="icon" href="../img/magarr-icon-96.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;1,300;1,400&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../css/site.css">
+  <link rel="stylesheet" href="../css/site.css?v=20261214">
 </head>
 <body>
+  <a class="skip" href="#content">Skip to content</a>
   <header class="site-nav">
     <div class="nav-inner">
-      <a class="brand" href="../index.html#home"><img src="../img/magarr-icon.png" alt="">magarr</a>
+      <a class="brand" href="../index.html#home"><img src="../img/magarr-icon-96.png" alt="">magarr</a>
       <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links">Menu</button>
       <nav id="nav-links" class="nav-links" aria-label="Magarr">
         <a href="../index.html#home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 3 12h3v8h5v-5h2v5h5v-8h3z"/></svg>Home</a>
@@ -23,7 +24,7 @@
       </nav>
     </div>
   </header>
-  <main class="page">
+  <main class="page" id="content">
     <h1>Asking for help</h1>
     <p><a href="index.html">Wiki</a></p>
     <p>Start with the page that matches the screen: <a href="installation.html">Installation</a>, <a href="first-login.html">First login</a>, <a href="faq.html">FAQ</a>, <a href="library.html">Library</a>, <a href="calendar.html">Calendar</a>, <a href="activity.html">Activity</a>, <a href="wanted.html">Wanted</a>, <a href="settings.html">Settings</a>, <a href="download-clients.html">Download clients</a>, <a href="telegram.html">Telegram downloads</a>, <a href="irc-downloads.html">IRC downloads</a>, or <a href="system.html">System</a>.</p>
@@ -33,18 +34,26 @@
       <li><a href="https://web.libera.chat/?channels=#magarr">IRC</a>, <code>#magarr</code> on Libera (support chat — not the IRC Download transfer network).</li>
       <li><a href="https://github.com/oceanmasterza/magarr/issues">GitHub issues</a> for bugs and feature requests. Use the template. A bug report that has a log includes that log with API keys, passwords, and tracker URLs removed.</li>
     </ul>
-    <p><a href="https://discord.gg/h8zwRg8j">Discord</a> has #support for setup questions, #rules, and #announcements. Bugs and feature requests still go to GitHub issues. There is no Magarr subreddit.</p>
+    <section id="discord">
+      <h2>Discord</h2>
+      <p data-invite-code="h8zwRg8j" data-expires="2026-12-20T15:08:29Z" hidden>
+        <a>Join the Magarr Discord Server via #general.</a> Read the server rules, then look for <code>#support</code> for setup help.
+      </p>
+      <p>If no invitation is available or you cannot join the channel, ask in the <a href="https://github.com/oceanmasterza/magarr/discussions">Forums</a> or use <a href="https://web.libera.chat/?channels=#magarr">IRC</a>.</p>
+    </section>
     <h2>What to include</h2>
     <ul>
-      <li>Windows or Linux, and the Magarr version from System → Status.</li>
-      <li>The download client and what you already tried.</li>
-      <li>A short excerpt from System → Logs. The log does not store request bodies, credentials, or provider URLs. Do not paste an API key or a tracker URL anyway.</li>
+      <li>Your operating system, install method and Magarr version from System → Status.</li>
+      <li>The screen, action, expected result and what happened instead. Name your download client if relevant.</li>
+      <li>What you already tried and the exact error, if any. Include only the relevant lines from System → Logs.</li>
     </ul>
-    <p>A person sends the public reply. Draft answers prepared for Discord, Forums, or GitHub stay private until that person posts them.</p>
+    <p class="note note-warn">Before posting, remove names, private paths, tracker links, API keys, passwords, recovery codes and session details from text and screenshots. Never upload your configuration, database, magazine files or an entire log.</p>
+    <h2>Example setup question</h2>
+    <p>“Windows 11, Magarr 0.1.0, x64 installer. I expected to see titles after enabling the Magarr list under Settings → Import Lists. I refreshed it twice and the list is still empty. Where can I check the last refresh?”</p>
   </main>
   <footer class="footer">
     <p>© 2026 Magarr. <a href="../privacy.html">Privacy</a></p>
   </footer>
-  <script src="../js/site.js"></script>
+  <script src="../js/site.js?v=20261214-invite"></script>
 </body>
 </html>

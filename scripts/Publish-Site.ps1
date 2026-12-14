@@ -1,5 +1,33 @@
+param(
+  [string[]]$IncludePath,
+  [switch]$Preview
+)
+
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+$site = Join-Path $root 'site'
+$files = Get-ChildItem -LiteralPath $site -Recurse -File
+if ($PSBoundParameters.ContainsKey('IncludePath')) {
+  # Resolve exact paths against the public tree before uploading anything.
+  # Preserve caller order so assets can go out before the pages using them.
+  $publicFiles = @{}
+  foreach ($file in $files) {
+    $relative = $file.FullName.Substring($site.Length).TrimStart('\', '/').Replace('\', '/')
+    $publicFiles[$relative] = $file
+  }
+  $files = foreach ($path in $IncludePath) {
+    if (!$path -or !$publicFiles.ContainsKey($path)) { throw "Unknown public site path: $path" }
+    $publicFiles[$path]
+  }
+}
+if (-not $files) { throw "No public files selected." }
+if ($Preview) {
+  foreach ($file in $files) {
+    $file.FullName.Substring($site.Length).TrimStart('\', '/').Replace('\', '/')
+  }
+  return
+}
+
 $configPath = Join-Path $root 'deploy.local.json'
 if (-not (Test-Path -LiteralPath $configPath)) {
   throw "Missing $configPath. Copy deploy.local.example.json and fill in the FTP account from cPanel."
@@ -20,10 +48,6 @@ function Escape-CurlConfig([string]$Value) {
 $remoteRoot = ([string]$config.remotePath).Trim()
 if (-not $remoteRoot.StartsWith('/')) { $remoteRoot = '/' + $remoteRoot }
 $remoteRoot = $remoteRoot.TrimEnd('/')
-$site = Join-Path $root 'site'
-$files = Get-ChildItem -LiteralPath $site -Recurse -File
-if (-not $files) { throw "site/ has no files to upload." }
-
 $curlConfig = Join-Path ([System.IO.Path]::GetTempPath()) ('magarr-ftp-' + [guid]::NewGuid().ToString('n') + '.txt')
 $auth = 'user = "{0}:{1}"' -f (Escape-CurlConfig ([string]$config.username)), (Escape-CurlConfig ([string]$config.password))
 Set-Content -LiteralPath $curlConfig -Value $auth -Encoding ascii

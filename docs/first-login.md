@@ -36,4 +36,4 @@ Copy the whole file contents into **Advanced: local API key** on the sign-in pag
 
 ## Need help?
 
-Setup questions belong on the [wiki](https://magarr.media/wiki/), [Forums](https://github.com/oceanmasterza/magarr/discussions), [Discord](https://discord.gg/h8zwRg8j) (`#support`), or [IRC](https://web.libera.chat/?channels=#magarr). See [Asking for help](https://magarr.media/wiki/asking-for-help.html). GitHub Issues are for bugs and feature requests only.
+Setup questions belong on the [wiki](https://magarr.media/wiki/), [Forums](https://github.com/oceanmasterza/magarr/discussions), [Discord](https://magarr.media/wiki/asking-for-help.html#discord), or [IRC](https://web.libera.chat/?channels=#magarr). See [Asking for help](https://magarr.media/wiki/asking-for-help.html). GitHub Issues are for bugs and feature requests only.

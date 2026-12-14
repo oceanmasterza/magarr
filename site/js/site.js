@@ -1,25 +1,64 @@
 const navToggle = document.querySelector('.nav-toggle');
 if (navToggle) {
+  const header = navToggle.closest('header');
+  function setOpen(open) {
+    navToggle.setAttribute('aria-expanded', String(open));
+    document.body.classList.toggle('nav-open', open);
+  }
   navToggle.addEventListener('click', () => {
-    const open = navToggle.getAttribute('aria-expanded') === 'true';
-    navToggle.setAttribute('aria-expanded', String(!open));
-    document.body.classList.toggle('nav-open', !open);
+    setOpen(navToggle.getAttribute('aria-expanded') !== 'true');
   });
-  document.querySelectorAll('.nav-links a').forEach(link => {
-    link.addEventListener('click', () => {
-      navToggle.setAttribute('aria-expanded', 'false');
-      document.body.classList.remove('nav-open');
-    });
+  document.addEventListener('click', event => {
+    if (document.body.classList.contains('nav-open') && !navToggle.contains(event.target)) setOpen(false);
   });
+  header.addEventListener('focusout', event => {
+    if (event.relatedTarget && !header.contains(event.relatedTarget)) setOpen(false);
+  });
+  header.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && document.body.classList.contains('nav-open')) {
+      setOpen(false);
+      navToggle.focus();
+    }
+  });
+  window.matchMedia('(max-width: 900px)').addEventListener('change', () => setOpen(false));
+}
+
+// Keep the Forums and IRC fallback usable even without scripts or after expiry.
+const invitation = document.querySelector('#discord [data-invite-code]');
+if (invitation) {
+  const link = invitation.querySelector('a');
+  const expires = Date.parse(invitation.dataset.expires);
+  function refreshInvite() {
+    const active = Date.now() < expires;
+    invitation.hidden = !active;
+    if (active) link.href = 'https://discord.gg/' + invitation.dataset.inviteCode;
+    else link.removeAttribute('href');
+    return active;
+  }
+  window.addEventListener('pageshow', refreshInvite);
+  document.addEventListener('visibilitychange', refreshInvite);
+  link.addEventListener('click', event => { if (!refreshInvite()) event.preventDefault(); });
+  function checkExpiry() {
+    if (refreshInvite()) window.setTimeout(checkExpiry, Math.min(expires - Date.now() + 1, 86400000));
+  }
+  checkExpiry();
 }
 
 const slider = document.querySelector('[data-slider]');
-if (slider) {
+if (slider?.querySelector('.slider-toggle')) {
   const slides = [...slider.querySelectorAll('.slide')];
   const dots = [...slider.querySelectorAll('.slider-dots button')];
   let index = 0;
   let timer = 0;
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const toggle = slider.querySelector('.slider-toggle');
+  const status = document.createElement('span');
+  status.className = 'slide-status';
+  status.setAttribute('role', 'status');
+  slider.append(status);
+  const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let paused = motion.matches;
+  let visible = false;
+  let hovering = false;
 
   function show(next) {
     index = (next + slides.length) % slides.length;
@@ -31,26 +70,51 @@ if (slider) {
     dots.forEach((dot, i) => dot.setAttribute('aria-current', i === index ? 'true' : 'false'));
   }
 
-  function start() {
-    if (reduce) return;
-    stop();
-    timer = window.setInterval(() => show(index + 1), 7000);
+  function syncRotation() {
+    window.clearInterval(timer);
+    toggle.classList.toggle('paused', paused);
+    toggle.setAttribute('aria-label', paused ? 'Play slideshow' : 'Pause slideshow');
+    if (!paused && visible && !document.hidden && !hovering) {
+      timer = window.setInterval(() => show(index + 1), 7000);
+    }
   }
-  function stop() { window.clearInterval(timer); }
+  function choose(next) {
+    paused = true;
+    syncRotation();
+    if (slider.querySelector('.is-active').contains(document.activeElement)) slider.focus();
+    show(next);
+    status.textContent = `${index + 1} of ${slides.length}: ${slides[index].querySelector('.slide-copy').firstElementChild.textContent}`;
+  }
 
-  slider.querySelector('.prev')?.addEventListener('click', () => { show(index - 1); start(); });
-  slider.querySelector('.next')?.addEventListener('click', () => { show(index + 1); start(); });
-  dots.forEach((dot, i) => dot.addEventListener('click', () => { show(i); start(); }));
-  slider.addEventListener('mouseenter', stop);
-  slider.addEventListener('mouseleave', start);
-  slider.addEventListener('focusin', stop);
-  slider.addEventListener('focusout', start);
-  slider.addEventListener('keydown', event => {
-    if (event.key === 'ArrowLeft') { show(index - 1); start(); }
-    if (event.key === 'ArrowRight') { show(index + 1); start(); }
+  slider.querySelector('.prev').addEventListener('click', () => choose(index - 1));
+  slider.querySelector('.next').addEventListener('click', () => choose(index + 1));
+  dots.forEach((dot, i) => dot.addEventListener('click', () => choose(i)));
+  toggle.addEventListener('click', () => {
+    paused = !paused;
+    hovering = false;
+    syncRotation();
   });
+  slider.addEventListener('mouseenter', () => { hovering = true; syncRotation(); });
+  slider.addEventListener('mouseleave', () => { hovering = false; syncRotation(); });
+  slider.addEventListener('focusin', event => {
+    if (event.target !== toggle) {
+      paused = true;
+      syncRotation();
+    }
+  });
+  slider.addEventListener('keydown', event => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    event.preventDefault();
+    choose(index + (event.key === 'ArrowLeft' ? -1 : 1));
+  });
+  motion.addEventListener('change', () => { if (motion.matches) paused = true; syncRotation(); });
+  document.addEventListener('visibilitychange', syncRotation);
+  new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    syncRotation();
+  }).observe(slider);
   show(0);
-  start();
+  syncRotation();
 }
 
 const tablist = document.querySelector('[data-tabs]');
@@ -88,6 +152,12 @@ if (tablist) {
     select(tabs[next].dataset.tab, true);
   });
 
-  const fromHash = location.hash.match(/^#downloads-([a-z]+)$/);
-  select(fromHash ? fromHash[1] : 'windows', false);
+  function fromHash() {
+    const match = location.hash.match(/^#downloads-([a-z]+)$/);
+    if (!match) return;
+    select(match[1], false);
+    document.querySelector('#download').scrollIntoView({behavior: 'instant'});
+  }
+  window.addEventListener('hashchange', fromHash);
+  fromHash();
 }

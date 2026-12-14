@@ -1,54 +1,47 @@
-# Magarr
+# <img src="site/img/magarr-icon-96.png" width="30" height="30" alt=""> Magarr
 
-Magarr is a magazine collection manager for Usenet and BitTorrent users. It can monitor multiple RSS feeds for new issues of your magazines and will grab, sort, and rename them. It can also be configured to automatically upgrade the quality of files already downloaded when a better quality format becomes available.
+Magarr is a magazine collection manager for Usenet and BitTorrent users. It monitors RSS feeds for new issues, sends releases to your download client and organizes PDF, EPUB and CBZ files in your library.
 
-Imports are copies. The original torrent keeps seeding until its seed goal is met. macOS is not supported.
+Imports are verified copies. Magarr never moves or deletes the original download, removes torrents or stops seeding.
+
+[Website](https://magarr.media/) · [Download](https://magarr.media/#download) · [Wiki](https://magarr.media/wiki/) · [API documentation](https://magarr.media/docs/api/) · [Support](#support)
 
 ## Getting Started
 
-- [Download](https://magarr.media/#download)
-- [Installation](https://magarr.media/wiki/installation.html)
-- [First login](https://magarr.media/wiki/first-login.html)
-- [FAQ](https://magarr.media/wiki/faq.html)
-- [API Documentation](https://magarr.media/docs/api/)
-- [Website](https://magarr.media/)
+1. Download the [Windows x64 beta](https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-windows-beta). The installer is **unsigned**. [Verify the SHA-256](https://magarr.media/wiki/installation.html) before running it. Windows SmartScreen may display a warning.
+2. Start Magarr, open `http://127.0.0.1:8787` on the same computer and [create a local login](https://magarr.media/wiki/first-login.html). No website account is needed.
+3. Add your magazines or enable the optional list under **Settings → Import Lists**. The [public catalogue](https://magarr.media/catalogue/mainstream-v1.json) contains metadata, not magazine files.
+
+Windows is the primary supported platform. The [Linux x64 tarball](https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-linux-experimental) is an [experimental manual install](docs/linux-installer.md). The `.deb` is not supported. [Docker Compose](docs/docker-installer.md) builds locally. [NAS archives](docs/nas-installer.md) are experimental, not verified Package Center or App Center packages.
+
+[![Magarr calendar showing downloaded and missing magazine issues](site/img/ui-calendar.png)](https://magarr.media/#features)
 
 ## Support
 
-Note: GitHub Issues are for Bugs and Feature Requests Only
+- [Wiki](https://magarr.media/wiki/) and [FAQ](https://magarr.media/wiki/faq.html) — installation, library management and troubleshooting.
+- [Forums](https://github.com/oceanmasterza/magarr/discussions) — search answers or post a setup question.
+- [Discord](https://magarr.media/wiki/asking-for-help.html#discord) — find the current Magarr invitation and setup help.
+- [IRC](https://web.libera.chat/?channels=#magarr) — `#magarr` on Libera.Chat.
+- [GitHub Issues](https://github.com/oceanmasterza/magarr/issues) — bugs and feature requests only.
 
-- [Wiki](https://magarr.media/wiki/)
-- [Forums](https://github.com/oceanmasterza/magarr/discussions)
-- [Discord](https://discord.gg/h8zwRg8j) (`#support` for setup help)
-- [IRC](https://web.libera.chat/?channels=#magarr) (`#magarr` on Libera)
-- [GitHub - Bugs and Feature Requests Only](https://github.com/oceanmasterza/magarr/issues)
-
-No subreddit is open.
+Before [asking for help](https://magarr.media/wiki/asking-for-help.html), remove credentials, tracker URLs, private paths and identifying details from logs and screenshots.
 
 ## Features
 
-### Current Features
-
-- Supported on Windows. A Linux `.tar.gz` is a manual install. macOS is not supported.
-- Can scan your existing library
-- Manual search so you can pick any release or to see why a release was not downloaded automatically
-- Fully configurable quality profiles
-- Download clients: qBittorrent, Transmission, Deluge, rTorrent, Aria2, Flood, SABnzbd, NZBGet, Usenet Blackhole, Download Station, and NZBVortex
-- Telegram channel media and IRC downloads, queued by you
-- A local web UI
-- An import is a verified copy. The original torrent keeps seeding until its seed goal is met
+- Follow upcoming issues in the [calendar](https://magarr.media/wiki/calendar.html) and see what’s missing in [Wanted](https://magarr.media/wiki/wanted.html).
+- Scan your library and [identify existing PDFs](docs/identify-library-files.md) in place. Ambiguous matches wait for review.
+- Compare releases manually or use quality profiles to choose upgrades and set a cutoff.
+- Connect [download clients](https://magarr.media/wiki/download-clients.html) including qBittorrent, Transmission, SABnzbd and NZBGet.
+- Queue [Telegram media](https://magarr.media/wiki/telegram.html) and [IRC downloads](https://magarr.media/wiki/irc-downloads.html) for review.
 
 ## Contributing
 
-This project exists thanks to all the people who contribute. [Contribute](CONTRIBUTING.md).
+See the [contribution guide](CONTRIBUTING.md) for development setup, [website notes](docs/website.md) for public pages and the [release checklist](docs/beta-checklist.md) for outstanding work. Run `npm ci --ignore-scripts` and `npm test` with Node.js 24.14 or later.
 
-Indexer feeds are parsed by Sonarr's Newznab parser. That code is the Sonarr tree in `src/NzbDrone.Core`, under the GPL-3.0. Magazine identity, Telegram, IRC, and the rule that an import is a copy and the original torrent keeps seeding are Magarr's. Do not add a second copy of a job that tree already does.
+Magarr is licensed under [GPL-3.0-only](LICENSE). It uses [Sonarr’s](https://github.com/Sonarr/Sonarr) Newznab parser. See the [upstream source manifest](assessment/upstream-manifest.json) for source revisions and attribution.
 
-## Project status
-
-**Agents / new chats:** start at [START-HERE.md](START-HERE.md) → [AGENTS.md](AGENTS.md) → [Windows public release plan](docs/windows-public-release.md).
-
-Status: Personal beta accepted on 3 December 2026. Public **unsigned** Windows x64 beta installer: [v0.1.0-windows-beta](https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-windows-beta). Mainstream catalogue seed: https://magarr.media/catalogue/mainstream-v1.json. See [personal-beta release notes](docs/personal-beta-release.md), [Windows public release plan](docs/windows-public-release.md), and [completion gates](docs/beta-checklist.md). Linux x64 tarball: [v0.1.0-linux-experimental](https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-linux-experimental) ([installer notes](docs/linux-installer.md)). Live Newznab credentials on Linux remain owner-dependent. macOS is out of scope.
+<details>
+<summary>Library identification, development and pilot reference</summary>
 
 ## Identifying PDFs you already have
 
@@ -75,9 +68,8 @@ On **Magazines → Files**, **Refresh & Scan** lists the folder. **Identify untr
 | Two issues fit equally well, or the PDF cannot be read | Left for review |
 | No catalogue issue matches | Unrecognized. Magarr does not create an issue from the filename |
 
-- [START-HERE / next chat](START-HERE.md)
-- [Identifying PDFs you already have](docs/identify-library-files.md)
-- [AGENTS handoff](AGENTS.md)
+### Development references
+
 - [Windows public release plan](docs/windows-public-release.md)
 - [Feasibility assessment](docs/feasibility-assessment.md)
 - [MyAnonamouse results and runnable pilot](docs/mam-pilot-results.md)
@@ -88,8 +80,6 @@ On **Magazines → Files**, **Refresh & Scan** lists the folder. **Identify untr
 - [Telegram channels, web settings and download controls](docs/telegram.md)
 - [Pilot catalogue](data/pilot-catalogue.json)
 - [Pinned upstream source manifest](assessment/upstream-manifest.json)
-
-The live pilot uses dedicated download categories and unlimited sharing on all seven pilot torrents. Imports are separately verified copies. Original payloads and torrents are retained indefinitely. Existing Sonarr data was read without modification.
 
 `assessment/private/` contains local evidence and is excluded from version control. Downloaded upstream source excerpts are also excluded; the manifest records exact commits and source links. Never commit credentials, local client configuration or magazine payloads.
 
@@ -110,7 +100,7 @@ The prototype never submits downloads. Publisher-verified issues live in `data/v
 
 ## Local application startup
 
-Run `./Start-Magarr.ps1` from PowerShell, then open `http://127.0.0.1:8787`. Unlock with the local `runtime/api-token` file. The launcher checks Node 24+, seeds missing catalogue records without replacing edits, and starts the application. Stop with Ctrl+C; this does not stop qBittorrent or seeding.
+After [source setup](CONTRIBUTING.md), run `./Start-Magarr.ps1` from PowerShell, then open `http://127.0.0.1:8787` and create your local login. The launcher checks Node 24+, seeds missing catalogue records without replacing edits, and starts the application. Stop with Ctrl+C; this does not stop qBittorrent or seeding.
 
 Local `runtime/settings.json` accepts `port`, an absolute `pdfinfo` executable path, `downloadRoot`, and `libraryRoot`. Environment variables `MAGARR_PORT` and `MAGARR_PDFINFO` override the first two. Defaults place new torrent downloads in `downloads/magazines` and imports in `library`. Roots must be separate absolute directories and cannot overlap application runtime. Restart after edits. Existing jobs retain their recorded paths; changing settings does not move originals or existing imports. SAB's completed-download root still follows its dedicated pilot category.
 
@@ -128,4 +118,4 @@ Run `node scripts/audit-imports.mjs` for a read-only checksum and torrent-retent
 
 See [arr workflow source audit](docs/arr-workflow-audit.md) for pinned upstream comparisons and remaining gaps. This is not full parity certification. External title discovery uses Pocketmags with a Google Books fallback; neither guarantees all magazines in circulation. Read-only [retailer issue previews](docs/publication-issue-preview.md) retain source provenance and do not automatically create verified issues. Publisher issue sources now include New Scientist and National Geographic, alongside the Raspberry Pi refresher. Edition bindings, reviewed imports and opt-in automatic publisher additions are configured under Settings → Metadata. Pocketmags remains review-only; unavailable sources are explicit.
 
-See runtime acceptance reports for deployment evidence. Existing-Chrome visual acceptance remains outstanding because the computer-control runtime cannot start. The earlier “do not rebuild installer” hold is **lifted** for the Windows public-release phase: rebuild when packaging is ready, keep SHA256 and site copy honest, prefer signing when a cert exists. Follow [docs/windows-public-release.md](docs/windows-public-release.md).
+</details>

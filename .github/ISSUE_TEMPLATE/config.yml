@@ -7,8 +7,8 @@ contact_links:
     url: https://github.com/oceanmasterza/magarr/discussions
     about: Questions and discussion. Bugs and feature requests stay in issues.
   - name: Discord
-    url: https://discord.gg/h8zwRg8j
-    about: Setup help in #support. Bugs and feature requests stay in issues.
+    url: "https://magarr.media/wiki/asking-for-help.html#discord"
+    about: Find the current Magarr invitation and setup help.
   - name: IRC
-    url: https://web.libera.chat/?channels=%23magarr
-    about: "#magarr on Libera. There is no Magarr subreddit."
+    url: "https://web.libera.chat/?channels=#magarr"
+    about: "Chat about setup in #magarr on Libera.Chat."

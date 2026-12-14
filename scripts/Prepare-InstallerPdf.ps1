@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$ApplicationRoot)
+param([Parameter(Mandatory=$true)][string]$ApplicationRoot,[string]$CachedArchive)
 $ErrorActionPreference='Stop'
 $ApplicationRoot=[IO.Path]::GetFullPath($ApplicationRoot)
 $target=Join-Path $ApplicationRoot 'runtime/pdf-tools-26.09.0'
@@ -9,7 +9,11 @@ $stage=Join-Path $ApplicationRoot ('runtime/pdf-tools-stage-'+[guid]::NewGuid().
 # Download directly from the Windows distributor; these binaries are not redistributed in Magarr Setup.
 $url='https://github.com/oschwartz10612/poppler-windows/releases/download/v26.09.0-0/Release-26.09.0-0.zip'
 [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
-Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $archive -TimeoutSec 300
+if($CachedArchive){
+ Copy-Item -LiteralPath $CachedArchive -Destination $archive -ErrorAction Stop
+}else{
+ Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $archive -TimeoutSec 300
+}
 if((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne '7a6f256a0ddf7536182246a5733331bf4677cbcc34f4663774947ad34556c8d0'){throw 'PDF tools checksum mismatch; downloaded file was not executed.'}
 Expand-Archive -LiteralPath $archive -DestinationPath $stage
 if(!(Test-Path -LiteralPath (Join-Path $stage 'poppler-26.09.0/Library/bin/pdfinfo.exe'))){throw 'PDF tools archive layout is unexpected.'}

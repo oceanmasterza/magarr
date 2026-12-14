@@ -51,11 +51,40 @@ A stranger on a clean Windows x64 PC can:
 - Do not run destructive git unless the owner explicitly orders it
 - Do not commit secrets; do not break the live Magarr instance on port 8787
 
+## Local Windows installation and upgrade checks
+
+The public beta above predates the following source changes. A local rebuild has its own hash; it is not a new release.
+
+For a **source service plus stale registration or a divergent ProgramData copy**, follow the [single-service Windows migration and rollback procedure](windows-source-migration.md). Do not run a normal upgrade on that host.
+
+1. Confirm the Windows **Magarr** service image, its child process listening on `8787`, the installed-program entry, shortcuts, and `.magarr-installer\receipt.json` all refer to the same application folder. Check the installed copy's settings for a previously configured port or URL base. Back up the configuration and databases privately and verify the backup before an upgrade.
+2. Upgrade that same folder only. An active source checkout with `runtime\settings.json` but no package receipt **cannot** be upgraded in place by Setup. If the service, shortcuts and receipt disagree, stop before running any installer or uninstaller. Keep the existing service and data intact. A source-to-package migration requires a planned cutover with an administrator and a verified restore; changing the service name or port is not a migration.
+3. For a matching installation, use an administrator-approved Setup run with `/NORESTART /LOG="<private log path>"`. Never force-close an existing setup process. The new preflight also runs before Inno writes shortcuts and uninstall registration. Setup reuses an owned service, snapshots databases before replacement, and checks the listener PID, authenticated system status and HTML UI. It refuses to replace locally modified package files.
+4. Check the Inno log, `.magarr-installer\setup-*.log`, `runtime\service-*.log`, and `runtime\setup-result.json`. Require a successful exit, a **fresh** `passed` result with the expected `manifestSha256`, and a single owned listener. A service marked Running or a matching `0.1.0` version alone does not identify the build. Review `/api/v1/health` in the running application. Treat all logs as private.
+
+Build and verify without touching the running installation (from the repository root):
+
+```powershell
+.\scripts\Verify-BundledRuntimes.ps1
+.\scripts\Build-ServiceHost.ps1 -OutputDirectory "$PWD\runtime\service-host-installer-stage"
+$build = .\scripts\Build-WindowsInstaller.ps1 -LocalCandidate | ConvertFrom-Json
+$build | Format-List
+.\scripts\Acceptance-WindowsPayload.ps1 -Payload $build.payloadDir
+```
+
+`-LocalCandidate` preserves the existing beta EXE and checksum. Windows source staging uses approved Git-tracked names, current application edits and the pinned bridge project from `HEAD`. It excludes local experimental source trees and checks module imports without starting the app. New application files must be explicitly included in the approved inventory before delivery. Use the bundled Node/npm layout and populate the Windows npm cache with the pinned registry archives before building. The isolated `npm ci --offline --ignore-scripts` step does not package the developer's `node_modules`.
+
+The offline acceptance script creates a new target under `output`, initializes empty databases, installs, upgrades, restores, rolls back and retries, then checks the packaged launcher, verification scripts, parser and PDF tools. Add `-PreviousPayload` for a verified earlier release payload and `-CachedPdfArchive` for an existing vendor ZIP (same pinned checksum as a download). Without that ZIP it downloads PDF tools. This check does **not** launch Inno, start the server, bind a port, or register a service.
+
+Keep `candidate.json` next to the local EXE and `.magarr-installer\offline-acceptance.json` in the isolated target private. The first records local build paths, EXE and manifest hashes; the second records each checked inventory and explicitly reports `activated: false`. Neither proves service activation. The installed `Start-Magarr.ps1 -CheckOnly` checks prerequisites without starting anything. `scripts\Test-WindowsInstallation.ps1 -FilesOnly -Target <isolated folder> -Manifest <source-manifest.json> -ExpectedManifestSha256 <recorded hash>` verifies installed bytes and receipt without querying the live service. For a real install use `-StartedUtc` instead of `-FilesOnly`, and `-RequireHealthy` after restore.
+
+Only on a **disposable clean Windows VM**, from elevated 64-bit PowerShell, run `.\scripts\Acceptance-FullInstaller.ps1 -CleanMachine -Installer $build.installer`. This installs and uninstalls the canonical instance, uses `/NORESTART`, and creates machine-wide shortcuts. It refuses existing registrations, shortcuts, services, clients and listeners. The legacy alternate-service acceptance commands are retired. Signing and separate clean-machine reboot verification remain open.
+
 ## Quick commands
 
 ```powershell
 # App tests (from repo root)
-node --test tests/*.test.mjs
+node --test test/*.test.mjs
 
 # Publish the website (requires local deploy.local.json)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Publish-Site.ps1

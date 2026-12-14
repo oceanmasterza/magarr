@@ -1,7 +1,8 @@
-param([string]$NodePath,[ValidatePattern('^Magarr(?:-[A-Za-z0-9_-]{1,40})?$')][string]$ServiceName='Magarr')
+param([string]$NodePath,[ValidatePattern('^Magarr$')][string]$ServiceName='Magarr',[ref]$Created,[switch]$PreparedService)
 $ErrorActionPreference='Stop'
 $applicationRoot=Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'Native-Arguments.ps1')
+. (Join-Path $PSScriptRoot 'Background-Process.ps1')
 Set-Location -LiteralPath $applicationRoot
 $reportPath=Join-Path $applicationRoot 'runtime/service-install-result.json'
 try {
@@ -12,24 +13,28 @@ try {
  $dotnet=Join-Path $applicationRoot 'runtime/dotnet/dotnet.exe'
  $hostDll=Join-Path $applicationRoot 'runtime/service-host/ServiceHost.dll'
  foreach($file in @($dotnet,$hostDll,(Join-Path $applicationRoot 'runtime/settings.json'),(Join-Path $applicationRoot 'runtime/connections.json'))){if(!(Test-Path -LiteralPath $file -PathType Leaf)){throw 'Build the service host and configure Magarr connections before installing the service.'}}
- # Sonarr/Radarr/Prowlarr ServiceProvider.Uninstall: stop, then sc delete, then create the same name.
- $existing=Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
- if($existing){
-  if($existing.Status -ne 'Stopped'){Stop-Service -Name $ServiceName;$existing.WaitForStatus('Stopped',[TimeSpan]::FromSeconds(60))}
-  & (Join-Path $env:SystemRoot 'System32/sc.exe') 'delete' $ServiceName | Out-Null
- }
+ # Normal upgrades restart the owned service in Setup-Package. A prepared
+ # service needs fresh directory permissions but not a new registration.
+ Assert-MagarrInstallTarget $applicationRoot $ServiceName 8787
+ if($PreparedService){
+  Assert-MagarrPreparedService $applicationRoot
+  if($NodePath -ne (Join-Path $applicationRoot 'runtime\service-node\node.exe')){throw 'Expected the installed Node runtime.'}
+ }elseif(Get-Service -Name $ServiceName -ErrorAction SilentlyContinue){throw 'The Magarr service is already registered. Use the original installation to upgrade it.'}
  $settings=Get-Content -LiteralPath (Join-Path $applicationRoot 'runtime/settings.json') -Raw | ConvertFrom-Json
  $library=if($settings.libraryRoot){$settings.libraryRoot}else{Join-Path $applicationRoot 'library'}
- $downloads=if($settings.downloadRoot){$settings.downloadRoot}else{Join-Path $applicationRoot 'downloads/magazines'}
  # Validate configured roots using the same rules as the server before changing ACLs.
  $servicePaths=& $NodePath (Join-Path $PSScriptRoot 'service-paths.mjs')
  if($LASTEXITCODE -ne 0){throw 'Invalid application configuration.'}
  $servicePaths=$servicePaths | ConvertFrom-Json
+ if(Get-MagarrBackgroundProcess $applicationRoot){throw 'Stop the existing Magarr background instance before registering the service.'}
  $serviceIdentity='NT SERVICE\'+$ServiceName
- $binary='"'+$dotnet+'" "'+$hostDll+'" "'+$applicationRoot+'" "'+$NodePath+'" "--service-name='+$ServiceName+'"'
- Invoke-NativeChecked (Join-Path $env:SystemRoot 'System32/sc.exe') @('create',$ServiceName,'DisplayName=',$ServiceName,'binPath=',$binary,'start=','auto','depend=','EventLog/Tcpip/http','obj=',$serviceIdentity)
- & (Join-Path $env:SystemRoot 'System32/sc.exe') 'description' $ServiceName 'Magarr Application Server' | Out-Null
- if($LASTEXITCODE -ne 0){throw 'Failed to install service'}
+ if(!$PreparedService){
+  $binary=Get-MagarrServiceImage $applicationRoot $NodePath
+  Invoke-NativeChecked (Join-Path $env:SystemRoot 'System32/sc.exe') @('create',$ServiceName,'DisplayName=',$ServiceName,'binPath=',$binary,'start=','auto','depend=','EventLog/Tcpip/http','obj=',$serviceIdentity)
+  if($null -ne $Created){$Created.Value=$true}
+  & (Join-Path $env:SystemRoot 'System32/sc.exe') 'description' $ServiceName 'Magarr Application Server' | Out-Null
+  if($LASTEXITCODE -ne 0){throw 'Failed to install service'}
+ }
  $sid=([Security.Principal.NTAccount]::new($serviceIdentity)).Translate([Security.Principal.SecurityIdentifier])
  function Grant-MagarrAccess([string]$Target,[string]$Rights,[bool]$Inherit=$true){
   if(!(Test-Path -LiteralPath $Target)){throw 'A required service path is missing.'}
@@ -38,8 +43,11 @@ try {
   else{$rule=[Security.AccessControl.FileSystemAccessRule]::new($sid,$Rights,'Allow')}
   $acl.AddAccessRule($rule);Set-Acl -LiteralPath $Target -AclObject $acl
  }
- # Inherit so package.json, node_modules and other app files are readable by the service account.
- Grant-MagarrAccess $applicationRoot 'ReadAndExecute'
+ # New top-level files must remain readable after an atomic upgrade. Do not
+ # propagate this grant through unrelated subtrees (including media).
+ $rootAcl=Get-Acl -LiteralPath $applicationRoot
+ $rootAcl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid,'ReadAndExecute','ObjectInherit','NoPropagateInherit','Allow'))
+ Set-Acl -LiteralPath $applicationRoot -AclObject $rootAcl
  foreach($directory in @('src','web','scripts','config','schemas','data','node_modules','licenses','dotnet','distribution','test','assets')){
   $path=Join-Path $applicationRoot $directory
   if(Test-Path -LiteralPath $path){Grant-MagarrAccess $path 'ReadAndExecute'}
@@ -54,9 +62,15 @@ try {
   Grant-MagarrAccess $settings.sslKeyPath 'Read' $false
  }
  Grant-MagarrAccess (Join-Path $applicationRoot 'runtime') 'Modify'
- Grant-MagarrAccess $library 'Modify'
- # Original download paths retain their existing ACLs and content.
- Grant-MagarrAccess $servicePaths.telegram 'Modify'
+ # Only provision empty, installer-created defaults. Existing media trees and
+ # external paths keep their ACLs; their owner manages service access.
+ foreach($folder in @('library','telegram-downloads')){
+  $target=Join-Path $applicationRoot $folder
+  $configured=if($folder -eq 'library'){$library}else{$servicePaths.telegram}
+  if($configured -ne $target -or !(Test-Path -LiteralPath $target -PathType Container)){continue}
+  if((Get-Item -LiteralPath $target -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Linked content folders are not supported.'}
+  if(!(Get-ChildItem -LiteralPath $target -Force | Select-Object -First 1)){Grant-MagarrAccess $target 'Modify'}
+ }
  # Provision private stores as the installing operator before the service first runs.
  # This keeps local recovery available without granting access to other users.
  $tokenFile=Join-Path $applicationRoot 'runtime/api-token'
@@ -74,9 +88,8 @@ try {
   try{[IO.File]::WriteAllText($tokenFile,$token,[Text.UTF8Encoding]::new($false))}finally{[Array]::Clear($bytes,0,$bytes.Length);$token=$null}
  }
 
- # A service must not take over the running background instance. Stop it gracefully first.
- & (Join-Path $PSScriptRoot 'Stop-MagarrBackground.ps1')
  [ordered]@{name=$ServiceName} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $applicationRoot 'runtime/service-registration.json') -Encoding utf8
+ if($PreparedService){Assert-MagarrPreparedService $applicationRoot}
  Start-Service -Name $ServiceName
  $service=Get-Service -Name $ServiceName;$service.WaitForStatus('Running',[TimeSpan]::FromSeconds(70))
  [ordered]@{installed=$true;status='Running';identity=$serviceIdentity;checkedAt=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json | Set-Content -LiteralPath $reportPath -Encoding utf8

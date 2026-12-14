@@ -32,6 +32,7 @@ import {renderMetadataSources} from './metadata-sources.js';
 import {renderIrcDownloads} from './irc-downloads.js';
 import {searchMagazines,attachMagazineSearch,normalizeMagazineName} from './magazine-search.mjs';
 import {fillImportIssueSelect} from './import-issue-choices.js';
+import {openFolderBrowser} from './folder-browser.js';
 import {renderOpdsSettings} from './opds.js';
 import {renderMetadataEditor} from './metadata-editor.js';
 import {renderDiscoveryProviders} from './discovery-providers.js';
@@ -135,15 +136,16 @@ function monitorEditor(record,profiles,publication=false){
  const kinds=publication?issueKindControls(form,{value:record.issueKinds||['regular']}):null;const mode=el('select');if(publication){for(const [value,title] of [['future','Newly catalogued issues'],['all','All catalogued issues'],['missing','Missing issues'],['existing','Existing files (upgrades)'],['latest','Latest dated issue'],['first','First dated issue'],['none','None']]){const option=el('option',title);option.value=value;option.selected=value===record.mode;mode.append(option);}const label=el('label','Issues to monitor');label.append(mode);form.append(label);}const save=el('button','Save monitor','primary');save.type='submit';const message=el('p');message.setAttribute('role','status');form.append(save,message);node.append(form);
  form.onsubmit=async event=>{event.preventDefault();save.disabled=true;try{const saved=await api(publication?'publication-monitors':'monitors',{method:'PUT',body:JSON.stringify({...(publication?{editionId:record.editionId,mode:mode.value,issueKinds:kinds.value(),expectedRevision:record.revision||0}:{issueId:record.issueId,expectedRevision:record.revision||0}),query:query.value,protocol:source.value,indexerId:trackers.value?(trackers.value==='all'?'all':Number(trackers.value)):null,profileId:profile.value,intervalMinutes:Number(interval.value),enabled:enabled.checked})});record.revision=saved.revision;message.textContent='Monitor saved. Changes apply to the next search.';}catch(error){message.textContent=error.message;}finally{save.disabled=false;}};return node;
 }
+function browseControl(input,includeFiles){const button=el('button','Open file browser');button.type='button';button.setAttribute('aria-label','Open file browser');button.onclick=()=>openFolderBrowser({api,includeFiles,current:input.value,onSelect:path=>{input.value=path;input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();}});return button;}
 function packInventory(target){
-  const section=card('Review a downloaded folder','Paths are relative to your configured download root. Listing files does not download, move or import them.'),directory=el('input');directory.id='pack-directory';directory.placeholder='Folder name (blank for download root)';const label=el('label','Pack folder');label.htmlFor=directory.id;const button=el('button','List PDFs');button.type='button';const results=el('div');section.append(label,directory,button,results);
+  const section=card('Review a downloaded folder','Paths are relative to your configured download root. Listing files does not download, move or import them.'),directory=el('input');directory.id='pack-directory';directory.placeholder='Folder name (blank for download root)';const label=el('label','Pack folder');label.htmlFor=directory.id;const button=el('button','List PDFs');button.type='button';const results=el('div');section.append(label,directory,browseControl(directory,false),button,results);
   button.onclick=async()=>{button.disabled=true;results.replaceChildren();try{const data=await api('manual-inventory?directory='+encodeURIComponent(directory.value));for(const item of data.items){const row=el('p'),select=el('button','Select file');select.type='button';select.onclick=()=>{target.value=item.relativePath;target.dispatchEvent(new Event('input',{bubbles:true}));target.focus();};row.append(el('span',item.relativePath+' · '+(item.size/1048576).toFixed(1)+' MiB '),select);results.append(row);}if(data.unavailable)results.append(el('p',data.unavailable==='download-root'?'The configured download folder does not exist yet. Check downloadRoot in runtime/settings.json, or wait for the first download into that folder.':'The selected folder does not exist. Check its path relative to the download folder.'));else if(!data.items.length)results.append(el('p','No PDF, EPUB or CBZ files found.'));if(data.truncated)results.append(el('p','Inventory limit reached. Choose a smaller subfolder.'));}catch(error){results.append(el('p',error.message));}finally{button.disabled=false;}};
   return section;
 }
 function bulkImportPanel(catalogue){
  const panel=card('Bulk import','Scan the download folder, choose an issue for each PDF, then confirm the mappings. Imports are verified copies; originals and torrents remain untouched.'),directory=el('input'),scan=el('button','Scan folder'),table=el('table',undefined,'arr-table'),head=el('thead'),header=el('tr'),body=el('tbody'),confirm=el('input'),confirmation=el('label',' I reviewed every selected file and issue mapping'),start=el('button','Import selected','primary'),stop=el('button','Stop after current file'),status=el('p');let rows=[],busy=false,stopping=false;
  directory.setAttribute('aria-label','Bulk import folder');directory.placeholder='Folder relative to the download root';confirm.type='checkbox';confirmation.prepend(confirm);start.disabled=true;stop.disabled=true;status.setAttribute('role','status');
- for(const title of ['PDF file','Size','Catalogue issue','Result'])header.append(el('th',title));head.append(header);table.append(head,body);panel.append(directory,scan,table,confirmation,start,stop,status);
+ for(const title of ['PDF file','Size','Catalogue issue','Result'])header.append(el('th',title));head.append(header);table.append(head,body);panel.append(directory,browseControl(directory,false),scan,table,confirmation,start,stop,status);
  const reset=()=>{confirm.checked=false;start.disabled=true;};confirm.onchange=()=>{start.disabled=busy||!confirm.checked||!rows.some(row=>row.select.value);};directory.oninput=()=>{rows=[];body.replaceChildren();reset();};
  scan.onclick=async()=>{scan.disabled=true;rows=[];body.replaceChildren();reset();try{const inventory=await api('manual-inventory?directory='+encodeURIComponent(directory.value));for(const file of inventory.items.slice(0,100)){const row=el('tr'),select=el('select'),result=el('td');select.setAttribute('aria-label','Issue for '+file.relativePath);fillImportIssueSelect(select,file.relativePath,catalogue,{createOption:text=>el('option',text),emptyLabel:choices=>choices.length?'Skip this file':undefined});select.onchange=reset;const cell=el('td');cell.append(select);row.append(el('td',file.relativePath),el('td',(file.size/1048576).toFixed(1)+' MiB'),cell,result);body.append(row);rows.push({file,select,result});}status.textContent=inventory.unavailable?'The selected download folder is unavailable.':inventory.truncated||inventory.items.length>100?'Showing the first 100 files. Choose a smaller folder to review the remainder.':rows.length+' documents found. Select only files whose issue identity you have verified.';}catch(error){status.textContent=error.message;}finally{scan.disabled=false;}};
  stop.onclick=()=>{stopping=true;stop.disabled=true;status.textContent='Stopping after the current verified copy finishes.';};
@@ -177,7 +179,7 @@ function profileEditor(record){
   }catch(error){message.textContent=error.message;}finally{save.disabled=false;}};
   return node;
 }
-async function render({queueItems}={}){if(!authenticated)return;document.body.classList.remove('signed-out');const sequence=++renderSequence,requested=view;$('content').setAttribute('aria-busy','true');$('message').textContent='';try{
+async function render({queueItems}={}){if(!authenticated)return;if(queueItems)sidebarBadges.queue={count:queueBadgeCount(queueItems),kind:'warning'};void refreshSidebarBadges();document.body.classList.remove('signed-out');const sequence=++renderSequence,requested=view;$('content').setAttribute('aria-busy','true');$('message').textContent='';try{
   const root=document.createDocumentFragment();
   if(view==='irc'){await renderIrcDownloads(root,'',clearSession,pendingIrcDownload||{});pendingIrcDownload=null;
   }else if(view==='reader'){await renderOpdsSettings(root,'',clearSession);
@@ -245,7 +247,7 @@ async function render({queueItems}={}){if(!authenticated)return;document.body.cl
   }else if(view==='notifications'){
     const {items}=await api('notifications');root.append(el('p','Import completions and jobs needing attention. Marking a notification read does not change its download.','muted'));for(const item of items){const node=card(item.title,`${item.at} · ${item.state}`);node.prepend(el('span',item.read_at?'Read':'Unread','pill'));if(!item.read_at){const read=el('button','Mark read');read.onclick=async()=>{read.disabled=true;try{await api('notifications/'+item.id+'/read',{method:'POST'});await render();}catch(error){$('message').textContent=error.message;read.disabled=false;}};node.append(read);}root.append(node);}if(!items.length)root.append(el('p','No notifications yet. New job transitions will appear here.'));
   }else if(view==='manual'){
-    const [issueList,editionList,publicationList]=await Promise.all([api('issues'),api('editions'),api('publications')]);const catalogue={issues:issueList.items,editions:editionList.items,publications:publicationList.items};const form=el('form'),select=el('select');select.id='manual-issue';select.required=true;const label=el('label','Matching magazine issue');label.htmlFor=select.id;const fileLabel=el('label','Document path relative to the configured download folder'),input=el('input');input.id='manual-path';fileLabel.htmlFor=input.id;input.required=true;input.placeholder='Magazine folder/issue.pdf';const confirmLabel=el('label',' I checked that this document belongs to the selected issue'),confirm=el('input');confirm.type='checkbox';confirm.required=true;confirmLabel.prepend(confirm);const submit=el('button','Verify and copy','primary');submit.type='submit';const status=el('p');status.setAttribute('role','status');const refillIssues=()=>fillImportIssueSelect(select,input.value,catalogue,{createOption:text=>el('option',text)});const resetConfirmation=()=>{confirm.checked=false;status.textContent='';};select.onchange=resetConfirmation;input.oninput=()=>{refillIssues();resetConfirmation();};refillIssues();form.append(label,select,fileLabel,input,confirmLabel,submit,status);root.append(bulkImportPanel(catalogue),packInventory(input),el('p','The source stays untouched. Magarr inspects the document and verifies the copied bytes. Issue lists only include magazines similar to the file name. Select each file separately when reviewing a pack.','muted'),form);form.onsubmit=async event=>{event.preventDefault();submit.disabled=true;status.textContent='Verifying document and copy…';try{const result=await api('manual-import',{method:'POST',body:JSON.stringify({issueId:select.value,relativePath:input.value,confirmed:confirm.checked})});status.textContent=result.alreadyImported?'Existing verified copy reused.':'Document verified and copied into the library.';}catch(error){status.textContent=error.message;}finally{submit.disabled=false;}};
+    const [issueList,editionList,publicationList]=await Promise.all([api('issues'),api('editions'),api('publications')]);const catalogue={issues:issueList.items,editions:editionList.items,publications:publicationList.items};const form=el('form'),select=el('select');select.id='manual-issue';select.required=true;const label=el('label','Matching magazine issue');label.htmlFor=select.id;const fileLabel=el('label','Document path relative to the configured download folder'),input=el('input');input.id='manual-path';fileLabel.htmlFor=input.id;input.required=true;input.placeholder='Magazine folder/issue.pdf';const confirmLabel=el('label',' I checked that this document belongs to the selected issue'),confirm=el('input');confirm.type='checkbox';confirm.required=true;confirmLabel.prepend(confirm);const submit=el('button','Verify and copy','primary');submit.type='submit';const status=el('p');status.setAttribute('role','status');const refillIssues=()=>fillImportIssueSelect(select,input.value,catalogue,{createOption:text=>el('option',text)});const resetConfirmation=()=>{confirm.checked=false;status.textContent='';};select.onchange=resetConfirmation;input.oninput=()=>{refillIssues();resetConfirmation();};refillIssues();form.append(label,select,fileLabel,input,browseControl(input,true),confirmLabel,submit,status);root.append(bulkImportPanel(catalogue),packInventory(input),el('p','The source stays untouched. Magarr inspects the document and verifies the copied bytes. Issue lists only include magazines similar to the file name. Select each file separately when reviewing a pack.','muted'),form);form.onsubmit=async event=>{event.preventDefault();submit.disabled=true;status.textContent='Verifying document and copy…';try{const result=await api('manual-import',{method:'POST',body:JSON.stringify({issueId:select.value,relativePath:input.value,confirmed:confirm.checked})});status.textContent=result.alreadyImported?'Existing verified copy reused.':'Document verified and copied into the library.';}catch(error){status.textContent=error.message;}finally{submit.disabled=false;}};
    }else if(view==='cutoff'){
  const [data,issues,editions,pubs,monitors,parents]=await Promise.all(['cutoff-unmet','issues','editions','publications','monitors','publication-monitors'].map(apiGet));const grid=el('div',undefined,'grid');root.append(el('p','Upgrade searches use your quality profile and monitoring settings. Existing copies and torrents are retained. Unknown quality requires review.','muted'),grid);for(const item of data.items){const issue=issues.items.find(i=>i.id===item.issueId),edition=editions.items.find(e=>e.id===issue?.document.editionId),pub=pubs.items.find(p=>p.id===edition?.document.publicationId),monitor=monitors.items.find(m=>m.issueId===item.issueId),parent=parents.items.find(m=>m.editionId===edition?.id);const node=card((pub?.document.title||item.issueId)+(issue?' · '+issue.document.coverLabel:''),item.profile+' · Score '+(item.score===null?'Unknown':item.score)+' / '+item.cutoff+(item.formatCutoff?' · Format cutoff '+item.formatCutoff.toUpperCase():''));node.prepend(el('span',item.status,'pill'));const interactive=el('button','Interactive search');interactive.onclick=()=>{const query=monitor?.query||((pub?.document.title||'')+' '+(issue?.document.number||issue?.document.coverLabel||'')).trim();releaseSearchContext={issueId:item.issueId,query,profileId:monitor?.parentEditionId?parent?.profileId||monitor?.profileId:monitor?.profileId,protocol:monitor?.protocol||'auto',indexerId:monitor?.indexerId};releaseQuery=query;navigate('search');};node.append(interactive);if(item.status==='Cutoff unmet'){const search=el('button','Search upgrade');search.disabled=!isIssueMonitored(monitor,parent);search.onclick=async()=>{if(search.disabled)return;search.disabled=true;try{const result=await api('monitors/search-upgrades',{method:'POST',body:JSON.stringify({issueIds:[item.issueId]})});search.textContent=result.queued.length?'Upgrade search queued':'Skipped — check monitoring and cutoff';}catch(error){search.textContent=error.message;search.disabled=false;}};node.append(search);}grid.append(node);}if(!data.items.length)grid.append(el('p','No imported issues below an enabled upgrade cutoff.'));
  }else if(view==='backlog'){
@@ -294,7 +296,7 @@ async function render({queueItems}={}){if(!authenticated)return;document.body.cl
     if(sequence!==renderSequence)return;
     if(view==='queue'){
       queueLifecycle.snapshot(items);
-      items=items.filter(j=>!['imported','inspected','reviewed','pack-reviewed'].includes(j.state)||showReviewedPacks&&j.pack&&j.state==='pack-reviewed');
+      items=items.filter(j=>isQueuedJob(j)||showReviewedPacks&&j.pack&&j.state==='pack-reviewed');
       const label=el('label',' Show reviewed packs for additional file imports'),toggle=el('input');
       toggle.type='checkbox';
       toggle.checked=showReviewedPacks;
@@ -348,25 +350,79 @@ function navigate(next,section=''){
  buildNavigation();
  render();
 }
+function isQueuedJob(job){
+ return !['imported','inspected','reviewed','pack-reviewed'].includes(job?.state);
+}
+function queueBadgeCount(items){
+ return (Array.isArray(items)?items:[]).filter(isQueuedJob).length;
+}
+function wantedBadgeCount(items){
+ return (Array.isArray(items)?items:[]).filter(item=>item?.status==='missing'&&item.monitored===true).length;
+}
+function healthBadge(report){
+ const items=Array.isArray(report?.items)?report.items:[];
+ const errors=items.some(item=>item.severity==='error');
+ const warnings=items.some(item=>item.severity==='warning');
+ return {count:items.length,kind:errors?'danger':warnings?'warning':'info'};
+}
+const sidebarBadges={queue:{count:0,kind:'warning'},wanted:{count:0,kind:'danger'},health:{count:0,kind:'danger'}};
+let sidebarBadgePending=null,sidebarBadgeAgain=false;
+function sidebarBadgeNode(key){
+ const entry=sidebarBadges[key];
+ if(!entry?.count) return null;
+ const nouns={queue:['queue item','queue items'],wanted:['missing issue','missing issues'],health:['health issue','health issues']};
+ const [singular,plural]=nouns[key];
+ const badge=el('span',String(entry.count),'nav-badge '+entry.kind);
+ badge.setAttribute('aria-label',entry.count===1?'1 '+singular:entry.count+' '+plural);
+ return badge;
+}
+function applySidebarBadges(){
+ const nav=document.querySelector('nav');
+ if(!nav) return;
+ for(const button of nav.querySelectorAll('button[data-nav-badge]')){
+  const next=sidebarBadgeNode(button.dataset.navBadge);
+  const existing=button.querySelector('.nav-badge');
+  if(!next){existing?.remove();continue;}
+  if(existing) existing.replaceWith(next);else button.append(next);
+ }
+}
+async function refreshSidebarBadges(){
+ if(!authenticated) return;
+ if(sidebarBadgePending){sidebarBadgeAgain=true;return sidebarBadgePending;}
+ sidebarBadgePending=(async()=>{
+  try{
+   do{
+    sidebarBadgeAgain=false;
+    const [jobs,backlog,health]=await Promise.allSettled([api('jobs'),api('backlog'),api('health')]);
+    if(!authenticated) return;
+    if(jobs.status==='fulfilled') sidebarBadges.queue={count:queueBadgeCount(jobs.value?.items),kind:'warning'};
+    if(backlog.status==='fulfilled') sidebarBadges.wanted={count:wantedBadgeCount(backlog.value?.items),kind:'danger'};
+    if(health.status==='fulfilled') sidebarBadges.health=healthBadge(health.value);
+    applySidebarBadges();
+   }while(sidebarBadgeAgain&&authenticated);
+  }finally{sidebarBadgePending=null;}
+ })();
+ return sidebarBadgePending;
+}
 function buildNavigation(){
  const nav=document.querySelector('nav');nav.replaceChildren();
  const group=text=>{const label=el('span',text,'nav-group');nav.append(label);};
  const divider=()=>{const rule=document.createElement('div');rule.className='nav-divider';rule.setAttribute('aria-hidden','true');nav.append(rule);};
- const svg=markup=>`<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${markup}</svg>`;
+ const svg=markup=>`<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${markup}</svg>`;
  const icons={magazines:svg('<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 0-3 3z"/><path d="M5 4v16"/>'),calendar:svg('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'),wanted:svg('<path d="M12 3l8 3v6c0 4.5-3.2 7.2-8 9-4.8-1.8-8-4.5-8-9V6z"/>'),queue:svg('<circle cx="12" cy="12" r="8"/><path d="M12 8v5l3 2"/>'),history:svg('<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>'),blocklist:svg('<circle cx="12" cy="12" r="8"/><path d="M7.5 7.5l9 9"/>'),metadata:svg('<path d="M4 6h16M4 12h16M4 18h10"/>'),settings:svg('<circle cx="12" cy="12" r="3"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.8 5.8l1.6 1.6M16.6 16.6l1.6 1.6M18.2 5.8l-1.6 1.6M7.4 16.6l-1.6 1.6"/>'),system:svg('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>')};
- const add=(title,target,icon='',sub=false,section='')=>{const b=el('button',undefined,sub?'nav-sub':'nav-main');if(icon){const mark=el('span',undefined,'nav-icon');mark.innerHTML=icon;b.append(mark);}b.append(document.createTextNode(title));const selected=view===target&&(target!=='settings'||settingsPage===section);const parentOpen=!sub&&((target==='magazines'&&['magazines','add','publication','catalogue','search','library','manual','metadata','discover'].includes(view))||(target==='backlog'&&['backlog','cutoff'].includes(view))||(target==='queue'&&['queue','direct','irc','telegram','notifications'].includes(view))||(target==='settings'&&view==='settings')||(target==='system'&&['system','tasks','backups','updates','logs'].includes(view)));b.classList.toggle('active',selected);b.classList.toggle('active-parent',parentOpen&&!selected);b.setAttribute('aria-current',selected?'page':'false');b.onclick=()=>navigate(target,section);nav.append(b);};
+ const add=(title,target,icon='',sub=false,section='',badgeKey='')=>{const b=el('button',undefined,sub?'nav-sub':'nav-main');if(icon){const mark=el('span',undefined,'nav-icon');mark.innerHTML=icon;b.append(mark);}b.append(document.createTextNode(title));if(badgeKey){b.dataset.navBadge=badgeKey;const badge=sidebarBadgeNode(badgeKey);if(badge)b.append(badge);}const selected=view===target&&(target!=='settings'||settingsPage===section);const parentOpen=!sub&&((target==='magazines'&&['magazines','add','publication','catalogue','search','library','manual','metadata','discover'].includes(view))||(target==='backlog'&&['backlog','cutoff'].includes(view))||(target==='queue'&&['queue','direct','irc','telegram','notifications'].includes(view))||(target==='settings'&&view==='settings')||(target==='system'&&['system','tasks','backups','updates','logs'].includes(view)));b.classList.toggle('active',selected);b.classList.toggle('active-parent',parentOpen&&!selected);b.setAttribute('aria-current',selected?'page':'false');b.onclick=()=>navigate(target,section);nav.append(b);};
  group('Media');
  add('Magazines','magazines',icons.magazines);if(['magazines','add','publication','catalogue','search','library','manual','metadata','discover'].includes(view)){add('Add New','add','',true);add('Issues','catalogue','',true);add('Discover','discover','',true);add('Metadata','metadata','',true);add('Search Releases','search','',true);add('Library Import','manual','',true);add('Files','library','',true);}
  add('Calendar','calendar',icons.calendar);
- add('Wanted','backlog',icons.wanted);if(['backlog','cutoff'].includes(view)){add('Missing','backlog','',true);add('Cutoff Unmet','cutoff','',true);}
+ add('Wanted','backlog',icons.wanted,false,'','wanted');if(['backlog','cutoff'].includes(view)){add('Missing','backlog','',true);add('Cutoff Unmet','cutoff','',true);}
  group('Activity');
- add('Queue','queue',icons.queue);if(['queue','direct','irc','telegram','notifications'].includes(view)){add('Direct Downloads','direct','',true);add('IRC Downloads','irc','',true);add('Telegram','telegram','',true);add('Notifications','notifications','',true);}
+ add('Queue','queue',icons.queue,false,'','queue');if(['queue','direct','irc','telegram','notifications'].includes(view)){add('Direct Downloads','direct','',true);add('IRC Downloads','irc','',true);add('Telegram','telegram','',true);add('Notifications','notifications','',true);}
  add('History','acquisitions',icons.history);
  add('Blocklist','blocklist',icons.blocklist);
  add('Metadata History','history',icons.metadata);
  divider();
  add('Settings','settings',icons.settings);if(view==='settings')for(const [key,title] of Object.entries(settingsSections))add(title,'settings','',true,key);
- add('System','system',icons.system);add('Status','system','',true);add('Tasks','tasks','',true);add('Backups','backups','',true);add('Updates','updates','',true);add('Logs','logs','',true);
+ const systemOpen=['system','tasks','backups','updates','logs'].includes(view);add('System','system',icons.system,false,'',systemOpen?'':'health');add('Status','system','',true,'',systemOpen?'health':'');add('Tasks','tasks','',true);add('Backups','backups','',true);add('Updates','updates','',true);add('Logs','logs','',true);
 }
 async function tagSettings(){
  const pageHost=$('content'),pageSequence=renderSequence;
@@ -622,7 +678,7 @@ function arrLayout(){
  document.title=$('heading').textContent+' · '+instanceName;
  if(view==='settings'){
   const content=$('content'),children=[...content.children];
-  if(!settingsPage){content.replaceChildren();const grid=el('div',undefined,'settings-index');for(const [key,title] of Object.entries(settingsSections)){const b=el('button',undefined,'settings-tile');b.append(el('h2',title),el('p',({media:'Naming and library paths',profiles:'Document preferences and upgrade cutoffs',quality:'PDF eligibility and size limits',formats:'Preferred and rejected release terms',indexers:'Prowlarr and Usenet connectivity',clients:'Download clients and permanent sharing',sources:'Discovery and direct-download providers',metadata:'Catalogue import and publisher sources',monitoring:'Publication and issue monitoring',general:'Security and retention',ui:'Appearance and display',tags:'Organize and filter publications',connect:'Webhook notifications and delivery history',lists:'Scheduled magazine catalogue lists and exclusions'})[key]));b.onclick=()=>navigate('settings',key);grid.append(b);}content.append(grid);return;}
+  if(!settingsPage){content.replaceChildren();const grid=el('div',undefined,'settings-index');for(const [key,title] of Object.entries(settingsSections)){const b=el('button',undefined,'settings-tile');b.append(el('h2',title),el('p',({media:'Naming, file management settings and root folders',profiles:'Document preferences and upgrade cutoffs',quality:'PDF eligibility and size limits',formats:'Custom Formats and Settings',indexers:'Indexers and indexer options',clients:'Download clients, download handling and remote path mappings',sources:'Discovery and direct-download providers',metadata:'Catalogue import and publisher sources',monitoring:'Publication and issue monitoring',general:'Security and retention',ui:'Appearance and display',tags:'Organize and filter publications',connect:'Webhook notifications and delivery history',lists:'Scheduled magazine catalogue lists and exclusions'})[key]));b.onclick=()=>navigate('settings',key);grid.append(b);}content.append(grid);return;}
   if(settingsPage==='sources'){content.replaceChildren();const panel=card('Sources','Provider preferences and credentials are managed in the web interface.');for(const [title,target]of [['Discovery providers','discover'],['Direct download providers','direct'],['IRC transfer settings','irc'],['OPDS reader access','reader']]){const button=el('button',title);button.onclick=()=>navigate(target);panel.append(button);}const metadataLink=el('button','Magazine metadata sources');metadataLink.onclick=()=>navigate('settings','metadata');panel.append(metadataLink);content.append(panel);return;}
   if(settingsPage==='metadata'){const button=el('button','Review metadata sources and locked fields');button.onclick=()=>navigate('metadata');content.prepend(button);}
   if(['profiles','quality'].includes(settingsPage))for(const child of children){
@@ -634,7 +690,7 @@ function arrLayout(){
  if(['catalogue','backlog','cutoff','library','queue','acquisitions','search'].includes(view))document.querySelectorAll('#content .grid').forEach(grid=>{grid.classList.add('arr-rows');compactRows(grid);});
 }
 document.body.classList.toggle('light',localStorage.getItem('magarr-theme')==='Light');
-const topbar=el('header',undefined,'topbar');topbar.setAttribute('aria-label','Application');const menu=el('button','☰','sidebar-toggle');menu.type='button';menu.setAttribute('aria-label','Menu');const logo=el('a',undefined,'top-logo');const logoImage=el('img');logoImage.src=appBase+'/magarr-icon.png';logoImage.alt='';logoImage.width=24;logoImage.height=24;const brandName=el('span',instanceName,'brand-name');logo.append(logoImage,brandName);logo.title=instanceName;logo.href='#magazines';logo.onclick=e=>{e.preventDefault();navigate('magazines');};const globalSearch=el('input');globalSearch.type='search';globalSearch.placeholder='Search magazines';globalSearch.setAttribute('aria-label','Global magazine search');const searchBox=el('div',undefined,'global-magazine-search'),suggestions=el('div',undefined,'magazine-search-results');suggestions.id='magazine-search-results';searchBox.append(globalSearch,suggestions);const globalMagazineSearch=attachMagazineSearch({input:globalSearch,popup:suggestions,isAuthenticated:()=>authenticated,load:async (query,preview)=>{
+const topbar=el('header',undefined,'topbar');topbar.setAttribute('aria-label','Application');const menu=el('button','☰','sidebar-toggle');menu.type='button';menu.setAttribute('aria-label','Menu');const logo=el('a',undefined,'top-logo');const logoImage=el('img');logoImage.src=appBase+'/magarr-icon.png';logoImage.alt='';logoImage.width=32;logoImage.height=32;const brandName=el('span',instanceName,'brand-name');logo.append(logoImage,brandName);logo.title=instanceName;logo.href='#magazines';logo.onclick=e=>{e.preventDefault();navigate('magazines');};const globalSearch=el('input');globalSearch.type='search';globalSearch.placeholder='Search magazines';globalSearch.setAttribute('aria-label','Global magazine search');const searchBox=el('div',undefined,'global-magazine-search'),suggestions=el('div',undefined,'magazine-search-results');suggestions.id='magazine-search-results';searchBox.append(globalSearch,suggestions);const globalMagazineSearch=attachMagazineSearch({input:globalSearch,popup:suggestions,isAuthenticated:()=>authenticated,load:async (query,preview)=>{
  const local=(await api('publications')).items;
  preview(local);
  let result;try{const responses=await Promise.allSettled([api('publication-discovery?query='+encodeURIComponent(query)),api('metadata-sources/identity?query='+encodeURIComponent(query))]);if(responses.every(r=>r.status==='rejected'))throw Error('Title sources unavailable');result=responses[0].status==='fulfilled'?responses[0].value:{items:[],partialFailure:true};if(responses[1].status==='fulfilled'){const seen=new Set(result.items.map(item=>normalizeMagazineName(item.title)));result={...result,items:[...result.items,...responses[1].value.items.filter(item=>!seen.has(normalizeMagazineName(item.title))).map(item=>({id:item.id,title:item.title,source:'Wikidata',sourceUrl:item.sourceUrl,aliases:item.aliases||[],coverage:'Identity candidate; review edition and source before adding.'}))]};}else result.partialFailure=true;}catch(error){if(!authenticated)throw error;return {items:local,warnings:['External title search is unavailable; showing library matches only.']};}const existing=new Set(local.flatMap(record=>[record.document.title,...(record.document.aliases||[])].map(normalizeMagazineName)));return {items:[...local,...result.items.filter(item=>!existing.has(normalizeMagazineName(item.title))).map(item=>({...item,discovery:true,candidate:item,document:{title:item.title,aliases:item.aliases||[]}}))],warnings:result.partialFailure?['Some magazine sources did not respond; results may be incomplete.']:[]};},select:record=>{const plan=guidedAddPlan(record);if(plan.action==='guided-add')openMagazineAdd({api,candidate:plan.candidate,query:globalSearch.value||plan.candidate.title,onAdded:result=>{selectedPublication=result.publicationId;navigate('publication');}});else if(plan.action==='open'){selectedPublication=plan.publicationId;navigate('publication');}}});const topTools=el('div',undefined,'top-tools');topTools.append(el('span','Beta','top-status'));topbar.append(menu,logo,searchBox,topTools);document.body.prepend(topbar);buildNavigation();$('heading').textContent=names[view];
@@ -1130,7 +1186,7 @@ const queueLifecycle=createQueueLifecycle({
  },
  onError:error=>{if(authenticated&&view==='queue')$('message').textContent=error.message;}
 });
-setInterval(()=>void queueLifecycle.poll(),15000);
+setInterval(()=>{void queueLifecycle.poll();if(authenticated&&!document.hidden)void refreshSidebarBadges();},15000);
 document.addEventListener('visibilitychange',()=>{
- if(!document.hidden){void queueLifecycle.poll();void refreshDownloadProgress();}
+ if(!document.hidden){void queueLifecycle.poll();void refreshDownloadProgress();if(authenticated)void refreshSidebarBadges();}
 });

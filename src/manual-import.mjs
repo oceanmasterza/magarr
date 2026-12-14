@@ -2,11 +2,52 @@ import {writeMetadataSidecars} from './metadata-sidecars.mjs';
 import {importExtraFiles} from './extra-file-import.mjs';
 import {inspectDocument,supportedDocument,documentFormat} from './document-inspection.mjs';
 import {createHash,randomUUID} from 'node:crypto';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 import {sourceFile,sha256,assertSeparateCopy,verifiedCopy,isWithin} from './importer.mjs';
 import {previewPath} from './matcher.mjs';
 import {readdir,realpath,stat} from 'node:fs/promises';
 import path from 'node:path';
 import {createReadStream} from 'node:fs';
+const execFileAsync=promisify(execFile);
+// Sonarr's empty Windows lookup is the computer drive list. This token cannot be a real directory name.
+export const computerPath='computer://';
+const specialFolders=new Set(['boot','bootmgr','cache','msocache','recovery','$recycle.bin','recycler','system volume information','temporary internet files','windows','.fseventd','.spotlight','.trashes','.vol','cachedmessages','caches','trash','.@__thumb','@eadir','#recycle']);
+const emptyListing=(pathValue,parent,unavailable)=>({path:pathValue,current:null,parent,directories:[],files:[],truncated:false,unavailable});
+function navigationParent(resolved,base){
+  const parent=path.dirname(resolved);
+  if(parent===resolved)return process.platform==='win32'?computerPath:null;
+  if(base&&parent===base)return '';
+  return parent;
+}
+function relativeParent(relativeDirectory){
+  if(!relativeDirectory)return process.platform==='win32'?computerPath:null;
+  const normalized=relativeDirectory.replace(/[\\/]+$/,'');
+  const index=Math.max(normalized.lastIndexOf('/'),normalized.lastIndexOf('\\'));
+  return index<0?'':normalized.slice(0,index);
+}
+function isSpecialFolder(name){return specialFolders.has(String(name).toLowerCase());}
+function parseLogicalDisks(stdout){
+  const parsed=JSON.parse(String(stdout).replace(/^\uFEFF/,'').trim()||'[]');
+  const rows=Array.isArray(parsed)?parsed:parsed?[parsed]:[];
+  return rows.flatMap(row=>{
+    const device=String(row.DeviceID||'').trim();
+    if(!/^[A-Za-z]:$/.test(device)||Number(row.DriveType)===5)return [];
+    const root=`${device}\\`,label=typeof row.VolumeName==='string'?row.VolumeName.trim():'';
+    return [{name:label?`${root} (${label})`:root,path:root,type:'drive'}];
+  }).sort((a,b)=>a.path.localeCompare(b.path));
+}
+async function listWindowsDrives(){
+  try{
+    const {stdout}=await execFileAsync('powershell.exe',['-NoProfile','-NonInteractive','-Command','Get-CimInstance -ClassName Win32_LogicalDisk | Select-Object DeviceID,VolumeName,DriveType | ConvertTo-Json -Compress'],{windowsHide:true,timeout:8000,maxBuffer:1024*1024});
+    const drives=parseLogicalDisks(stdout);
+    if(drives.length)return drives;
+  }catch{/* The drive list is only for navigation. A failure still leaves the path field usable. */}
+  try{
+    const {stdout}=await execFileAsync('fsutil',['fsinfo','drives'],{windowsHide:true,timeout:5000,maxBuffer:1024*1024});
+    return [...new Set([...String(stdout).matchAll(/[A-Za-z]:\\/g)].map(match=>match[0]))].sort().map(root=>({name:root,path:root,type:'drive'}));
+  }catch{return [];}
+}
 async function previewHash(filename){const hash=createHash('sha256');let bytes=0;const stream=createReadStream(filename),timer=setTimeout(()=>stream.destroy(new Error('Manual preview hashing timed out')),60000);timer.unref();try{for await(const part of stream){bytes+=part.length;if(bytes>2*1024**3)throw new Error('Manual preview exceeds 2 GiB file limit');hash.update(part);}return hash.digest('hex');}finally{clearTimeout(timer);stream.destroy();}}
 export class ManualImporter {
   previews=new Map();
@@ -35,10 +76,9 @@ export class ManualImporter {
     }finally{this.busy=false;}
   }
   async previewPlan(issueId,relativePath){
-    if(typeof relativePath!=='string'||relativePath.length>1000||!supportedDocument(relativePath))throw new Error('Invalid document relative path');
     const issue=this.metadata.get('issue',issueId),edition=issue&&this.metadata.get('edition',issue.document.editionId),publication=edition&&this.metadata.get('publication',edition.document.publicationId);
     if(!publication)throw new Error('Invalid catalogue issue');
-    const source=await sourceFile(this.downloadRoot,relativePath),size=(await stat(source)).size;
+    const source=await this.resolveManualSource(relativePath),size=(await stat(source)).size;
     if(size>2*1024**3)throw new Error('Manual preview exceeds 2 GiB file limit');
     const hash=await previewHash(source),id='manual-'+createHash('sha256').update(JSON.stringify([issueId,hash])).digest('hex'),existing=this.jobs.get(id);
     const libraryRoot=existing?.libraryRoot||(this.rootFolders?await this.rootFolders.resolvePublication(publication.id):this.libraryRoot);
@@ -46,27 +86,106 @@ export class ManualImporter {
     return {issueId,relativePath,source,size,sha256:hash,libraryRoot,destination,metadataSignature:createHash('sha256').update(JSON.stringify([issue,edition,publication])).digest('hex')};
   }
   constructor({metadata,jobs,downloadRoot,libraryRoot,rootFolders,pdfinfo,rarInspector=null,minimumFreeSpaceMiB=1024,metadataSidecars=false,namingTemplate=null,inspect=file=>inspectDocument(file,pdfinfo,rarInspector),extraFiles=null}){Object.assign(this,{rarInspector,metadataSidecars,minimumFreeSpaceMiB,metadata,jobs,downloadRoot,libraryRoot,rootFolders,namingTemplate,inspect,extraFiles});this.busy=false;}
+  async browse(directory='',{includeFiles=false}={}){
+    if(directory===computerPath)return this.browseComputer();
+    const located=await this.locateDirectory(directory);
+    if(located.computer)return this.browseComputer();
+    if(located.unavailable)return located.unavailable;
+    return this.listDirectory(located,{includeFiles});
+  }
+  async browseComputer(){
+    if(process.platform!=='win32')return this.browse(path.parse(process.cwd()).root||'/');
+    const directories=await listWindowsDrives();
+    return {path:computerPath,current:null,parent:null,directories,files:[],truncated:false,unavailable:null};
+  }
+  async locateDirectory(directory){
+    if(typeof directory!=='string'||directory.length>4096||directory.includes('\0'))throw this.invalidDirectory();
+    if(directory===computerPath)return {computer:true};
+    if(!path.isAbsolute(directory)){
+      this.assertRelativeDirectory(directory);
+      let base;
+      try{base=await realpath(this.downloadRoot);}catch(error){
+        if(error.code==='ENOENT')return {unavailable:emptyListing('',navigationParent(path.resolve(this.downloadRoot),null),'download-root')};
+        throw error;
+      }
+      let resolved;
+      try{resolved=await realpath(path.resolve(base,directory));}catch(error){
+        if(error.code==='ENOENT'||error.code==='ENOTDIR'||error.code==='EACCES'||error.code==='EPERM')return {unavailable:emptyListing(directory,relativeParent(directory),'selected-folder')};
+        throw error;
+      }
+      if(resolved!==base&&!isWithin(base,resolved))throw this.invalidDirectory();
+      if(!(await stat(resolved)).isDirectory())return {unavailable:emptyListing(directory,relativeParent(directory),'selected-folder')};
+      return {directory:resolved,base,displayPath:resolved===base?'':path.relative(base,resolved),relative:true};
+    }
+    let base=null;
+    try{base=await realpath(this.downloadRoot);}catch{base=null;}
+    let resolved;
+    try{resolved=await realpath(directory);}catch(error){
+      if(error.code==='ENOENT'||error.code==='ENOTDIR'||error.code==='EACCES'||error.code==='EPERM'||error.code==='EINVAL')return {unavailable:emptyListing(directory,navigationParent(path.resolve(directory),null),'selected-folder')};
+      throw error;
+    }
+    if(!(await stat(resolved)).isDirectory()){
+      const parent=path.dirname(resolved);
+      if(parent===resolved||!(await stat(parent)).isDirectory())return {unavailable:emptyListing(directory,process.platform==='win32'?computerPath:null,'selected-folder')};
+      return {directory:parent,base,displayPath:parent,relative:false};
+    }
+    return {directory:resolved,base,displayPath:resolved,relative:false};
+  }
+  async listDirectory(located,{includeFiles=false}={}){
+    const {directory,base,displayPath,relative}=located,parent=navigationParent(directory,base);
+    let entries;
+    try{entries=await readdir(directory,{withFileTypes:true});}catch{
+      return {path:displayPath,current:directory,parent,directories:[],files:[],truncated:false,unavailable:'selected-folder'};
+    }
+    entries.sort((a,b)=>a.name.localeCompare(b.name));
+    const directories=[],files=[];let truncated=false;
+    for(const entry of entries){
+      if(directories.length+files.length>=400){truncated=true;break;}
+      if(entry.name==='.'||entry.name==='..'||entry.name.includes('\0')||entry.isSymbolicLink())continue;
+      if(entry.isDirectory()&&isSpecialFolder(entry.name))continue;
+      let resolved;try{resolved=await realpath(path.join(directory,entry.name));}catch{continue;}
+      // A relative browse stays inside the download root. An absolute browse may list any folder; it still only reads names.
+      if(relative&&resolved!==base&&!isWithin(base,resolved))continue;
+      if(entry.isDirectory())directories.push({name:entry.name,path:resolved,type:'folder'});
+      else if(includeFiles&&entry.isFile()&&supportedDocument(entry.name)){try{files.push({name:entry.name,path:resolved,size:(await stat(resolved)).size});}catch{continue;}}
+    }
+    return {path:displayPath,current:directory,parent,directories,files,truncated,unavailable:null};
+  }
+  async resolveManualSource(relativePath){
+    if(typeof relativePath!=='string'||relativePath.length===0||relativePath.includes('\0')||!supportedDocument(relativePath))throw new Error('Invalid document relative path');
+    if(path.isAbsolute(relativePath)){
+      if(relativePath.length>4096)throw new Error('Invalid document relative path');
+      let resolved;try{resolved=await realpath(relativePath);}catch{throw new Error('Invalid document relative path');}
+      if(!(await stat(resolved)).isFile())throw new Error('Source is not a regular file');
+      return resolved;
+    }
+    if(relativePath.length>1000)throw new Error('Invalid document relative path');
+    return sourceFile(this.downloadRoot,relativePath);
+  }
+  assertRelativeDirectory(relativeDirectory){
+    if(typeof relativeDirectory!=='string'||relativeDirectory.length>1000||path.isAbsolute(relativeDirectory)||relativeDirectory.split(/[\\/]/).some(part=>part==='..'||part==='.'||part.includes(':')))throw this.invalidDirectory();
+  }
+  invalidDirectory(){return Object.assign(new Error('Invalid pack directory'),{status:400,code:'invalid_directory'});}
   async inventory(relativeDirectory=''){
-    if(typeof relativeDirectory!=='string'||relativeDirectory.length>1000||path.isAbsolute(relativeDirectory)||relativeDirectory.split(/[\\/]/).some(p=>p==='..'||p==='.'||p.includes(':')))throw new Error('Invalid pack directory');
-    let base,directory;
-    try{base=await realpath(this.downloadRoot);}catch(error){
-      if(error.code==='ENOENT')return {items:[],truncated:false,unavailable:'download-root'};
-      throw error;
-    }
-    try{directory=await realpath(path.resolve(base,relativeDirectory));}catch(error){
-      if(error.code==='ENOENT')return {items:[],truncated:false,unavailable:'selected-folder'};
-      throw error;
-    }
-    if(directory!==base&&!isWithin(base,directory))throw new Error('Invalid pack directory outside download root');
-    const items=[];let visited=0,truncated=false;
+    if(relativeDirectory===computerPath)return {items:[],truncated:false,unavailable:'selected-folder'};
+    const located=await this.locateDirectory(relativeDirectory);
+    if(located.computer)return {items:[],truncated:false,unavailable:'selected-folder'};
+    if(located.unavailable)return {items:[],truncated:false,unavailable:located.unavailable.unavailable};
+    const {directory,base,relative}=located,items=[];let visited=0,truncated=false;
     const scan=async(folder,depth)=>{
-      if(depth>6){truncated=true;return;}
-      for(const entry of await readdir(folder,{withFileTypes:true})){
+      if(depth>6||truncated){truncated=true;return;}
+      let entries;try{entries=await readdir(folder,{withFileTypes:true});}catch{truncated=true;return;}
+      for(const entry of entries){
         if(++visited>1000||items.length>=200){truncated=true;return;}
-        if(entry.isSymbolicLink())continue;
-        const filename=await realpath(path.join(folder,entry.name));if(!isWithin(base,filename))continue;
+        if(entry.isSymbolicLink()||entry.name.includes('\0'))continue;
+        let filename;try{filename=await realpath(path.join(folder,entry.name));}catch{continue;}
+        if(relative&&base&&filename!==base&&!isWithin(base,filename))continue;
         if(entry.isDirectory())await scan(filename,depth+1);
-        else if(entry.isFile()&&supportedDocument(entry.name))items.push({relativePath:path.relative(base,filename),size:(await stat(filename)).size,issueId:null,requiresMapping:true});
+        else if(entry.isFile()&&supportedDocument(entry.name)){
+          let size;try{size=(await stat(filename)).size;}catch{continue;}
+          const inside=base&&(filename===base||isWithin(base,filename));
+          items.push({relativePath:inside?path.relative(base,filename):filename,size,issueId:null,requiresMapping:true});
+        }
         if(truncated)return;
       }
     };
@@ -84,10 +203,9 @@ export class ManualImporter {
         const current=await this.previewPlan(issueId,relativePath);
         if(['sha256','metadataSignature','source','destination','libraryRoot','size'].some(key=>current[key]!==reviewed[key]))throw new Error('Manual preview changed; inspect again');
       }
-      if(typeof relativePath!=='string'||relativePath.length>1000||!supportedDocument(relativePath))throw new Error('Invalid document relative path');
       const issue=this.metadata.get('issue',issueId),edition=issue&&this.metadata.get('edition',issue.document.editionId),publication=edition&&this.metadata.get('publication',edition.document.publicationId);
       if(!publication)throw new Error('Invalid catalogue issue');
-      const source=await sourceFile(this.downloadRoot,relativePath),hash=await sha256(source);
+      const source=await this.resolveManualSource(relativePath),hash=await sha256(source);
       const id='manual-'+createHash('sha256').update(JSON.stringify([issueId,hash])).digest('hex');
       const existing=this.jobs.get(id);
       // Retain a previous destination after interruption, even if metadata was subsequently edited.

@@ -45,6 +45,7 @@ const messages={
  default_profile_required:'The default profile cannot be deleted. You can edit it or create another profile.',
  shared_format_in_use:'This custom format is still used by a profile. Remove its profile assignments first.',
  shared_format_edit_in_library:'Edit shared custom-format definitions in Settings → Custom Formats.',
+ invalid_directory:'Choose a folder inside the download folder.',
  invalid_root_folder:'Choose an available root folder.',
  root_folder_missing_or_linked:'The root folder must exist and cannot be a symbolic link or junction.',
  revision_conflict:'This record changed. Refresh before editing again.',

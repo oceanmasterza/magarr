@@ -24,17 +24,13 @@ test('queue badge counts jobs still on the Queue page and hides finished copies'
  ]),4);
 });
 
-test('wanted badge counts monitored missing issues only',()=>{
- assert.equal(context.wantedBadgeCount([
-  {status:'missing',monitored:true},
-  {status:'missing',monitored:false},
-  {status:'missing'},
-  {status:'in-progress',monitored:true},
-  {status:'attention',monitored:true},
-  {status:'metadata-review',monitored:true},
-  {status:'available',monitored:true}
- ]),1);
- assert.equal(context.wantedBadgeCount(undefined),0);
+test('queue status follows Radarr: failed is danger, attention is warning, otherwise info',()=>{
+ const kind=items=>context.sidebarKind(context.queueStatus(items));
+ assert.equal(kind(null),'info');
+ assert.equal(kind([{state:'downloading'}]),'info');
+ assert.equal(kind([{state:'attention'}]),'warning');
+ assert.equal(kind([{state:'failed'},{state:'attention'}]),'danger');
+ assert.equal(kind([{state:'imported'}]),'info');
 });
 
 test('health badge uses Sonarr precedence: any error is danger, otherwise warning, and the count is every issue',()=>{
@@ -47,15 +43,14 @@ test('health badge uses Sonarr precedence: any error is danger, otherwise warnin
 
 test('sidebar wires Sonarr status slots and refreshes from the existing queue, wanted, and health endpoints',()=>{
  assert.match(app,/items=items\.filter\(j=>isQueuedJob\(j\)\|\|showReviewedPacks/);
- assert.match(app,/add\('Queue','queue',icons\.queue,false,'','queue'\)/);
- assert.match(app,/add\('Wanted','backlog',icons\.wanted,false,'','wanted'\)/);
- assert.match(app,/systemOpen\?'':'health'/);
- assert.match(app,/systemOpen\?'health':''/);
+ assert.match(app,/title:'Queue',to:'queue',badge:'queue'/);
+ assert.match(app,/title:'Status',to:'system',badge:'health'/);
+ assert.match(app,/else badgeKey=link\.badge\|\|link\.children\?\.find\(childLink=>childLink\.badge\)\?\.badge\|\|''/);
  assert.match(app,/if\(!entry\?\.count\) return null/);
  const refresh=extract(app,'async function refreshSidebarBadges(){','function buildNavigation(){');
  assert.match(refresh,/api\('jobs'\)/);
- assert.match(refresh,/api\('backlog'\)/);
  assert.match(refresh,/api\('health'\)/);
+ assert.match(refresh,/queueStatus\(jobs\.value\?\.items\)/);
  assert.match(app,/refreshSidebarBadges\(\)/);
  assert.match(app,/setInterval\(\(\)=>\{void queueLifecycle\.poll\(\);if\(authenticated&&!document\.hidden\)void refreshSidebarBadges\(\);\},15000\)/);
 });

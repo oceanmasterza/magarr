@@ -27,6 +27,8 @@ function relativeParent(relativeDirectory){
   return index<0?'':normalized.slice(0,index);
 }
 function isSpecialFolder(name){return specialFolders.has(String(name).toLowerCase());}
+const filesystemCodes=new Set(['ENOENT','ENOTDIR','EACCES','EPERM','EINVAL','EIO','EBUSY','ENXIO','UNKNOWN','ELOOP','ENAMETOOLONG','EISDIR','ETIMEDOUT','ECONNRESET','ENETUNREACH','EHOSTUNREACH']);
+function isFilesystemError(error){return Boolean(error&&(filesystemCodes.has(error.code)||error.syscall==='realpath'||error.syscall==='stat'||error.syscall==='scandir'));}
 function parseLogicalDisks(stdout){
   const parsed=JSON.parse(String(stdout).replace(/^\uFEFF/,'').trim()||'[]');
   const rows=Array.isArray(parsed)?parsed:parsed?[parsed]:[];
@@ -38,15 +40,16 @@ function parseLogicalDisks(stdout){
   }).sort((a,b)=>a.path.localeCompare(b.path));
 }
 async function listWindowsDrives(){
+  let drives=[];
   try{
     const {stdout}=await execFileAsync('powershell.exe',['-NoProfile','-NonInteractive','-Command','Get-CimInstance -ClassName Win32_LogicalDisk | Select-Object DeviceID,VolumeName,DriveType | ConvertTo-Json -Compress'],{windowsHide:true,timeout:8000,maxBuffer:1024*1024});
-    const drives=parseLogicalDisks(stdout);
-    if(drives.length)return drives;
+    drives=parseLogicalDisks(stdout);
   }catch{/* The drive list is only for navigation. A failure still leaves the path field usable. */}
-  try{
+  if(!drives.length)try{
     const {stdout}=await execFileAsync('fsutil',['fsinfo','drives'],{windowsHide:true,timeout:5000,maxBuffer:1024*1024});
-    return [...new Set([...String(stdout).matchAll(/[A-Za-z]:\\/g)].map(match=>match[0]))].sort().map(root=>({name:root,path:root,type:'drive'}));
+    drives=[...new Set([...String(stdout).matchAll(/[A-Za-z]:\\/g)].map(match=>match[0]))].sort().map(root=>({name:root,path:root,type:'drive'}));
   }catch{return [];}
+  return drives;
 }
 async function previewHash(filename){const hash=createHash('sha256');let bytes=0;const stream=createReadStream(filename),timer=setTimeout(()=>stream.destroy(new Error('Manual preview hashing timed out')),60000);timer.unref();try{for await(const part of stream){bytes+=part.length;if(bytes>2*1024**3)throw new Error('Manual preview exceeds 2 GiB file limit');hash.update(part);}return hash.digest('hex');}finally{clearTimeout(timer);stream.destroy();}}
 export class ManualImporter {
@@ -87,11 +90,17 @@ export class ManualImporter {
   }
   constructor({metadata,jobs,downloadRoot,libraryRoot,rootFolders,pdfinfo,rarInspector=null,minimumFreeSpaceMiB=1024,metadataSidecars=false,namingTemplate=null,inspect=file=>inspectDocument(file,pdfinfo,rarInspector),extraFiles=null}){Object.assign(this,{rarInspector,metadataSidecars,minimumFreeSpaceMiB,metadata,jobs,downloadRoot,libraryRoot,rootFolders,namingTemplate,inspect,extraFiles});this.busy=false;}
   async browse(directory='',{includeFiles=false}={}){
-    if(directory===computerPath)return this.browseComputer();
-    const located=await this.locateDirectory(directory);
-    if(located.computer)return this.browseComputer();
-    if(located.unavailable)return located.unavailable;
-    return this.listDirectory(located,{includeFiles});
+    try{
+      if(directory===computerPath)return await this.browseComputer();
+      const located=await this.locateDirectory(directory);
+      if(located.computer)return await this.browseComputer();
+      if(located.unavailable)return located.unavailable;
+      return await this.listDirectory(located,{includeFiles});
+    }catch(error){
+      if(error?.status||!isFilesystemError(error))throw error;
+      if(process.platform==='win32'&&(directory===''||directory===computerPath))return {path:computerPath,current:null,parent:null,directories:[],files:[],truncated:false,unavailable:null};
+      return emptyListing(typeof directory==='string'?directory:'',process.platform==='win32'?computerPath:null,directory===''?'download-root':'selected-folder');
+    }
   }
   async browseComputer(){
     if(process.platform!=='win32')return this.browse(path.parse(process.cwd()).root||'/');
@@ -106,27 +115,46 @@ export class ManualImporter {
       let base;
       try{base=await realpath(this.downloadRoot);}catch(error){
         if(error.code==='ENOENT')return {unavailable:emptyListing('',navigationParent(path.resolve(this.downloadRoot),null),'download-root')};
-        throw error;
+        if(!isFilesystemError(error))throw error;
+        // The service account can be denied the download folder. An empty open still has to list drives.
+        if(directory===''&&process.platform==='win32')return {computer:true};
+        return {unavailable:emptyListing(directory,process.platform==='win32'?computerPath:null,directory===''?'download-root':'selected-folder')};
       }
       let resolved;
       try{resolved=await realpath(path.resolve(base,directory));}catch(error){
-        if(error.code==='ENOENT'||error.code==='ENOTDIR'||error.code==='EACCES'||error.code==='EPERM')return {unavailable:emptyListing(directory,relativeParent(directory),'selected-folder')};
+        if(isFilesystemError(error))return {unavailable:emptyListing(directory,relativeParent(directory),'selected-folder')};
         throw error;
       }
       if(resolved!==base&&!isWithin(base,resolved))throw this.invalidDirectory();
-      if(!(await stat(resolved)).isDirectory())return {unavailable:emptyListing(directory,relativeParent(directory),'selected-folder')};
+      let relativeInfo;
+      try{relativeInfo=await stat(resolved);}catch(error){
+        if(isFilesystemError(error))return {unavailable:emptyListing(directory,relativeParent(directory),'selected-folder')};
+        throw error;
+      }
+      if(!relativeInfo.isDirectory())return {unavailable:emptyListing(directory,relativeParent(directory),'selected-folder')};
       return {directory:resolved,base,displayPath:resolved===base?'':path.relative(base,resolved),relative:true};
     }
     let base=null;
     try{base=await realpath(this.downloadRoot);}catch{base=null;}
     let resolved;
     try{resolved=await realpath(directory);}catch(error){
-      if(error.code==='ENOENT'||error.code==='ENOTDIR'||error.code==='EACCES'||error.code==='EPERM'||error.code==='EINVAL')return {unavailable:emptyListing(directory,navigationParent(path.resolve(directory),null),'selected-folder')};
+      if(isFilesystemError(error))return {unavailable:emptyListing(directory,navigationParent(path.resolve(directory),null),'selected-folder')};
       throw error;
     }
-    if(!(await stat(resolved)).isDirectory()){
+    let absoluteInfo;
+    try{absoluteInfo=await stat(resolved);}catch(error){
+      if(isFilesystemError(error))return {unavailable:emptyListing(directory,navigationParent(path.resolve(directory),null),'selected-folder')};
+      throw error;
+    }
+    if(!absoluteInfo.isDirectory()){
       const parent=path.dirname(resolved);
-      if(parent===resolved||!(await stat(parent)).isDirectory())return {unavailable:emptyListing(directory,process.platform==='win32'?computerPath:null,'selected-folder')};
+      if(parent===resolved)return {unavailable:emptyListing(directory,process.platform==='win32'?computerPath:null,'selected-folder')};
+      let parentInfo;
+      try{parentInfo=await stat(parent);}catch(error){
+        if(isFilesystemError(error))return {unavailable:emptyListing(directory,process.platform==='win32'?computerPath:null,'selected-folder')};
+        throw error;
+      }
+      if(!parentInfo.isDirectory())return {unavailable:emptyListing(directory,process.platform==='win32'?computerPath:null,'selected-folder')};
       return {directory:parent,base,displayPath:parent,relative:false};
     }
     return {directory:resolved,base,displayPath:resolved,relative:false};

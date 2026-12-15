@@ -71,6 +71,15 @@ try {
   if((Get-Item -LiteralPath $target -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Linked content folders are not supported.'}
   if(!(Get-ChildItem -LiteralPath $target -Force | Select-Object -First 1)){Grant-MagarrAccess $target 'Modify'}
  }
+ # The service must read the default download folder to list and copy it.
+ # An external download root keeps its own ACL.
+ $defaultDownloads=Join-Path $applicationRoot 'downloads\magazines'
+ if($servicePaths.downloads -eq $defaultDownloads -and (Test-Path -LiteralPath $defaultDownloads -PathType Container)){
+  foreach($target in @((Join-Path $applicationRoot 'downloads'),$defaultDownloads)){
+   if((Get-Item -LiteralPath $target -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Linked content folders are not supported.'}
+   Grant-MagarrAccess $target 'ReadAndExecute'
+  }
+ }
  # Provision private stores as the installing operator before the service first runs.
  # This keeps local recovery available without granting access to other users.
  $tokenFile=Join-Path $applicationRoot 'runtime/api-token'

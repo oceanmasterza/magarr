@@ -93,3 +93,31 @@ test('pack inventory lists only PDFs and does not infer issue identities or modi
  await mkdir('runtime/test',{recursive:true});const root=await mkdtemp(path.resolve('runtime/test/pack-'));await mkdir(path.join(root,'pack'));await writeFile(path.join(root,'pack','137.pdf'),'one');await writeFile(path.join(root,'pack','138.pdf'),'two');await writeFile(path.join(root,'pack','readme.txt'),'notes');
  const importer=new ManualImporter({downloadRoot:root});const inventory=await importer.inventory('pack');assert.equal(inventory.items.length,2);assert.equal(inventory.truncated,false);assert.ok(inventory.items.every(x=>x.issueId===null&&x.requiresMapping));await assert.rejects(importer.inventory('../outside'),/Invalid/);assert.equal(await readFile(path.join(root,'pack','137.pdf'),'utf8'),'one');
 });
+test('both Open file browser buttons can open on an empty path and List PDFs reads the chosen folder',async()=>{
+ await mkdir('runtime/test',{recursive:true});const parent=await mkdtemp(path.resolve('runtime/test/browse-open-'));const downloadRoot=path.join(parent,'downloads'),outside=path.join(parent,'rclone','issues');
+ await mkdir(path.join(downloadRoot,'pack'),{recursive:true});await mkdir(outside,{recursive:true});const source=path.join(outside,'200.pdf');await writeFile(source,'%PDF-1.4 outside');const before=await stat(source);
+ const importer=new ManualImporter({downloadRoot});
+ const dialogRequest=value=>new URL('http://127.0.0.1/api/v1/manual-browse?directory='+encodeURIComponent(value??'')).searchParams.get('directory')||'';
+ for(const button of ['bulk import','review a downloaded folder']){
+  const opened=await importer.browse(dialogRequest(''),{includeFiles:false});
+  assert.equal(opened.unavailable,null,button);assert.ok(opened.parent,button);assert.deepEqual(opened.directories.map(item=>item.name),['pack'],button);
+ }
+ const folder=await importer.browse(dialogRequest(path.dirname(outside)),{includeFiles:false});
+ assert.equal(folder.unavailable,null);assert.ok(folder.directories.some(item=>item.name==='issues'&&item.type==='folder'));assert.ok(folder.parent);
+ for(const action of ['List PDFs','Scan folder']){
+  const inventory=await importer.inventory(dialogRequest(outside));
+  assert.equal(inventory.unavailable,undefined,action);assert.equal(inventory.items.length,1,action);assert.equal(path.resolve(inventory.items[0].relativePath),path.resolve(source));
+ }
+ assert.equal(await readFile(source,'utf8'),'%PDF-1.4 outside');assert.equal((await stat(source)).mtimeMs,before.mtimeMs);
+});
+test('an unreadable download folder returns drives instead of throwing',{skip:process.platform!=='win32'},async()=>{
+ const denied='C:\\System Volume Information';let code;try{await realpath(denied);}catch(error){code=error.code;}
+ assert.equal(code,'EPERM');
+ const importer=new ManualImporter({downloadRoot:denied});
+ const opened=await importer.browse('',{includeFiles:false});
+ assert.equal(opened.path,computerPath);assert.equal(opened.unavailable,null);assert.ok(opened.directories.some(item=>item.type==='drive'&&/^[A-Za-z]:\\$/.test(item.path)));
+ const direct=await importer.browse(denied,{includeFiles:false});
+ assert.equal(direct.unavailable,'selected-folder');assert.equal(typeof direct.parent,'string');assert.equal(direct.directories.length,0);
+ const inventory=await importer.inventory('');
+ assert.equal(inventory.unavailable,'selected-folder');assert.deepEqual(inventory.items,[]);
+});

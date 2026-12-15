@@ -42,7 +42,7 @@ Source: "{#PayloadDir}\*"; DestDir: "{tmp}\magarr-payload"; Flags: recursesubdir
 Name: "service"; Description: "Run Magarr as a Windows service (recommended)"; GroupDescription: "How Magarr runs:"; Flags: checkedonce
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: checkedonce
 Name: "launchui"; Description: "Open Magarr in your browser when setup finishes"; GroupDescription: "When setup finishes:"; Flags: checkedonce
-Name: "telegram"; Description: "Install Telegram support (downloads a private Python runtime — can take several minutes)"; GroupDescription: "Optional features:"; Flags: unchecked
+Name: "telegram"; Description: "Install Telegram support (downloads a private Python runtime - can take several minutes)"; GroupDescription: "Optional features:"; Flags: unchecked
 
 [Icons]
 Name: "{group}\Magarr"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\scripts\Open-Magarr.ps1"" -AlsoTray"; WorkingDir: "{app}"; IconFilename: "{app}\assets\magarr.ico"; IconIndex: 0; Comment: "Open Magarr in your browser"
@@ -335,7 +335,7 @@ begin
   if Msg <> '' then
     SetupProgressPage.SetText(Msg, 'Step: ' + Phase)
   else
-    SetupProgressPage.SetText('Setting up Magarr…', 'Step: ' + Phase);
+    SetupProgressPage.SetText('Setting up Magarr...', 'Step: ' + Phase);
   if (Tot > 0) and (Cur >= 0) then
     SetupProgressPage.SetProgress(Cur, Tot)
   else if Cur > 0 then
@@ -496,7 +496,7 @@ begin
   SetupExitCode := 1;
   try
     SetupProgressPage.SetProgress(0, 1);
-    SetupProgressPage.SetText('Starting Magarr setup…', 'Please wait');
+    SetupProgressPage.SetText('Starting Magarr setup...', 'Please wait');
     SetupProgressPage.Show;
     if not RunSetupPackage then
       FailSetup('Magarr setup could not be started. Inspect the setup log before retrying.');

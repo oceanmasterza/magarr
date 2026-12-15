@@ -16,7 +16,7 @@ if(action==='install'&&source&&target){
   if(copied===1||copied===total||copied-lastReported>=25){
    lastReported=copied;
    const pct=Math.min(100,Math.floor((copied*100)/total));
-   await writeProgress('files',copied,total,`Copying application files (${pct}%)…`);
+   await writeProgress('files',copied,total,`Copying application files (${pct}%)...`);
   }
  }:undefined;
  const result=await installSourcePackage({source,target,afterWrite});

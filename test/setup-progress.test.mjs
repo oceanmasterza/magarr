@@ -26,14 +26,30 @@ test('a progress file locked the way the installer wizard locks it does not fail
    if(Date.now()>deadline)throw Error('Progress lock was not acquired');
    await new Promise(resolve=>setTimeout(resolve,20));
   }
-  await writeSetupProgress(progress,'files|1|1|Copying application files (1%)…');
+  await writeSetupProgress(progress,'files|1|1|Copying application files (1%)...');
   assert.equal(await readFile(progress,'utf8'),'files|0|1|start');
  }finally{
   await writeFile(release,'1');
   await new Promise((resolve,reject)=>locker.on('exit',code=>code===0?resolve():reject(Error('Progress lock exited '+code))));
  }
- await writeSetupProgress(progress,'files|1|1|Copying application files (100%)…');
- assert.equal(await readFile(progress,'utf8'),'files|1|1|Copying application files (100%)…');
+ await writeSetupProgress(progress,'files|1|1|Copying application files (100%)...');
+ const written=await readFile(progress);
+ assert.ok([...written].every(byte=>byte<128));
+ assert.equal(new TextDecoder('windows-1252').decode(written),'files|1|1|Copying application files (100%)...');
+});
+
+test('installer status lines stay ASCII so the wizard does not garble them',async()=>{
+ const files=['distribution/Magarr.iss','scripts/install-package.mjs'];
+ const progress=/SetText\('([^']*)'|Write-SetupProgress[^\n]*'([^']*)'|writeProgress\([^\n]*`([^`]*)`/g;
+ const setup=await readFile('scripts/Setup-Package.ps1','utf8');
+ for(const match of setup.matchAll(/Write-SetupProgress[^\r\n]*'([^']*)'/g))assert.equal([...match[1]].every(char=>char.charCodeAt(0)<128),true,match[1]);
+ for(const file of files){
+  const text=await readFile(file,'utf8');
+  for(const match of text.matchAll(progress)){
+   const line=match[1]||match[2]||match[3];
+   assert.equal([...line].every(char=>char.charCodeAt(0)<128),true,file+' '+line);
+  }
+ }
 });
 
 test('public source staging skips Arr project directories',async()=>{

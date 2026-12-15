@@ -7,7 +7,7 @@ function Write-SetupProgress([string]$Phase,[int]$Current,[int]$Total,[string]$M
  $Message=(($Message -replace '\|','/') -replace '[\r\n]+',' ')
  $line="${Phase}|${Current}|${Total}|${Message}"
  # The wizard reads this file with a deny-write share. Retry, then continue.
- for($attempt=0;$attempt -lt 8;$attempt++){try{[IO.File]::WriteAllText($ProgressFile,$line);return}catch{Start-Sleep -Milliseconds 40}}
+ for($attempt=0;$attempt -lt 8;$attempt++){try{[IO.File]::WriteAllText($ProgressFile,$line,[Text.Encoding]::Default);return}catch{Start-Sleep -Milliseconds 40}}
 }
 function Write-SetupSidecar([string]$Suffix,[string]$Text){
  if(!$ProgressFile -or !$Text){return}
@@ -79,7 +79,7 @@ $installed=$false;$snapshotReady=$false;$createdService=$false
 New-Item -ItemType Directory -Path (Join-Path $ApplicationRoot '.magarr-installer') -Force | Out-Null
 Start-Transcript -LiteralPath (Join-Path $ApplicationRoot ('.magarr-installer/setup-'+[DateTime]::UtcNow.ToString('yyyyMMddHHmmss')+'.log')) | Out-Null
 try{
- Write-SetupProgress 'prepare' 0 1 'Preparing installation…'
+ Write-SetupProgress 'prepare' 0 1 'Preparing installation...'
  if($wasServiceRunning){Stop-Service -Name $oldService.Name;$oldService.WaitForStatus('Stopped',[TimeSpan]::FromSeconds(120))}
  if($wasBackgroundRunning){& (Join-Path $ApplicationRoot 'scripts/Stop-MagarrBackground.ps1')}
  if($upgrading){
@@ -92,17 +92,17 @@ try{
   $snapshotReady=(Test-Path -LiteralPath $pointer) -and ((Get-Content -LiteralPath $pointer -Raw) -ne $previous)
  }
  $manifest=Get-Content -LiteralPath (Join-Path $packageRoot 'source-manifest.json') -Raw | ConvertFrom-Json
- Write-SetupProgress 'files' 0 $manifest.files.Count 'Copying application files…'
+ Write-SetupProgress 'files' 0 $manifest.files.Count 'Copying application files...'
  $installArgs=@((Join-Path $PSScriptRoot 'install-package.mjs'),'install',$packageRoot,$ApplicationRoot)
  if($ProgressFile){$installArgs+=$ProgressFile}
  Invoke-NativeChecked $node $installArgs
  $installed=$true
  if(!(Test-Path -LiteralPath (Join-Path $ApplicationRoot 'runtime/settings.json'))){
-  Write-SetupProgress 'settings' 0 1 'Creating first-run configuration…'
+  Write-SetupProgress 'settings' 0 1 'Creating first-run configuration...'
   $pdf=& (Join-Path $PSScriptRoot 'Prepare-InstallerPdf.ps1') -ApplicationRoot $ApplicationRoot
   Invoke-NativeChecked $node @((Join-Path $PSScriptRoot 'initialize-package.mjs'),$ApplicationRoot,$pdf,[string]$Port)
  }
- if($InstallTelegram){Write-SetupProgress 'telegram' 0 1 'Installing Telegram support (download may take several minutes)…';& (Join-Path $PSScriptRoot "Install-TelegramSupport.ps1") -ApplicationRoot $ApplicationRoot}
+ if($InstallTelegram){Write-SetupProgress 'telegram' 0 1 'Installing Telegram support (download may take several minutes)...';& (Join-Path $PSScriptRoot "Install-TelegramSupport.ps1") -ApplicationRoot $ApplicationRoot}
  if($oldService -and !$preparedService){
   # Keep the registered image, identity, permissions and recovery options intact.
   Write-SetupProgress 'service' 0 1 'Starting the existing Magarr service'
@@ -116,7 +116,7 @@ try{
   if($fresh.Status -ne 'Running'){Start-Service -Name $ServiceName;$fresh.WaitForStatus('Running',[TimeSpan]::FromSeconds(60))}
  }
  else{
-  Write-SetupProgress 'service' 0 1 'Starting Magarr in the background…'
+  Write-SetupProgress 'service' 0 1 'Starting Magarr in the background...'
   & (Join-Path $ApplicationRoot 'scripts/Start-MagarrBackground.ps1')
  }
  $settingsPath=Join-Path $ApplicationRoot 'runtime/settings.json'
@@ -125,7 +125,7 @@ try{
   $configuredPort=[int]$settings.port
   if(($configuredPort -ge 1024) -and ($configuredPort -le 65535)){$Port=$configuredPort}
  }
- Write-SetupProgress 'ready' 0 1 'Waiting for Magarr web UI…'
+ Write-SetupProgress 'ready' 0 1 'Waiting for Magarr web UI...'
  $urlBase=Get-MagarrUrlBase $settings.urlBase
  $readyUrl='http://127.0.0.1:'+$Port+$urlBase+'/'
  $deadline=[DateTime]::UtcNow.AddSeconds(60)

@@ -98,8 +98,8 @@
     "cleanMachineBoundary": "Isolated fresh directories on existing Windows host; not a clean VM or reboot test",
     "installerArtifact": {
       "path": "output/Magarr-0.1.0-windows-x64-beta.exe",
-      "sha256": "16bf69540fea701b35feafa4a4754e0d912599867796f724e564ca2c415e3ee1",
-      "bytes": 99497118,
+      "sha256": "2e9dec66ae58b2ec951035758ac8af662ce0f6d4bf9bd9e60d7e5a0cf18c5287",
+      "bytes": 99497605,
       "status": "Unsigned Windows public beta rebuilt 2026-12-15 so a completed setup registers Apps and Features and uninstall removes the service, install folder, and shortcuts while keeping the magazine library unless removal is chosen. Setup and packaging tests passed. This rebuild was not installed on the host. Authenticode signing and clean-VM proof remain open.",
       "payloadSmoke": "Offline install, upgrade, rollback and retry passed for manifest 30a665377d88fc01451a73c3ae46c37dcba2cfbb3acba14a906f1a5e6191c744. 717 files. activated false. Not installed on the host.",
       "isolatedSetupProof": "Previous installer 2e71c8b7 had Setup-Package on tmp/installer-e2e-2e71c8b7 port 28941 EXIT 0 (2026-12-14). This rebuild was not installed on the host.",

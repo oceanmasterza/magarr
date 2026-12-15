@@ -149,12 +149,13 @@ function Get-MagarrListenerOwner([string]$ApplicationRoot,[int]$Port) {
     $owners=@($listeners.OwningProcess | Sort-Object -Unique)
     if($owners.Count -ne 1){return $null}
     $service=Get-MagarrInstalledService $ApplicationRoot
-    if($service){
-        if($service.Status -ne 'Running'){return $null}
+    if($service -and $service.Status -eq 'Running'){
         $hostProcess=Get-CimInstance Win32_Service -Filter "Name='$($service.Name)'" -ErrorAction Stop
         $child=Get-CimInstance Win32_Process -Filter "ProcessId=$($owners[0])" -ErrorAction Stop
         if(!$hostProcess.ProcessId -or $child.ParentProcessId -ne $hostProcess.ProcessId -or $child.Name -ne 'node.exe'){return $null}
     }else{
+        # Radarr listens as the logged-in user. A stopped Magarr service stays installed
+        # while that user process owns the port.
         $background=Get-MagarrBackgroundProcess $ApplicationRoot
         if(!$background -or $background.Id -ne $owners[0]){return $null}
     }

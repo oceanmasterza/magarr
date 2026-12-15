@@ -3,7 +3,9 @@ $ErrorActionPreference='Stop'
 $applicationRoot=Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'Background-Process.ps1')
 $service=Get-MagarrInstalledService $applicationRoot
-if($service){if($service.Status -eq 'Running'){Write-Output 'Magarr is already running as a Windows service.';exit 0};throw 'Magarr is installed as a Windows service. Start it in Windows Services or use the service restart script as Administrator.'}
+if($service -and ($service.Status -eq 'Running' -or $service.Status -eq 'StartPending')){Write-Output 'Magarr is already running as a Windows service.';exit 0}
+# Radarr runs as the logged-in user, which is what can read a user rclone mount.
+# A stopped Magarr service stays installed. This process does not register or start it.
 $running=Get-MagarrBackgroundProcess $applicationRoot
 if($running){Write-Output ('Magarr background process is already running (PID '+$running.Id+').');exit 0}
 Assert-MagarrInstallTarget $applicationRoot Magarr 8787

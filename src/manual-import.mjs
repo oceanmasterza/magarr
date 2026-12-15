@@ -28,7 +28,30 @@ function relativeParent(relativeDirectory){
 }
 function isSpecialFolder(name){return specialFolders.has(String(name).toLowerCase());}
 const filesystemCodes=new Set(['ENOENT','ENOTDIR','EACCES','EPERM','EINVAL','EIO','EBUSY','ENXIO','UNKNOWN','ELOOP','ENAMETOOLONG','EISDIR','ETIMEDOUT','ECONNRESET','ENETUNREACH','EHOSTUNREACH']);
-function isFilesystemError(error){return Boolean(error&&(filesystemCodes.has(error.code)||error.syscall==='realpath'||error.syscall==='stat'||error.syscall==='scandir'));}
+function isFilesystemError(error){return Boolean(error&&(filesystemCodes.has(error.code)||error.syscall==='realpath'||error.syscall==='stat'||error.syscall==='scandir'||error.syscall==='lstat'));}
+function normalizeBrowseDirectory(directory){
+  // A bare drive letter is the drive root in the file browser. G: is not an absolute path to Node.
+  if(process.platform==='win32'&&typeof directory==='string'&&/^[A-Za-z]:$/.test(directory))return `${directory}\\`;
+  return directory;
+}
+async function resolveReadable(candidate){
+  // realpath calls GetFinalPathNameByHandle. RClone and other mounted drives reject that
+  // (UNKNOWN, errno -4094) even when stat and readdir can list the folder.
+  const normalized=path.resolve(candidate);
+  try{const resolved=await realpath(normalized);return {path:resolved,info:await stat(resolved)};}catch(error){
+    if(!isFilesystemError(error))throw error;
+    try{return {path:normalized,info:await stat(normalized)};}catch(statError){
+      if(!isFilesystemError(statError))throw statError;
+      return null;
+    }
+  }
+}
+async function listedChildPath(joined){
+  try{return await realpath(joined);}catch(error){
+    if(!isFilesystemError(error))return null;
+    try{await stat(joined);return joined;}catch{return null;}
+  }
+}
 function parseLogicalDisks(stdout){
   const parsed=JSON.parse(String(stdout).replace(/^\uFEFF/,'').trim()||'[]');
   const rows=Array.isArray(parsed)?parsed:parsed?[parsed]:[];
@@ -91,6 +114,7 @@ export class ManualImporter {
   constructor({metadata,jobs,downloadRoot,libraryRoot,rootFolders,pdfinfo,rarInspector=null,minimumFreeSpaceMiB=1024,metadataSidecars=false,namingTemplate=null,inspect=file=>inspectDocument(file,pdfinfo,rarInspector),extraFiles=null}){Object.assign(this,{rarInspector,metadataSidecars,minimumFreeSpaceMiB,metadata,jobs,downloadRoot,libraryRoot,rootFolders,namingTemplate,inspect,extraFiles});this.busy=false;}
   async browse(directory='',{includeFiles=false}={}){
     try{
+      directory=normalizeBrowseDirectory(directory);
       if(directory===computerPath)return await this.browseComputer();
       const located=await this.locateDirectory(directory);
       if(located.computer)return await this.browseComputer();
@@ -110,45 +134,45 @@ export class ManualImporter {
   async locateDirectory(directory){
     if(typeof directory!=='string'||directory.length>4096||directory.includes('\0'))throw this.invalidDirectory();
     if(directory===computerPath)return {computer:true};
+    directory=normalizeBrowseDirectory(directory);
     if(!path.isAbsolute(directory)){
       this.assertRelativeDirectory(directory);
+      const normalizedRoot=path.resolve(this.downloadRoot);
       let base;
-      try{base=await realpath(this.downloadRoot);}catch(error){
-        if(error.code==='ENOENT')return {unavailable:emptyListing('',navigationParent(path.resolve(this.downloadRoot),null),'download-root')};
+      try{base=await realpath(normalizedRoot);}catch(error){
+        if(error.code==='ENOENT')return {unavailable:emptyListing('',navigationParent(normalizedRoot,null),'download-root')};
         if(!isFilesystemError(error))throw error;
         // The service account can be denied the download folder. An empty open still has to list drives.
-        if(directory===''&&process.platform==='win32')return {computer:true};
-        return {unavailable:emptyListing(directory,process.platform==='win32'?computerPath:null,directory===''?'download-root':'selected-folder')};
+        let rootInfo;
+        try{rootInfo=await stat(normalizedRoot);}catch(statError){
+          if(statError.code==='ENOENT')return {unavailable:emptyListing('',navigationParent(normalizedRoot,null),'download-root')};
+          if(!isFilesystemError(statError))throw statError;
+          if(directory===''&&process.platform==='win32')return {computer:true};
+          return {unavailable:emptyListing(directory,process.platform==='win32'?computerPath:null,directory===''?'download-root':'selected-folder')};
+        }
+        if(!rootInfo.isDirectory()){
+          if(directory===''&&process.platform==='win32')return {computer:true};
+          return {unavailable:emptyListing(directory,process.platform==='win32'?computerPath:null,directory===''?'download-root':'selected-folder')};
+        }
+        try{await readdir(normalizedRoot);}catch(readError){
+          if(!isFilesystemError(readError))throw readError;
+          if(directory===''&&process.platform==='win32')return {computer:true};
+          return {unavailable:emptyListing(directory,process.platform==='win32'?computerPath:null,directory===''?'download-root':'selected-folder')};
+        }
+        base=normalizedRoot;
       }
-      let resolved;
-      try{resolved=await realpath(path.resolve(base,directory));}catch(error){
-        if(isFilesystemError(error))return {unavailable:emptyListing(directory,relativeParent(directory),'selected-folder')};
-        throw error;
-      }
-      if(resolved!==base&&!isWithin(base,resolved))throw this.invalidDirectory();
-      let relativeInfo;
-      try{relativeInfo=await stat(resolved);}catch(error){
-        if(isFilesystemError(error))return {unavailable:emptyListing(directory,relativeParent(directory),'selected-folder')};
-        throw error;
-      }
-      if(!relativeInfo.isDirectory())return {unavailable:emptyListing(directory,relativeParent(directory),'selected-folder')};
-      return {directory:resolved,base,displayPath:resolved===base?'':path.relative(base,resolved),relative:true};
+      const readable=await resolveReadable(path.resolve(base,directory));
+      if(!readable||!readable.info.isDirectory())return {unavailable:emptyListing(directory,relativeParent(directory),'selected-folder')};
+      if(readable.path!==base&&!isWithin(base,readable.path))throw this.invalidDirectory();
+      return {directory:readable.path,base,displayPath:readable.path===base?'':path.relative(base,readable.path),relative:true};
     }
     let base=null;
     try{base=await realpath(this.downloadRoot);}catch{base=null;}
-    let resolved;
-    try{resolved=await realpath(directory);}catch(error){
-      if(isFilesystemError(error))return {unavailable:emptyListing(directory,navigationParent(path.resolve(directory),null),'selected-folder')};
-      throw error;
-    }
-    let absoluteInfo;
-    try{absoluteInfo=await stat(resolved);}catch(error){
-      if(isFilesystemError(error))return {unavailable:emptyListing(directory,navigationParent(path.resolve(directory),null),'selected-folder')};
-      throw error;
-    }
-    if(!absoluteInfo.isDirectory()){
-      const parent=path.dirname(resolved);
-      if(parent===resolved)return {unavailable:emptyListing(directory,process.platform==='win32'?computerPath:null,'selected-folder')};
+    const readable=await resolveReadable(directory);
+    if(!readable)return {unavailable:emptyListing(directory,navigationParent(path.resolve(directory),null),'selected-folder')};
+    if(!readable.info.isDirectory()){
+      const parent=path.dirname(readable.path);
+      if(parent===readable.path)return {unavailable:emptyListing(directory,process.platform==='win32'?computerPath:null,'selected-folder')};
       let parentInfo;
       try{parentInfo=await stat(parent);}catch(error){
         if(isFilesystemError(error))return {unavailable:emptyListing(directory,process.platform==='win32'?computerPath:null,'selected-folder')};
@@ -157,7 +181,7 @@ export class ManualImporter {
       if(!parentInfo.isDirectory())return {unavailable:emptyListing(directory,process.platform==='win32'?computerPath:null,'selected-folder')};
       return {directory:parent,base,displayPath:parent,relative:false};
     }
-    return {directory:resolved,base,displayPath:resolved,relative:false};
+    return {directory:readable.path,base,displayPath:readable.path,relative:false};
   }
   async listDirectory(located,{includeFiles=false}={}){
     const {directory,base,displayPath,relative}=located,parent=navigationParent(directory,base);
@@ -171,7 +195,8 @@ export class ManualImporter {
       if(directories.length+files.length>=400){truncated=true;break;}
       if(entry.name==='.'||entry.name==='..'||entry.name.includes('\0')||entry.isSymbolicLink())continue;
       if(entry.isDirectory()&&isSpecialFolder(entry.name))continue;
-      let resolved;try{resolved=await realpath(path.join(directory,entry.name));}catch{continue;}
+      const resolved=await listedChildPath(path.join(directory,entry.name));
+      if(!resolved)continue;
       // A relative browse stays inside the download root. An absolute browse may list any folder; it still only reads names.
       if(relative&&resolved!==base&&!isWithin(base,resolved))continue;
       if(entry.isDirectory())directories.push({name:entry.name,path:resolved,type:'folder'});
@@ -206,7 +231,8 @@ export class ManualImporter {
       for(const entry of entries){
         if(++visited>1000||items.length>=200){truncated=true;return;}
         if(entry.isSymbolicLink()||entry.name.includes('\0'))continue;
-        let filename;try{filename=await realpath(path.join(folder,entry.name));}catch{continue;}
+        const filename=await listedChildPath(path.join(folder,entry.name));
+        if(!filename)continue;
         if(relative&&base&&filename!==base&&!isWithin(base,filename))continue;
         if(entry.isDirectory())await scan(filename,depth+1);
         else if(entry.isFile()&&supportedDocument(entry.name)){

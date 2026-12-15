@@ -118,3 +118,57 @@ test('file browser goes up with ... and Ok uses the selected folder', async () =
     else globalThis.document = previous;
   }
 });
+
+test('file browser opens every clicked folder, with no depth limit', async () => {
+  const levels = [
+    ['C:\\Dev\\Magarr', 'C:\\Dev', [{name: 'src', path: 'C:\\Dev\\Magarr\\src', type: 'folder'}]],
+    ['C:\\Dev\\Magarr\\src', 'C:\\Dev\\Magarr', [{name: 'NzbDrone.Core', path: 'C:\\Dev\\Magarr\\src\\NzbDrone.Core', type: 'folder'}]],
+    ['C:\\Dev\\Magarr\\src\\NzbDrone.Core', 'C:\\Dev\\Magarr\\src', [{name: 'MediaFiles', path: 'C:\\Dev\\Magarr\\src\\NzbDrone.Core\\MediaFiles', type: 'folder'}]],
+    ['C:\\Dev\\Magarr\\src\\NzbDrone.Core\\MediaFiles', 'C:\\Dev\\Magarr\\src\\NzbDrone.Core', [{name: 'EpisodeImport', path: 'C:\\Dev\\Magarr\\src\\NzbDrone.Core\\MediaFiles\\EpisodeImport', type: 'folder'}]]
+  ];
+  const pages = new Map(levels.map(([folder, parent, directories]) => [folder, {path: folder, current: folder, parent, directories, files: [], truncated: false, unavailable: null}]));
+  const previous = globalThis.document;
+  const seen = [];
+  const api = async route => {
+    const directory = new URLSearchParams(route.split('?')[1]).get('directory');
+    seen.push(directory);
+    const page = pages.get(directory);
+    if (!page) throw new Error('Unexpected browse ' + directory);
+    return page;
+  };
+  try {
+    globalThis.document = {createElement: tag => new El(tag), body: new El('body')};
+    const dialog = openFolderBrowser({api, current: 'C:\\Dev\\Magarr', onSelect() {}});
+    await new Promise(resolve => setImmediate(resolve));
+    const status = () => dialog.children[3].textContent;
+    const click = async name => {
+      buttons(dialog).find(button => button.textContent === name).onclick();
+      await new Promise(resolve => setImmediate(resolve));
+    };
+    assert.equal(status(), '');
+    assert.equal(table(dialog).children[2].children[1].textContent, 'src');
+    await click('src');
+    assert.equal(seen.at(-1), 'C:\\Dev\\Magarr\\src');
+    assert.equal(status(), '');
+    assert.equal(table(dialog).children[2].children[1].textContent, 'NzbDrone.Core');
+    await click('NzbDrone.Core');
+    assert.equal(seen.at(-1), 'C:\\Dev\\Magarr\\src\\NzbDrone.Core');
+    assert.equal(status().includes('No subfolders'), false);
+    assert.equal(status().includes('could not be read'), false);
+    await click('MediaFiles');
+    assert.equal(seen.at(-1), 'C:\\Dev\\Magarr\\src\\NzbDrone.Core\\MediaFiles');
+    assert.equal(table(dialog).children[2].children[1].textContent, 'EpisodeImport');
+    await click('...');
+    assert.equal(seen.at(-1), 'C:\\Dev\\Magarr\\src\\NzbDrone.Core');
+    assert.deepEqual(seen, [
+      'C:\\Dev\\Magarr',
+      'C:\\Dev\\Magarr\\src',
+      'C:\\Dev\\Magarr\\src\\NzbDrone.Core',
+      'C:\\Dev\\Magarr\\src\\NzbDrone.Core\\MediaFiles',
+      'C:\\Dev\\Magarr\\src\\NzbDrone.Core'
+    ]);
+  } finally {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  }
+});

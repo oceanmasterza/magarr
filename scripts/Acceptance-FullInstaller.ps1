@@ -52,6 +52,8 @@ try{
  if((Get-MagarrListenerOwner $target 8787) -ne $listener){throw 'Service ownership changed during acceptance.'}
  Invoke-NativeChecked (Join-Path $target 'unins000.exe') @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART')
  foreach($file in $baseline.retained){if((Get-FileHash -LiteralPath (Join-Path $target $file.name) -Algorithm SHA256).Hash.ToLowerInvariant() -ne $file.sha256){throw ('Retained file changed: '+$file.name)}}
+ foreach($name in @('Start-Magarr.ps1','runtime\settings.json','runtime\api-token','downloads\magazines\installer-acceptance.pdf')){if(Test-Path -LiteralPath (Join-Path $target $name)){throw ('Uninstall left '+$name)}}
+ if(!(Test-Path -LiteralPath (Join-Path $target 'library\installer-acceptance.pdf'))){throw 'Uninstall removed the magazine library.'}
  Assert-MagarrCleanMachine (Get-MagarrWindowsInventory $root)
  $result.passed=$true;$result.preservedFiles=$baseline.retained.Count;$result.testServiceRemoved=$true
 }catch{$result.error=$_.Exception.Message;throw}finally{$result.checkedAt=[DateTime]::UtcNow.ToString('o');$result | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $report -Encoding utf8}

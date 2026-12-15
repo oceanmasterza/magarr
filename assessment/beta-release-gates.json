@@ -97,11 +97,11 @@
     "liveSearch": "Three magazine trackers queried together; one eligible result from MyAnonamouse; no grabs",
     "cleanMachineBoundary": "Isolated fresh directories on existing Windows host; not a clean VM or reboot test",
     "installerArtifact": {
-      "path": "output/windows-candidate-1797281489144/Magarr-0.1.0-windows-x64-beta.exe",
-      "sha256": "5a50ccbf085e8526103ed33b68f9772c076f14dfd6af5ae08f5671b0765682f5",
-      "bytes": 99492277,
-      "status": "Unsigned Windows public beta rebuilt 2026-12-14 so a source-checkout service page shows the registered path and the folder Setup would have used, then Close leaves that service unchanged. Unit tests passed. Offline payload acceptance passed. This rebuild was not installed on the host. Authenticode signing and clean-VM proof remain open.",
-      "payloadSmoke": "Offline install, upgrade, rollback and retry passed for manifest 30745022bfb91484d1d1750141e5ad4dd884e6c9399db46b054db78462a51d84. activated false. Not installed on the host.",
+      "path": "output/Magarr-0.1.0-windows-x64-beta.exe",
+      "sha256": "16bf69540fea701b35feafa4a4754e0d912599867796f724e564ca2c415e3ee1",
+      "bytes": 99497118,
+      "status": "Unsigned Windows public beta rebuilt 2026-12-15 so a completed setup registers Apps and Features and uninstall removes the service, install folder, and shortcuts while keeping the magazine library unless removal is chosen. Setup and packaging tests passed. This rebuild was not installed on the host. Authenticode signing and clean-VM proof remain open.",
+      "payloadSmoke": "Offline install, upgrade, rollback and retry passed for manifest 30a665377d88fc01451a73c3ae46c37dcba2cfbb3acba14a906f1a5e6191c744. 717 files. activated false. Not installed on the host.",
       "isolatedSetupProof": "Previous installer 2e71c8b7 had Setup-Package on tmp/installer-e2e-2e71c8b7 port 28941 EXIT 0 (2026-12-14). This rebuild was not installed on the host.",
       "fullLifecycleTest": "tmp/full-installer-acceptance.json",
       "fullLifecycleNote": "Authenticode signing and clean-VM/reboot proof remain owner gates. This rebuild was not installed over the host service."

@@ -172,3 +172,131 @@ test('an existing Magarr service upgrades its packaged folder and does not take 
  child.stdout.on('data',chunk=>{errors+=chunk});
  assert.equal(await new Promise((resolve,reject)=>{child.on('exit',resolve);child.on('error',reject)}),0,errors);
 });
+
+test('Windows setup registers Add/Remove Programs and uninstall keeps the library',async()=>{
+ const installer=await readFile(new URL('../distribution/Magarr.iss',import.meta.url),'utf8');
+ const uninstall=await readFile(new URL('../scripts/Uninstall-Package.ps1',import.meta.url),'utf8');
+ assert.match(installer,/CreateUninstallRegKey=yes/);
+ assert.match(installer,/Uninstallable=yes/);
+ assert.match(installer,/UninstallDisplayName=Magarr/);
+ assert.match(installer,/AppSupportURL=https:\/\/magarr\.media\/wiki\/installation\.html/);
+ assert.match(installer,/AppUpdatesURL=https:\/\/github\.com\/oceanmasterza\/magarr\/releases/);
+ assert.match(installer,/CloseApplications=no/);
+ assert.match(installer,/EnsureAddRemoveRegistration/);
+ assert.match(installer,/QuietUninstallString/);
+ assert.match(installer,/ForgetCheckoutUninstallRegistration/);
+ assert.match(installer,/Add\/Remove Programs will not list a source checkout/);
+ assert.match(installer,/will not register a second service/);
+ assert.match(installer,/-ServiceOnly/);
+ assert.match(installer,/-RemoveInstallDirectory/);
+ assert.match(installer,/-RemoveData/);
+ assert.match(installer,/MB_YESNO or MB_DEFBUTTON2, IDNO/);
+ assert.match(installer,/The library is kept unless you choose Yes/);
+ assert.match(installer,/qBittorrent and magazines stored outside this folder are not changed/);
+ assert.doesNotMatch(installer,/\bsc\.exe\b|\b(?:TerminateProcess|MsgBox)\(/);
+ assert.match(uninstall,/Get-MagarrInstalledService/);
+ assert.match(uninstall,/Uninstall will not remove a second Magarr service/);
+ assert.match(uninstall,/Uninstall will not change qBittorrent/);
+ assert.match(uninstall,/source checkout/);
+ assert.doesNotMatch(uninstall,/Stop-Process|qbittorrent\.exe/i);
+ if(process.platform!=='win32')return;
+ await mkdir('runtime/test',{recursive:true});
+ const root=await mkdtemp(path.resolve('runtime/test/setup-uninstall-'));
+ const app=path.join(root,'ProgramData','Magarr');
+ const outside=path.join(root,'outside-library');
+ const other=path.join(root,'other-root');
+ const qbit=path.join(root,'qBittorrent');
+ const checkout=path.join(root,'checkout');
+ const shortcuts=path.join(root,'shortcuts');
+ const removed=path.join(root,'removed-app');
+ const quote=value=>value.replaceAll("'","''");
+ async function lay(directory){
+  await mkdir(path.join(directory,'.magarr-installer'),{recursive:true});
+  await mkdir(path.join(directory,'library'),{recursive:true});
+  await mkdir(path.join(directory,'extra-magazines'),{recursive:true});
+  await mkdir(path.join(directory,'web'),{recursive:true});
+  await mkdir(path.join(directory,'runtime','connection-secrets'),{recursive:true});
+  await writeFile(path.join(directory,'.magarr-installer','receipt.json'),'{}');
+  await writeFile(path.join(directory,'library','issue.pdf'),'magazine');
+  await writeFile(path.join(directory,'extra-magazines','issue.cbz'),'more-magazines');
+  await writeFile(path.join(directory,'web','app.js'),'program');
+  await writeFile(path.join(directory,'Start-Magarr.ps1'),'program');
+  await writeFile(path.join(directory,'runtime','settings.json'),JSON.stringify({port:8787,libraryRoot:path.join(directory,'library')}));
+  await writeFile(path.join(directory,'runtime','connection-secrets','root-folders.json'),JSON.stringify({items:[{id:'root-extra',path:path.join(directory,'extra-magazines'),label:'Extra'}]}));
+ }
+ await lay(app);
+ await lay(removed);
+ await mkdir(outside,{recursive:true});
+ await writeFile(path.join(outside,'keep.pdf'),'outside-magazine');
+ await mkdir(path.join(qbit,'.magarr-installer'),{recursive:true});
+ await writeFile(path.join(qbit,'.magarr-installer','receipt.json'),'{}');
+ await writeFile(path.join(qbit,'keep.txt'),'qbit');
+ await mkdir(path.join(checkout,'.git'),{recursive:true});
+ await mkdir(path.join(checkout,'.magarr-installer'),{recursive:true});
+ await writeFile(path.join(checkout,'.magarr-installer','receipt.json'),'{}');
+ await writeFile(path.join(checkout,'keep.txt'),'checkout');
+ await mkdir(other,{recursive:true});
+ await mkdir(shortcuts,{recursive:true});
+ const runKey='HKCU:\\Software\\MagarrUninstallTest'+path.basename(root).replace(/[^A-Za-z0-9]/g,'');
+ const prepare=spawn('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command',`
+  $ErrorActionPreference='Stop'
+  $sh=New-Object -ComObject WScript.Shell
+  $owned=$sh.CreateShortcut('${quote(path.join(shortcuts,'Magarr.lnk'))}')
+  $owned.TargetPath='${quote(path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe'))}'
+  $owned.Arguments='-File "${quote(path.join(app,'scripts','Open-Magarr.ps1'))}"'
+  $owned.WorkingDirectory='${quote(app)}'
+  $owned.Save()
+  $foreign=$sh.CreateShortcut('${quote(path.join(shortcuts,'Other.lnk'))}')
+  $foreign.TargetPath=$owned.TargetPath
+  $foreign.Arguments='-File "${quote(path.join(other,'scripts','Start-MagarrTray.ps1'))}"'
+  $foreign.WorkingDirectory='${quote(other)}'
+  $foreign.Save()
+  New-Item -Path '${runKey}' -Force | Out-Null
+  New-ItemProperty -LiteralPath '${runKey}' -Name Magarr -PropertyType String -Value 'powershell -File "${quote(path.join(app,'scripts','Open-Magarr.ps1'))}"' -Force | Out-Null
+  New-ItemProperty -LiteralPath '${runKey}' -Name Dev -PropertyType String -Value 'powershell -File "${quote(path.join(other,'scripts','Start-MagarrTray.ps1'))}"' -Force | Out-Null
+  exit 0
+ `],{windowsHide:true});
+ let errors='';
+ prepare.stderr.on('data',chunk=>{errors+=chunk});
+ prepare.stdout.on('data',chunk=>{errors+=chunk});
+ assert.equal(await new Promise((resolve,reject)=>{prepare.on('exit',resolve);prepare.on('error',reject)}),0,errors);
+ const run=args=>new Promise((resolve,reject)=>{
+  const child=spawn('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File','scripts/Uninstall-Package.ps1',...args],{windowsHide:true});
+  let output='';
+  child.stderr.on('data',chunk=>{output+=chunk});
+  child.stdout.on('data',chunk=>{output+=chunk});
+  child.on('error',reject);
+  child.on('exit',code=>resolve({code,output}));
+ });
+ try{
+  const serviceOnly=await run(['-ApplicationRoot',app,'-ServiceOnly','-ShortcutDirectory',shortcuts,'-StartupRegistryKey',runKey]);
+  assert.equal(serviceOnly.code,0,serviceOnly.output);
+  assert.equal(await readFile(path.join(app,'web','app.js'),'utf8'),'program');
+  const blocked=await run(['-ApplicationRoot',checkout,'-RemoveInstallDirectory']);
+  assert.notEqual(blocked.code,0,blocked.output);
+  assert.equal(await readFile(path.join(checkout,'keep.txt'),'utf8'),'checkout');
+  const client=await run(['-ApplicationRoot',qbit,'-RemoveData']);
+  assert.notEqual(client.code,0,client.output);
+  assert.equal(await readFile(path.join(qbit,'keep.txt'),'utf8'),'qbit');
+  const kept=await run(['-ApplicationRoot',app,'-RemoveInstallDirectory','-ShortcutDirectory',shortcuts,'-StartupRegistryKey',runKey]);
+  assert.equal(kept.code,0,kept.output);
+  assert.match(kept.output,/library in this folder was kept/);
+  assert.equal(await readFile(path.join(app,'library','issue.pdf'),'utf8'),'magazine');
+  assert.equal(await readFile(path.join(app,'extra-magazines','issue.cbz'),'utf8'),'more-magazines');
+  assert.equal(await readFile(path.join(outside,'keep.pdf'),'utf8'),'outside-magazine');
+  await assert.rejects(readFile(path.join(app,'web','app.js')));
+  await assert.rejects(readFile(path.join(app,'Start-Magarr.ps1')));
+  await assert.rejects(readFile(path.join(shortcuts,'Magarr.lnk')));
+  assert.equal(await readFile(path.join(shortcuts,'Other.lnk')).then(()=>true),true);
+  const cleared=await run(['-ApplicationRoot',removed,'-RemoveInstallDirectory','-RemoveData','-ShortcutDirectory',shortcuts,'-StartupRegistryKey',runKey]);
+  assert.equal(cleared.code,0,cleared.output);
+  assert.match(cleared.output,/library in this folder were removed/);
+  await assert.rejects(readFile(path.join(removed,'library','issue.pdf')));
+  assert.equal(await readFile(path.join(outside,'keep.pdf'),'utf8'),'outside-magazine');
+  const query=spawn(path.join(process.env.SystemRoot,'System32','sc.exe'),['query','Magarr'],{windowsHide:true});
+  assert.equal(await new Promise((resolve,reject)=>{query.on('exit',resolve);query.on('error',reject)}),1060);
+ }finally{
+  const cleanup=spawn('powershell.exe',['-NoProfile','-NonInteractive','-Command',`Remove-Item -LiteralPath '${runKey}' -Recurse -Force -ErrorAction SilentlyContinue; exit 0`],{windowsHide:true});
+  await new Promise(resolve=>cleanup.on('exit',resolve));
+ }
+});

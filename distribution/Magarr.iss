@@ -6,7 +6,9 @@ AppId={{BA74FE8D-7301-4473-B130-5A558EA6C678}
 AppName=Magarr
 AppVersion=0.1.0
 AppPublisher=Magarr contributors
-AppPublisherURL=https://magarr.media
+AppPublisherURL=https://magarr.media/
+AppSupportURL=https://magarr.media/wiki/installation.html
+AppUpdatesURL=https://github.com/oceanmasterza/magarr/releases
 DefaultDirName={commonappdata}\Magarr
 DefaultGroupName=Magarr
 PrivilegesRequired=admin
@@ -19,6 +21,9 @@ Compression=lzma2/fast
 SolidCompression=yes
 LicenseFile={#PayloadDir}\LICENSE
 UninstallDisplayIcon={app}\assets\magarr.ico
+UninstallDisplayName=Magarr
+CreateUninstallRegKey=yes
+Uninstallable=yes
 SetupIconFile=magarr.ico
 CloseApplications=no
 RestartApplications=no
@@ -61,6 +66,8 @@ var
   FinishedChoiceButtons: Boolean;
   AdoptedExistingInstall: Boolean;
   AnnouncedAdopt: Boolean;
+  RemoveLibraryData: Boolean;
+  UninstallScriptPath: String;
   InstallPlanMode: String;
   RegisteredServiceRoot: String;
   SetupProgressFile: String;
@@ -104,13 +111,13 @@ function MagarrPlanMessage(const Mode, AppDir, ServiceRoot: String): String;
 begin
   if Mode = 'source-target' then
     Result := 'This folder is a source checkout:' + #13#10 + AppDir + #13#10 + #13#10 +
-      'Setup will not replace it with installer files or register a second service. No service was changed. Close setup to leave the current installation as it is.'
+      'Setup will not replace it with installer files or register a second service. Add/Remove Programs will not list a source checkout. No service was changed. Close setup to leave the current installation as it is.'
   else if Mode = 'source-service' then
     Result := 'The Magarr service is registered to:' + #13#10 + ServiceRoot + #13#10 + #13#10 +
       'Setup was going to use:' + #13#10 + AppDir + #13#10 + #13#10 +
       'That service folder is a source checkout, so Setup will not replace it. Magarr keeps its settings and library in the service folder. ' +
       'Setup will not point the service at another folder, because that would be an empty library, and it will not register a second service. ' +
-      'No service was changed. Close setup to leave the current installation as it is.'
+      'Add/Remove Programs will not list a source checkout. No service was changed. Close setup to leave the current installation as it is.'
   else if Mode = 'adopt' then
     Result := 'Magarr is already installed at ' + ServiceRoot + '. Setup will upgrade that folder and keep the same service and port.'
   else if (Mode = 'conflict') and (ServiceRoot <> '') then
@@ -198,20 +205,68 @@ begin
     SetBlockedPageMessage(MagarrPlanMessage(Mode, Dir, RegisteredServiceRoot));
 end;
 
+function MagarrUninstallKey: String;
+begin
+  Result := 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{BA74FE8D-7301-4473-B130-5A558EA6C678}_is1';
+end;
+
+function MagarrIsSourceCheckout(const AppDir: String): Boolean;
+var
+  Root: String;
+begin
+  Root := AddBackslash(RemoveBackslash(AppDir));
+  Result := DirExists(Root + '.git') or
+    (FileExists(Root + 'runtime\settings.json') and not FileExists(Root + '.magarr-installer\receipt.json'));
+end;
+
+procedure ForgetCheckoutUninstallRegistration;
+var
+  Key, Location: String;
+begin
+  Key := MagarrUninstallKey;
+  if RegKeyExists(HKLM64, Key) and RegQueryStringValue(HKLM64, Key, 'InstallLocation', Location) and
+     MagarrIsSourceCheckout(RemoveBackslash(Location)) then begin
+    if RegDeleteKeyIncludingSubkeys(HKLM64, Key) then
+      Log('Add/Remove Programs will not list a source checkout. No service was changed.');
+  end;
+  if RegKeyExists(HKLM32, Key) and RegQueryStringValue(HKLM32, Key, 'InstallLocation', Location) and
+     MagarrIsSourceCheckout(RemoveBackslash(Location)) then begin
+    if RegDeleteKeyIncludingSubkeys(HKLM32, Key) then
+      Log('Add/Remove Programs will not list a source checkout. No service was changed.');
+  end;
+end;
+
+function UninstallRegistrationMismatch(const Root: Integer; const App: String): Boolean;
+var
+  Location: String;
+begin
+  Result := RegKeyExists(Root, MagarrUninstallKey) and
+    ((not RegQueryStringValue(Root, MagarrUninstallKey, 'InstallLocation', Location)) or (Location = '') or
+     (not DirExists(Location)) or (CompareText(AddBackslash(Location), AddBackslash(App)) <> 0));
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ExitCode: Integer;
-  Args, Progress, RegisteredRoot: String;
+  Args, Progress, App: String;
   Detail: AnsiString;
 begin
   Result := '';
+  App := RemoveBackslash(ExpandConstant('{app}'));
+  ForgetCheckoutUninstallRegistration;
   if (ExpandConstant('{param:SERVICENAME|Magarr}') <> 'Magarr') or
      (ExpandConstant('{param:PORT|8787}') <> '8787') then begin
     Result := 'Setup cannot create a second service or use an alternate port.';
     Exit;
   end;
+  if MagarrIsSourceCheckout(App) then begin
+    Result := MagarrPlanMessage('source-target', App, '');
+    Log(Result);
+    Exit;
+  end;
   ApplyMagarrInstallPlan;
   if SourceServiceBlocked then begin
+    ForgetCheckoutUninstallRegistration;
     Result := SourceServicePage.MsgLabel.Caption;
     if Result = '' then Result := 'Magarr setup cannot continue. No service was changed.';
     Log(Result);
@@ -222,10 +277,7 @@ begin
     Result := 'This folder contains an unregistered installation. Setup cannot overwrite a source installation. Existing settings and media have been retained.';
     Exit;
   end;
-  if RegKeyExists(HKLM64, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{BA74FE8D-7301-4473-B130-5A558EA6C678}_is1') and
-     (not RegQueryStringValue(HKLM64, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{BA74FE8D-7301-4473-B130-5A558EA6C678}_is1', 'InstallLocation', RegisteredRoot) or
-      (RegisteredRoot = '') or not DirExists(RegisteredRoot) or
-      (CompareText(AddBackslash(RegisteredRoot), AddBackslash(ExpandConstant('{app}'))) <> 0)) then begin
+  if UninstallRegistrationMismatch(HKLM64, App) or UninstallRegistrationMismatch(HKLM32, App) then begin
     Result := 'Windows already lists Magarr in another folder. Check the existing installation before changing its shortcuts or uninstall entry.';
     Log(Result);
     Exit;
@@ -369,6 +421,37 @@ begin
   Abort;
 end;
 
+procedure EnsureAddRemoveRegistration;
+var
+  App, Uninstaller: String;
+begin
+  App := RemoveBackslash(ExpandConstant('{app}'));
+  if MagarrIsSourceCheckout(App) then begin
+    ForgetCheckoutUninstallRegistration;
+    FailSetup('Add/Remove Programs will not list a source checkout. No service was changed.');
+    Exit;
+  end;
+  if not RegKeyExists(HKLM64, MagarrUninstallKey) then begin
+    Uninstaller := ExpandConstant('{uninstallexe}');
+    RegWriteStringValue(HKLM64, MagarrUninstallKey, 'DisplayName', 'Magarr');
+    RegWriteStringValue(HKLM64, MagarrUninstallKey, 'DisplayVersion', ExpandConstant('{#SetupSetting("AppVersion")}'));
+    RegWriteStringValue(HKLM64, MagarrUninstallKey, 'Publisher', ExpandConstant('{#SetupSetting("AppPublisher")}'));
+    RegWriteStringValue(HKLM64, MagarrUninstallKey, 'URLInfoAbout', ExpandConstant('{#SetupSetting("AppPublisherURL")}'));
+    RegWriteStringValue(HKLM64, MagarrUninstallKey, 'HelpLink', ExpandConstant('{#SetupSetting("AppSupportURL")}'));
+    RegWriteStringValue(HKLM64, MagarrUninstallKey, 'URLUpdateInfo', ExpandConstant('{#SetupSetting("AppUpdatesURL")}'));
+    RegWriteStringValue(HKLM64, MagarrUninstallKey, 'InstallLocation', AddBackslash(App));
+    RegWriteStringValue(HKLM64, MagarrUninstallKey, 'UninstallString', '"' + Uninstaller + '"');
+    RegWriteStringValue(HKLM64, MagarrUninstallKey, 'QuietUninstallString', '"' + Uninstaller + '" /SILENT');
+    RegWriteStringValue(HKLM64, MagarrUninstallKey, 'DisplayIcon', ExpandConstant('{app}\assets\magarr.ico'));
+    RegWriteDWordValue(HKLM64, MagarrUninstallKey, 'NoModify', 1);
+    RegWriteDWordValue(HKLM64, MagarrUninstallKey, 'NoRepair', 1);
+    Log('Magarr Add/Remove Programs entry written for ' + App);
+  end else if UninstallRegistrationMismatch(HKLM64, App) then
+    FailSetup('Windows already lists Magarr in another folder. Check the existing installation before changing its shortcuts or uninstall entry.')
+  else
+    Log('Magarr Add/Remove Programs entry is ' + App);
+end;
+
 function GetCustomSetupExitCode: Integer;
 begin
   Result := SetupExitCode;
@@ -437,20 +520,43 @@ begin
     SetupProcessRunning := False;
     SetupProgressPage.Hide;
   end;
+  if SetupExitCode = 0 then EnsureAddRemoveRegistration;
   Detail := ReadSetupSidecar('.notice');
   if Detail <> '' then
     SuppressibleMsgBox(Detail, mbInformation, MB_OK, IDOK);
 end;
 
-function InitializeUninstall(): Boolean;
-var ExitCode: Integer; Args, ScriptPath: String;
+function RunUninstallScript(const ExtraArgs: String): Boolean;
+var
+  ExitCode: Integer;
+  Args: String;
 begin
-  ScriptPath := ExpandConstant('{app}\scripts\Uninstall-Package.ps1');
-  if not FileExists(ScriptPath) then begin
-    Result := True;
+  if (UninstallScriptPath = '') or (not FileExists(UninstallScriptPath)) then begin
+    Result := False;
     Exit;
   end;
-  Args := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ScriptPath + '" -ApplicationRoot "' + ExpandConstant('{app}') + '"';
+  Args := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + UninstallScriptPath + '" -ApplicationRoot "' + ExpandConstant('{app}') + '" ' + ExtraArgs;
   Result := Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Args, '', SW_HIDE, ewWaitUntilTerminated, ExitCode) and (ExitCode = 0);
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  RemoveLibraryData := False;
+  UninstallScriptPath := ExpandConstant('{app}\scripts\Uninstall-Package.ps1');
+  Result := RunUninstallScript('-ServiceOnly');
   if not Result then SuppressibleMsgBox('Magarr could not be stopped safely. No uninstall will proceed.', mbError, MB_OK, IDOK);
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Extra: String;
+begin
+  if CurUninstallStep = usUninstall then
+    RemoveLibraryData := SuppressibleMsgBox('Remove the magazine library stored in this Magarr installation?' + #13#10 + #13#10 + 'The library is kept unless you choose Yes. qBittorrent and magazines stored outside this folder are not changed.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES;
+  if CurUninstallStep = usPostUninstall then begin
+    Extra := '-RemoveInstallDirectory';
+    if RemoveLibraryData then Extra := Extra + ' -RemoveData';
+    if not RunUninstallScript(Extra) then
+      SuppressibleMsgBox('Magarr could not finish removing the installation folder.', mbError, MB_OK, IDOK);
+  end;
 end;

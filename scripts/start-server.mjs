@@ -1,3 +1,4 @@
+import {importReserveMiB} from '../src/media-management.mjs';
 import {PackAcquisition} from '../src/pack-acquisition.mjs';
 import {ClientRegistry} from '../src/client-registry.mjs';
 import {createTorrentRouter} from '../src/client-routing.mjs';
@@ -89,6 +90,7 @@ const releaseInstance=acquireInstanceLock('runtime/instance.sqlite');
 process.on('exit',releaseInstance);
 try{await applyPendingRestore(applicationRoot);}catch(error){if(error.code!=='restore_rolled_back')throw error;console.error('Restore rolled back; previous runtime retained.');}
 const settings=await loadRuntimeConfig(applicationRoot);
+const importSpaceMiB=importReserveMiB(settings);
 const outboundProxy=await OutboundProxy.fromRoot(applicationRoot);outboundProxy.apply();
 settings.rarInspector=await findRarInspector(settings.rarInspector);
 const supportedFormats=['pdf','epub','cbz',...(settings.rarInspector?['cbr']:[])];
@@ -136,7 +138,7 @@ const importLists=await ImportLists.fromRoot(applicationRoot,metadata,monitors.d
 const publisherRefresh=new PublisherRefresh({metadata,monitors,jobs,fetchImpl:cachedMetadataFetch});
 const monitorWorker=new MonitorWorker({failedPolicy:settings,store:monitors,metadata,profiles,jobs,search,acquisition,publisherRefresh});
 const rss=new RssSync({failedPolicy:settings,monitors,metadata,profiles,jobs,search,acquisition});
-const manualImporter=new ManualImporter({rootFolders,metadata,jobs,downloadRoot:settings.downloadRoot,libraryRoot:settings.libraryRoot,pdfinfo:settings.pdfinfo,rarInspector:settings.rarInspector,minimumFreeSpaceMiB:settings.minimumFreeSpaceMiB,metadataSidecars:settings.metadataSidecars,namingTemplate:settings.namingTemplate,sourceMappings:settings.sourceMappings,extraFiles:settings.extraFiles});
+const manualImporter=new ManualImporter({rootFolders,metadata,jobs,downloadRoot:settings.downloadRoot,libraryRoot:settings.libraryRoot,pdfinfo:settings.pdfinfo,rarInspector:settings.rarInspector,minimumFreeSpaceMiB:importSpaceMiB,metadataSidecars:settings.metadataSidecars,namingTemplate:settings.namingTemplate,sourceMappings:settings.sourceMappings,extraFiles:settings.extraFiles});
 const directDownloads=await DirectDownloads.fromRoot({root:applicationRoot,jobs,metadata,importer:manualImporter,inspect:file=>inspectDocument(file,settings.pdfinfo,settings.rarInspector),downloadRoot:settings.downloadRoot});
 const ircDownloads=await IrcDownloads.fromRoot({root:applicationRoot,jobs,metadata,importer:manualImporter,inspect:file=>inspectDocument(file,settings.pdfinfo,settings.rarInspector),downloadRoot:settings.downloadRoot});
 const directFeeds=await DirectFeeds.fromRoot(applicationRoot,directDownloads);
@@ -157,14 +159,14 @@ importLists.discovery=new ImportListDiscovery({drafts:magazineAdd,workflow:magaz
 const downloadProgress=new DownloadProgress({downloadClients,jobs,qbit:routedQbit,sab:{request:async(...args)=>new SabClient(await connections.sab()).request(...args)}});
 const taskCommands=new TaskCommands({db:jobs.db});
 const acquisitionHistory=new AcquisitionHistory({jobs,metadata});
-const libraryReorganize=new LibraryReorganize({jobs,metadata,rootFolders,namingTemplate:settings.namingTemplate,minimumFreeSpaceMiB:settings.minimumFreeSpaceMiB});
+const libraryReorganize=new LibraryReorganize({jobs,metadata,rootFolders,namingTemplate:settings.namingTemplate,minimumFreeSpaceMiB:importSpaceMiB});
 rootFolders.libraryReorganize=libraryReorganize;
-const packs=new PackAcquisition({search,jobs,client,downloadClients,qbit:routedQbit,metadata,rootFolders,downloadRoot:settings.downloadRoot,libraryRoot:settings.libraryRoot,inspect:file=>inspectDocument(file,settings.pdfinfo,settings.rarInspector),sourceMappings:settings.sourceMappings,minimumFreeSpaceMiB:settings.minimumFreeSpaceMiB,namingTemplate:settings.namingTemplate,metadataSidecars:settings.metadataSidecars,extraFiles:settings.extraFiles});
+const packs=new PackAcquisition({search,jobs,client,downloadClients,qbit:routedQbit,metadata,rootFolders,downloadRoot:settings.downloadRoot,libraryRoot:settings.libraryRoot,inspect:file=>inspectDocument(file,settings.pdfinfo,settings.rarInspector),sourceMappings:settings.sourceMappings,minimumFreeSpaceMiB:importSpaceMiB,namingTemplate:settings.namingTemplate,metadataSidecars:settings.metadataSidecars,extraFiles:settings.extraFiles});
 const apiOptions={packs,downloadClients,sourcePolicy,libraryReorganize,acquisitionHistory,taskCommands,downloadProgress,rootFolders,magazineAdd,magazineAddWorkflow,metadata,jobs,profiles,search,acquisition,monitors,manualImporter,publisherRefresh,connectionCheck,telegram,connect,rss,importLists,systemLog,libraryScan,delayProfiles,outboundProxy,metadataReconciliation,discoveryProviders,catalogueService,publicationDiscovery,publicationIssues,magazineIdentity,magazineMetadata,metadataCache,directDownloads,directFeeds,ircDownloads,opds,updates,passwordAuth,shutdown:stop,sessions,settings,uiSettings,covers,token,tokenStore};
 const server=createApi(apiOptions),secureServer=settings.sslEnabled?createApi({...apiOptions,tlsOptions:await loadTlsOptions(settings)}):null;
-const worker=new TorrentWorker({jobs,metadata,qbit:routedQbit,pdfinfo:settings.pdfinfo,rarInspector:settings.rarInspector,minimumFreeSpaceMiB:settings.minimumFreeSpaceMiB,metadataSidecars:settings.metadataSidecars,namingTemplate:settings.namingTemplate,sourceMappings:settings.sourceMappings,extraFiles:settings.extraFiles});
+const worker=new TorrentWorker({jobs,metadata,qbit:routedQbit,pdfinfo:settings.pdfinfo,rarInspector:settings.rarInspector,minimumFreeSpaceMiB:importSpaceMiB,metadataSidecars:settings.metadataSidecars,namingTemplate:settings.namingTemplate,sourceMappings:settings.sourceMappings,extraFiles:settings.extraFiles});
 const sab={queue:async()=>new SabClient(await connections.sab()).queue(),history:async()=>new SabClient(await connections.sab()).history()};
-const sabWorker=new SabWorker({downloadClients,jobs,metadata,sab,root:applicationRoot,pdfinfo:settings.pdfinfo,rarInspector:settings.rarInspector,minimumFreeSpaceMiB:settings.minimumFreeSpaceMiB,metadataSidecars:settings.metadataSidecars,namingTemplate:settings.namingTemplate,sourceMappings:settings.sourceMappings,extraFiles:settings.extraFiles,blocklist:search.blocklist,monitors,failedPolicy:settings});
+const sabWorker=new SabWorker({downloadClients,jobs,metadata,sab,root:applicationRoot,pdfinfo:settings.pdfinfo,rarInspector:settings.rarInspector,minimumFreeSpaceMiB:importSpaceMiB,metadataSidecars:settings.metadataSidecars,namingTemplate:settings.namingTemplate,sourceMappings:settings.sourceMappings,extraFiles:settings.extraFiles,blocklist:search.blocklist,monitors,failedPolicy:settings});
 taskCommands.instrument(packs,'tick',{id:'pack-reconciliation',name:'Reconcile reviewed torrent packs',intervalSeconds:30,resultStatus:r=>r?.checked?'succeeded':'skipped'});
 taskCommands.instrument(rss,'tick',{id:'rss-sync',name:'RSS synchronization',intervalSeconds:()=>rss.settings().intervalMinutes*60,enabled:()=>rss.settings().enabled,nextRunAt:()=>rss.settings().nextRunAt,resultStatus:r=>r?.status||'skipped'});
  taskCommands.instrument(magazineMetadata,'tick',{id:'issue-metadata',name:'Refresh monitored issue metadata',intervalSeconds:()=>magazineMetadata.status().settings.intervalHours*3600,enabled:()=>magazineMetadata.status().settings.enabled,resultStatus:r=>r?.refreshed?'succeeded':'skipped'});

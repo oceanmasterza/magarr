@@ -10,14 +10,16 @@ import {validateMappings} from './path-mapping.mjs';
 import {validateNetwork} from './network-policy.mjs';
 import {validateLibraryWatchPolicy} from './library-watch.mjs';
 import {validateExtraFilePolicy} from './extra-file-sidecars.mjs';
+import {validateMediaManagement} from './media-management.mjs';
 export async function loadRuntimeConfig(root,env=process.env,provided){
   let local={};try{local=JSON.parse((await readFile(path.join(root,'runtime','settings.json'),'utf8')).replace(/^\uFEFF/,''));}catch(error){if(error.code!=='ENOENT')throw new Error('Invalid runtime/settings.json');}
   if(provided!==undefined)local=provided;
-  if(!local||typeof local!=='object'||Array.isArray(local)||Object.keys(local).some(k=>!['port','pdfinfo','downloadRoot','libraryRoot','namingTemplate','sourceMappings','bindAddress','publicUrl','trustedProxies','allowedHosts','backupIntervalDays','backupRetentionDays','sslEnabled','sslPort','sslCertificatePath','sslKeyPath','urlBase','instanceName','minimumFreeSpaceMiB','usenetMinimumAgeMinutes','usenetRetentionDays','logLevel','logRetentionDays','autoRedownloadFailed','maximumFailedReplacements','metadataSidecars','rarInspector','libraryWatch','extraFiles'].includes(k)))throw new Error('Invalid local settings fields');
+  if(!local||typeof local!=='object'||Array.isArray(local)||Object.keys(local).some(k=>!['port','pdfinfo','downloadRoot','libraryRoot','namingTemplate','sourceMappings','bindAddress','publicUrl','trustedProxies','allowedHosts','backupIntervalDays','backupRetentionDays','sslEnabled','sslPort','sslCertificatePath','sslKeyPath','urlBase','instanceName','minimumFreeSpaceMiB','usenetMinimumAgeMinutes','usenetRetentionDays','logLevel','logRetentionDays','autoRedownloadFailed','maximumFailedReplacements','metadataSidecars','rarInspector','libraryWatch','extraFiles','mediaManagement'].includes(k)))throw new Error('Invalid local settings fields');
   const rarInspector=local.rarInspector??null;if(rarInspector!==null&&(typeof rarInspector!=='string'||!path.isAbsolute(rarInspector)))throw Error('Invalid RAR inspector path');if(rarInspector)await access(rarInspector).catch(()=>{throw Error('Invalid RAR inspector path');});
   const metadataSidecars=local.metadataSidecars??false;if(typeof metadataSidecars!=='boolean')throw Error('Invalid metadata sidecar setting');
   const libraryWatch=validateLibraryWatchPolicy(local.libraryWatch===undefined?{}:local.libraryWatch);
   const extraFiles=validateExtraFilePolicy(local.extraFiles===undefined?{enabled:false,extensions:[]}:local.extraFiles);
+  const mediaManagement=validateMediaManagement(local.mediaManagement);
   const minimumFreeSpaceMiB=local.minimumFreeSpaceMiB??1024;
   if(!Number.isSafeInteger(minimumFreeSpaceMiB)||minimumFreeSpaceMiB<0||minimumFreeSpaceMiB>1048576)throw new Error('Invalid minimum free space');
   const backupIntervalDays=local.backupIntervalDays??0,backupRetentionDays=local.backupRetentionDays??28;
@@ -31,6 +33,6 @@ export async function loadRuntimeConfig(root,env=process.env,provided){
   if(contains(downloadRoot,libraryRoot)||contains(libraryRoot,downloadRoot))throw new Error('Download and library roots must be separate');
   const runtime=path.join(root,'runtime');if([downloadRoot,libraryRoot].some(directory=>contains(directory,runtime)||contains(runtime,directory)))throw new Error('Content roots must not overlap application runtime');
   const namingTemplate=local.namingTemplate===undefined?null:validateNamingTemplate(local.namingTemplate);
-  return {rarInspector,metadataSidecars,libraryWatch,extraFiles,...failedDownloadSettings(local),...loggingSettings(local),...indexerPolicy(local),minimumFreeSpaceMiB,...uiHostSettings(local),...await tlsSettings(local,port),backupIntervalDays,backupRetentionDays,port,pdfinfo,downloadRoot:path.resolve(downloadRoot),libraryRoot:path.resolve(libraryRoot),namingTemplate,sourceMappings:validateMappings(local.sourceMappings||[]),...validateNetwork(local)};
+  return {rarInspector,metadataSidecars,libraryWatch,extraFiles,mediaManagement,...failedDownloadSettings(local),...loggingSettings(local),...indexerPolicy(local),minimumFreeSpaceMiB,...uiHostSettings(local),...await tlsSettings(local,port),backupIntervalDays,backupRetentionDays,port,pdfinfo,downloadRoot:path.resolve(downloadRoot),libraryRoot:path.resolve(libraryRoot),namingTemplate,sourceMappings:validateMappings(local.sourceMappings||[]),...validateNetwork(local)};
 }
 

@@ -51,6 +51,7 @@ export function createApi({metadata,jobs,profiles,search,acquisition,monitors,ma
   assets['/quality-profiles.js']=['quality-profiles.js','text/javascript'];
   assets['/quality-definitions.js']=['quality-definitions.js','text/javascript'];
   assets['/custom-formats.js']=['custom-formats.js','text/javascript'];
+  assets['/metadata-settings.js']=['metadata-settings.js','text/javascript'];
   const contentByPath=new Map(Object.entries(assets).map(([route,[name]])=>[route,readFileSync(new URL(name,webRoot))]));
   contentByPath.set('/',Buffer.from(contentByPath.get('/').toString('utf8').replace('<head>','<head><meta name="magarr-base" content="'+urlBase+'"><meta name="magarr-instance" content="'+escapeHtml(instanceName)+'">').replaceAll('href="/','href="'+urlBase+'/').replaceAll('src="/','src="'+urlBase+'/')));
   const server=(tlsOptions?handler=>https.createServer(tlsOptions,handler):handler=>http.createServer(handler))(async(req,res)=>{

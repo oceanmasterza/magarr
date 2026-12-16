@@ -450,7 +450,7 @@ function buildNavigation(){
 async function tagSettings(){
  const pageHost=$('content'),pageSequence=renderSequence;
  const [record,publications]=await Promise.all([api('tags'),api('publications')]);
- const panel=card('Tags','Organize publications and filter the magazine library. Removing a tag keeps its publications and files.'),list=el('div'),add=el('button','Add tag'),message=el('p');message.setAttribute('role','status');
+ const panel=card('Tags','Tags organize magazines and limit download clients, lists, and notifications. Removing a tag keeps its publications and files.'),list=el('div'),add=el('button','Add tag'),message=el('p');message.setAttribute('role','status');
  function editor(tag){
   const dialog=el('dialog',undefined,'bulk-editor'),form=el('form'),label=el('input');label.value=tag?.label||'';label.required=true;label.maxLength=50;const name=el('label','Tag name');name.append(label);form.append(name);
   const selection=el('fieldset');selection.append(el('legend','Publications'));const boxes=[];
@@ -459,7 +459,7 @@ async function tagSettings(){
   form.onsubmit=async event=>{event.preventDefault();save.disabled=true;try{const item={id:tag?.id||'tag-'+crypto.randomUUID(),label:label.value,publicationIds:boxes.filter(([,box])=>box.checked).map(([id])=>id)};await api('tags',{method:'PUT',body:JSON.stringify({expectedRevision:record.revision,items:[...record.items.filter(t=>t.id!==item.id),item]})});dialog.close();await render();}catch(e){error.textContent=e.message;save.disabled=false;}};
  }
  for(const tag of record.items){const row=card(tag.label,tag.publicationIds.length+' publications'),edit=el('button','Edit'),remove=el('button','Remove tag');edit.onclick=()=>editor(tag);remove.onclick=()=>{const dialog=el('dialog'),confirm=el('button','Remove tag'),cancel=el('button','Cancel');dialog.append(el('h2','Remove '+tag.label+'?'),el('p','Only the tag and its assignments will be removed. Publications and files remain.'),confirm,cancel);cancel.onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();confirm.onclick=async()=>{confirm.disabled=true;try{await api('tags',{method:'PUT',body:JSON.stringify({expectedRevision:record.revision,items:record.items.filter(t=>t.id!==tag.id)})});dialog.close();await render();}catch(e){message.textContent=e.message;dialog.close();}};document.body.append(dialog);dialog.showModal();};row.append(edit,remove);list.append(row);}
- if(!record.items.length)list.append(el('p','No tags yet. Add a tag to organize publications.'));add.onclick=()=>editor();panel.append(list,add,message);pageHost.append(panel);
+ if(!record.items.length)list.append(el('p','No tags have been added yet.'));add.onclick=()=>editor();panel.append(list,add,message);pageHost.append(panel);
 }
 async function connectSettings(){if(view==='settings'&&settingsPage==='connect')await renderConnectSettings($('content'),api);}
 async function importListSettings(){if(view==='settings'&&settingsPage==='lists')await renderImportListSettings($('content'),api,{onSaved:render});}

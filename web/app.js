@@ -627,7 +627,7 @@ async function magazineCalendar(root){
   return [now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
  };
  const input=el('input');
- const bar=el('div',undefined,'arr-toolbar'),previous=el('button','Previous month'),today=el('button','This month'),next=el('button','Next month'),mode=el('select'),filter=el('select');mode.setAttribute('aria-label','Calendar view');filter.setAttribute('aria-label','Calendar filter');
+ const bar=el('div',undefined,'arr-toolbar'),previous=el('button','Previous'),today=el('button','Today'),next=el('button','Next'),mode=el('select'),filter=el('select');mode.setAttribute('aria-label','Calendar view');filter.setAttribute('aria-label','Calendar filter');previous.setAttribute('aria-label','Previous');next.setAttribute('aria-label','Next');
  for(const text of ['Month','Week','Day','Agenda'])mode.append(el('option',text));
  for(const text of ['All','Monitored','Missing','Downloaded'])filter.append(el('option',text));
  const saved=localStorage.getItem('magarr-calendar-view');
@@ -637,9 +637,9 @@ async function magazineCalendar(root){
   const short=['Week','Day'].includes(mode.value);
   input.type=short?'date':'month';
   input.value=short?anchor:anchor.slice(0,7);
-  previous.textContent='Previous '+(short?mode.value.toLowerCase():'month');
-  next.textContent='Next '+(short?mode.value.toLowerCase():'month');
-  today.textContent=short?'Today':'This month';
+  previous.textContent='Previous';
+  next.textContent='Next';
+  today.textContent='Today';
   input.setAttribute('aria-label',short?'Cover date':'Cover month');
  };
  configureDate();

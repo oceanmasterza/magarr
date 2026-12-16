@@ -7,7 +7,7 @@ import path from 'node:path';
 
 const linux = process.platform === 'linux';
 const bash = (cwd, script, ...args) => execFileSync('bash', [script, ...args], {
-  cwd, encoding:'utf8', env:{PATH:process.env.PATH, HOME:cwd}
+  cwd, encoding:'utf8', env:{PATH:process.env.PATH, HOME:cwd, ...(process.env.TMPDIR ? {TMPDIR:process.env.TMPDIR} : {})}
 });
 
 async function scratch(t) {
@@ -26,8 +26,9 @@ test('Linux and NAS archives are repeatable, LF-only and exclude local state', {
   // No live runtime, network access or actual download files are needed.
   for (const file of [
     'package.json', 'package-lock.json', 'LICENSE', 'THIRD-PARTY-NOTICES.txt', 'licenses', 'schemas',
-    'distribution/nas', 'distribution/linux/magarr.service', 'test/arr-bridge.test.mjs',
+    'distribution/nas', 'distribution/linux/magarr.service', 'distribution/linux/install.sh', 'test/arr-bridge.test.mjs',
     'scripts/package-linux-tarball.sh', 'scripts/stage-linux-app.sh', 'scripts/package-nas.sh',
+    'scripts/install-linux-node.sh',
     'scripts/fetch-published-arr-bridge.sh'
   ]) await cp(new URL(`../${file}`, import.meta.url), path.join(dir, file), {recursive:true});
   for (const file of ['dotnet-runtime-linux.json', 'pilot-policy.json', 'telegram-runtime.json',

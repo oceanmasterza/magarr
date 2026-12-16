@@ -13,7 +13,7 @@ if($service -and ($service.Status -eq 'Running' -or $service.Status -eq 'StartPe
 # A stopped Magarr service stays installed. This process does not register or start it.
 $running=Get-MagarrBackgroundProcess $applicationRoot
 if($running){Write-Output ('Magarr background process is already running (PID '+$running.Id+').');exit 0}
-Assert-MagarrInstallTarget $applicationRoot Magarr 8787
+Assert-MagarrInstallTarget $applicationRoot Magarr 8786
 Set-Location -LiteralPath $applicationRoot
 $node=Join-Path $applicationRoot 'runtime/service-node/node.exe'
 if(!(Test-Path -LiteralPath $node)){$node=(Get-Command node -ErrorAction Stop).Source}

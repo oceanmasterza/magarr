@@ -7,7 +7,7 @@ $settings=Get-Content -LiteralPath (Join-Path $applicationRoot 'runtime/settings
 if(!$settings.sslEnabled -or $settings.bindAddress -ne '0.0.0.0'){throw 'Enable native HTTPS and LAN binding in General settings, then restart Magarr first.'}
 $public=[uri]$settings.publicUrl
 if(!$public.IsAbsoluteUri -or $public.Scheme -ne 'https' -or $public.UserInfo){throw 'Configure a public HTTPS URL first.'}
-$port=if($settings.port){[int]$settings.port}else{8787}
+$port=if($settings.port){[int]$settings.port}else{8786}
 $sslPort=if($settings.sslPort){[int]$settings.sslPort}else{8788}
 if($port -lt 1024 -or $port -gt 65535 -or $sslPort -lt 1024 -or $sslPort -gt 65535 -or $sslPort -eq $port){throw 'Invalid listener ports.'}
 $urlBase=Get-MagarrUrlBase $settings.urlBase

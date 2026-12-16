@@ -91,5 +91,5 @@ fi
 echo "TCP health checks:"
 "$FLY" checks list -a "$APP" || true
 echo "In-machine HTTP check (expect 200):"
-echo "  $FLY ssh console -a $APP -C \"curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:8787/\""
+echo "  $FLY ssh console -a $APP -C \"curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:8786/\""
 echo "Public https://${APP}.fly.dev/ still needs publicUrl and trustedProxies. See scripts/fly-magarr-smoke.md."

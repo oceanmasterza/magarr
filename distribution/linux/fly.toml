@@ -4,7 +4,7 @@
 # Run from the repository root so the Docker build context is the whole tree:
 #   fly deploy --config distribution/linux/fly.toml --dockerfile distribution/linux/Dockerfile.fly --remote-only --ha=false
 #
-# The Machine listens on 0.0.0.0:8787 for Fly Proxy only. Public ingress is
+# The Machine listens on 0.0.0.0:8786 for Fly Proxy only. Public ingress is
 # Fly's 80/443 proxy. This file does not bind a Windows Magarr service.
 #
 # Region: fra (Frankfurt). Johannesburg (jnb) still exists on 12 Dec 2026, but
@@ -22,12 +22,12 @@ kill_timeout = 70
   dockerfile = "distribution/linux/Dockerfile.fly"
 
 [env]
-  MAGARR_PORT = "8787"
+  MAGARR_PORT = "8786"
   MAGARR_PDFINFO = "/usr/bin/pdfinfo"
   NODE_ENV = "production"
 
 [http_service]
-  internal_port = 8787
+  internal_port = 8786
   force_https = true
   auto_stop_machines = "stop"
   auto_start_machines = true
@@ -45,7 +45,7 @@ kill_timeout = 70
 [checks]
   [checks.listen]
     type = "tcp"
-    port = 8787
+    port = 8786
     interval = "15s"
     timeout = "5s"
     grace_period = "60s"

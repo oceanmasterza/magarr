@@ -25,7 +25,7 @@ Community help belongs on the [wiki](https://magarr.media/wiki/), [Forums](https
 2. Clone the repository.
 3. Install Node dependencies with `npm ci --ignore-scripts`.
 4. Build the parser bridge, which references Sonarr's core library: `scripts/Build-ArrBridge.ps1 -Publish`.
-5. Start the app with `Start-Magarr.ps1` and open http://127.0.0.1:8787.
+5. Start the app with `Start-Magarr.ps1` and open http://127.0.0.1:8786.
 
 The running application is still the Node host. `src/NzbDrone.Core` and `frontend/` are the Sonarr tree used for shared code. Do not replace a working Sonarr type with a new Node copy of the same job.
 

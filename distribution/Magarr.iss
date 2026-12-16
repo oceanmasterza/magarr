@@ -66,7 +66,6 @@ var
   FinishedChoiceButtons: Boolean;
   AdoptedExistingInstall: Boolean;
   AnnouncedAdopt: Boolean;
-  RemoveLibraryData: Boolean;
   UninstallScriptPath: String;
   InstallPlanMode: String;
   RegisteredServiceRoot: String;
@@ -255,7 +254,7 @@ begin
   App := RemoveBackslash(ExpandConstant('{app}'));
   ForgetCheckoutUninstallRegistration;
   if (ExpandConstant('{param:SERVICENAME|Magarr}') <> 'Magarr') or
-     (ExpandConstant('{param:PORT|8787}') <> '8787') then begin
+     (ExpandConstant('{param:PORT|8786}') <> '8786') then begin
     Result := 'Setup cannot create a second service or use an alternate port.';
     Exit;
   end;
@@ -541,7 +540,6 @@ end;
 
 function InitializeUninstall(): Boolean;
 begin
-  RemoveLibraryData := False;
   UninstallScriptPath := ExpandConstant('{app}\scripts\Uninstall-Package.ps1');
   Result := RunUninstallScript('-ServiceOnly');
   if not Result then SuppressibleMsgBox('Magarr could not be stopped safely. No uninstall will proceed.', mbError, MB_OK, IDOK);
@@ -551,11 +549,8 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Extra: String;
 begin
-  if CurUninstallStep = usUninstall then
-    RemoveLibraryData := SuppressibleMsgBox('Remove the magazine library stored in this Magarr installation?' + #13#10 + #13#10 + 'The library is kept unless you choose Yes. qBittorrent and magazines stored outside this folder are not changed.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES;
   if CurUninstallStep = usPostUninstall then begin
     Extra := '-RemoveInstallDirectory';
-    if RemoveLibraryData then Extra := Extra + ' -RemoveData';
     if not RunUninstallScript(Extra) then
       SuppressibleMsgBox('Magarr could not finish removing the installation folder.', mbError, MB_OK, IDOK);
   end;

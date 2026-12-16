@@ -52,7 +52,7 @@ Do not leave one of their slots empty. Do not point Magarr at Sonarr's Discord, 
 | Windows installer | [distribution/Magarr.iss](distribution/Magarr.iss), [distribution/README.md](distribution/README.md) |
 | GitHub | https://github.com/oceanmasterza/magarr (`main`) |
 | Releases | https://github.com/oceanmasterza/magarr/releases |
-| Live app (this machine) | http://127.0.0.1:8787/ (do not break seeding/runtime) |
+| Live app (this machine) | http://127.0.0.1:8786/ (do not break seeding/runtime) |
 | Node for tests on this host | `runtime/service-node/node.exe` (or PATH after session refresh) |
 | Git | `C:\Program Files\Git\cmd\git.exe` |
 | gh CLI | `C:\Users\xpeadmin\AppData\Local\Programs\gh\gh.exe` |

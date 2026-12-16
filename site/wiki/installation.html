@@ -33,7 +33,7 @@
     <ol>
       <li>Download the <a href="https://github.com/oceanmasterza/magarr/releases/download/v0.1.0-windows-beta/Magarr-0.1.0-windows-x64-beta.exe">Windows (x64) Installer</a>. The beta is unsigned. Windows SmartScreen may display a warning.</li>
       <li>Open PowerShell in the download folder and run <code>Get-FileHash .\Magarr-0.1.0-windows-x64-beta.exe -Algorithm SHA256</code>. Compare the full hash with the <a href="../index.html#downloads-windows">published checksum</a>. Do not run a file if the values differ.</li>
-      <li>Run the installer and start Magarr. Open <code>http://127.0.0.1:8787</code> on the same computer and <a href="first-login.html">create a local login</a>.</li>
+      <li>Run the installer and start Magarr. This published installer listens on port 8787, so open <code>http://127.0.0.1:8787</code> on the same computer and <a href="first-login.html">create a local login</a>. Installers built from current source listen on port 8786.</li>
     </ol>
     <h2>Linux</h2>
     <p>See the <a href="../index.html#downloads-linux">experimental Linux x64 tarball</a> for manual installation instructions. A <code>.deb</code> is not a supported package.</p>

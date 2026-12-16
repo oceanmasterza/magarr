@@ -7,7 +7,7 @@ import {loadConnections} from '../src/connections.mjs';
 import {readConnectionSecrets} from '../src/connection-secrets.mjs';
 test('web settings validate before writing, reject stale revisions and retain a backup',async()=>{
  await mkdir('runtime/test',{recursive:true});const root=await mkdtemp(path.resolve('runtime/test/ui-settings-'));await mkdir(path.join(root,'runtime'));const store=new UiSettings(root),initial=await store.get();
- const document={libraryRoot:path.join(root,'library'),downloadRoot:path.join(root,'downloads'),port:8787};
+ const document={libraryRoot:path.join(root,'library'),downloadRoot:path.join(root,'downloads'),port:8786};
  const first=await store.save({kind:'settings',document,expectedRevision:initial.settings.revision});
  await assert.rejects(store.save({kind:'settings',document:{...document,libraryRoot:document.downloadRoot},expectedRevision:first.revision}),/separate/);
  assert.deepEqual(JSON.parse(await readFile(path.join(root,'runtime/settings.json'),'utf8')),document);

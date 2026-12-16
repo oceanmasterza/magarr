@@ -4,11 +4,11 @@ This is an **administrator maintenance-window procedure**, not a completed migra
 
 The December 14 preflight found three unrelated states:
 
-- `C:\Dev\Magarr` owns the running `Magarr` service on 8787. Its `runtime` is authoritative. It has no installer receipt and is **never** a Setup destination.
+- `C:\Dev\Magarr` owns the running `Magarr` service on 8786. Its `runtime` is authoritative. It has no installer receipt and is **never** a Setup destination.
 - Windows registration and public shortcuts pointed to `C:\Dev\Magarr\output\installer-acceptance-1797212349787`. That attempt failed on a busy 18787. Its receipt is not evidence of a running installation.
 - `C:\ProgramData\Magarr` has a separate receipt with local changes to `Start-Magarr.ps1`, `scripts\Start-MagarrBackground.ps1`, `scripts\Start-MagarrTray.ps1`, `scripts\upgrade-state.mjs` and `assets\magarr.ico`. Preserve it as-is. Do not reset its hashes, merge it with the live databases, or run its uninstaller.
 
-The plan uses an **empty new folder** (`C:\Program Files\Magarr`), the **same** `NT SERVICE\Magarr` account and service, and port **8787**. No second service, alternate listener, media move, download-client action, uninstall or reboot is needed. Stop on any discrepancy. Never force a process to exit.
+The plan uses an **empty new folder** (`C:\Program Files\Magarr`), the **same** `NT SERVICE\Magarr` account and service, and port **8786**. No second service, alternate listener, media move, download-client action, uninstall or reboot is needed. Stop on any discrepancy. Never force a process to exit.
 
 ## 1. Resolve the old setup and verify the baseline
 
@@ -31,7 +31,7 @@ $old = Get-CimInstance Win32_Service -Filter "Name='Magarr'"
 if ($before.SetupOrApp -or $before.Services.Count -ne 1 -or
     $old.StartName -ne 'NT SERVICE\Magarr' -or $old.StartMode -ne 'Auto' -or
     $old.State -ne 'Running' -or !(Get-MagarrInstalledService $src) -or
-    !(Test-MagarrReady $src 8787 '' -RequireHealthy) -or (Test-Path -LiteralPath $dest)) {
+    !(Test-MagarrReady $src 8786 '' -RequireHealthy) -or (Test-Path -LiteralPath $dest)) {
     throw 'Unexpected setup, ownership, health, or destination. Do not proceed.'
 }
 ```
@@ -61,10 +61,10 @@ if ((Get-FileHash $build.installer).Hash -ne $build.sha256 -or
 $now = Get-MagarrWindowsInventory $src
 if ($now.Registrations.Count -or $now.Shortcuts.Count -or $now.SetupOrApp -or
     $now.Services.Count -ne 1 -or !(Get-MagarrInstalledService $src) -or
-    !(Test-MagarrReady $src 8787 '' -RequireHealthy) -or (Test-Path $dest)) { throw 'State changed' }
+    !(Test-MagarrReady $src 8786 '' -RequireHealthy) -or (Test-Path $dest)) { throw 'State changed' }
 Stop-Service -Name Magarr
 (Get-Service Magarr).WaitForStatus('Stopped',[timespan]::FromMinutes(2))
-if ((Get-MagarrWindowsInventory $src).Occupied) { throw '8787 still occupied' }
+if ((Get-MagarrWindowsInventory $src).Occupied) { throw '8786 still occupied' }
 ```
 
 While stopped, take a final private offline snapshot of the source settings, connections, protected stores and databases including SQLite sidecars. Preserve ACLs. Do not copy the whole working runtime into the new app. `runtime\magazine-catalogue.sqlite` is **not in the encrypted backup**: take a consistent standalone copy with SQLite backup and verify it, if present. Use a fresh output name; never overwrite an earlier backup.
@@ -96,14 +96,14 @@ If Telegram was required, append `,telegram` to `/TASKS` **before** running Setu
 
 ## 4. Restore and accept
 
-1. Open `http://127.0.0.1:8787/` in a private browser window. Complete temporary local first-run login. Record the fresh PDF inspector path. In **System → Backups** verify and stage the source `.magarr` file, then **Apply verified restore at next restart**. This must be the **new** installed instance. Do not stage a ProgramData backup instead.
+1. Open `http://127.0.0.1:8786/` in a private browser window. Complete temporary local first-run login. Record the fresh PDF inspector path. In **System → Backups** verify and stage the source `.magarr` file, then **Apply verified restore at next restart**. This must be the **new** installed instance. Do not stage a ProgramData backup instead.
 2. Within 24 hours, verify `Get-MagarrInstalledService $dest` and stop only Magarr as in step 3. If separately backed up, archive the **new empty target's** catalogue database and `-wal`/`-shm` files together in a separate recovery subfolder while stopped. Copy the verified standalone catalogue into `$dest\runtime\magazine-catalogue.sqlite` as a new file inheriting the destination ACL; compare SHA-256. Do not copy source WAL files over that standalone backup.
 3. `Start-Service Magarr`; wait for Running. Check `runtime\connection-secrets\restore-journal.json` privately for `state=applied` and `healthyAt`. Sign in with the restored credentials. Sessions are intentionally cleared. Restore starts on loopback with monitoring and several integrations disabled; this does not guarantee every background task is disabled. Verify root assignments and counts, queue history, client configurations, Telegram paths, credentials and PDF tools. Update the PDF inspector to the **new** copy, then restart only Magarr if required. Do not replay failed downloads or reorganize media.
-4. Run `.\scripts\Test-WindowsInstallation.ps1 @verify -RequireHealthy`. Require all installed hashes, a fresh result, both shortcuts, the uninstall entry, one matching service and child, only 8787, HTTP/UI status and healthy API. Check both clients are still running and seeding is unchanged. Review any warnings before proceeding. Restore Automatic start with `Set-Service Magarr -StartupType Automatic`, repeat verification and require `StartMode=Auto`. Restore only reviewed automation/network choices. Keep old directories and recovery evidence; never start the source simultaneously.
+4. Run `.\scripts\Test-WindowsInstallation.ps1 @verify -RequireHealthy`. Require all installed hashes, a fresh result, both shortcuts, the uninstall entry, one matching service and child, only 8786, HTTP/UI status and healthy API. Check both clients are still running and seeding is unchanged. Review any warnings before proceeding. Restore Automatic start with `Set-Service Magarr -StartupType Automatic`, repeat verification and require `StartMode=Auto`. Restore only reviewed automation/network choices. Keep old directories and recovery evidence; never start the source simultaneously.
 
 ## Rollback without uninstalling
 
-If no service command was changed, leave the original service alone or restart it if already cleanly stopped. Otherwise first let Setup exit normally. If the destination service is running, check its exact command and ownership, then gracefully stop **only** that instance. Require the sole service to be Stopped, its current command to equal the prepared image, and port 8787 free. Preserve all failed files/logs. From the original checkout reload the helpers from step 1 and use the trusted saved command:
+If no service command was changed, leave the original service alone or restart it if already cleanly stopped. Otherwise first let Setup exit normally. If the destination service is running, check its exact command and ownership, then gracefully stop **only** that instance. Require the sole service to be Stopped, its current command to equal the prepared image, and port 8786 free. Preserve all failed files/logs. From the original checkout reload the helpers from step 1 and use the trusted saved command:
 
 ```powershell
 $saved = Import-Clixml "$safe\original-service.xml"
@@ -115,7 +115,7 @@ Invoke-NativeChecked "$env:SystemRoot\System32\sc.exe" @('config','Magarr','binP
 if (!(Get-MagarrInstalledService $src)) { throw 'Source ownership was not restored' }
 Start-Service Magarr
 (Get-Service Magarr).WaitForStatus('Running',[timespan]::FromSeconds(90))
-if (!(Test-MagarrReady $src 8787 '' -RequireHealthy)) { throw 'Inspect source service logs' }
+if (!(Test-MagarrReady $src 8786 '' -RequireHealthy)) { throw 'Inspect source service logs' }
 ```
 
 Archive new registration/shortcuts only after verifying they belong exclusively to the failed destination, using the same narrow procedure as step 2. Do **not** reactivate the broken acceptance shortcuts or import the stale registration. Confirm restored source counts and unchanged client PIDs/activity before resuming prior Magarr settings. Do not overwrite the preserved source databases with partially migrated state. If the destination already accepted new work, reconcile it separately before resuming automation.

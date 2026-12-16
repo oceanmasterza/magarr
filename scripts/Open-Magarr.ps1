@@ -24,7 +24,7 @@ function Get-MagarrUiUrl {
         throw 'Magarr is not configured yet. Re-run the installer or finish setup first.'
     }
     $settings = Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json
-    $port = if ($settings.port) { [int]$settings.port } else { 8787 }
+    $port = if ($settings.port) { [int]$settings.port } else { 8786 }
     if ($port -lt 1024 -or $port -gt 65535) { throw 'Invalid Magarr port in settings.' }
     $base = Get-MagarrUrlBase ([string]$settings.urlBase)
     return "http://127.0.0.1:$port$base/"

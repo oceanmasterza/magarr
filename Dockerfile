@@ -17,7 +17,7 @@ RUN find scripts distribution -name '*.sh' -exec sed -i 's/\r$//' {} + \
   && rm -rf /opt/magarr/runtime
 
 ENV MAGARR_PDFINFO=/usr/bin/pdfinfo
-EXPOSE 8787
+EXPOSE 8786
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD curl -fsS -o /dev/null "http://127.0.0.1:${MAGARR_PORT:-8787}/" || exit 1
+  CMD curl -fsS -o /dev/null "http://127.0.0.1:${MAGARR_PORT:-8786}/" || exit 1
 ENTRYPOINT ["bash", "/opt/magarr/distribution/docker/docker-entrypoint.sh"]

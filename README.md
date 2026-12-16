@@ -13,7 +13,7 @@ Imports are verified copies. Magarr never moves or deletes the original download
 ## Getting Started
 
 1. Download the [Windows x64 beta](https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-windows-beta). The installer is **unsigned**. [Verify the SHA-256](https://magarr.media/wiki/installation.html) before running it. Windows SmartScreen may display a warning.
-2. Start Magarr, open `http://127.0.0.1:8787` on the same computer and [create a local login](https://magarr.media/wiki/first-login.html). No website account is needed.
+2. Start Magarr, open `http://127.0.0.1:8786` on the same computer and [create a local login](https://magarr.media/wiki/first-login.html). No website account is needed.
 3. Add your magazines or enable the optional list under **Settings → Import Lists**. The [public catalogue](https://magarr.media/catalogue/mainstream-v1.json) contains metadata, not magazine files.
 
 Windows is the primary supported platform. The [Linux x64 tarball](https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-linux-experimental) is an [experimental manual install](docs/linux-installer.md). The `.deb` is not supported. [Docker Compose](docs/docker-installer.md) builds locally. [NAS archives](docs/nas-installer.md) are experimental, not verified Package Center or App Center packages.
@@ -104,7 +104,7 @@ The prototype never submits downloads. Publisher-verified issues live in `data/v
 
 ## Local application startup
 
-After [source setup](CONTRIBUTING.md), run `./Start-Magarr.ps1` from PowerShell, then open `http://127.0.0.1:8787` and create your local login. The launcher checks Node 24+, seeds missing catalogue records without replacing edits, and starts the application. Stop with Ctrl+C; this does not stop qBittorrent or seeding.
+After [source setup](CONTRIBUTING.md), run `./Start-Magarr.ps1` from PowerShell, then open `http://127.0.0.1:8786` and create your local login. The launcher checks Node 24+, seeds missing catalogue records without replacing edits, and starts the application. Stop with Ctrl+C; this does not stop qBittorrent or seeding.
 
 Local `runtime/settings.json` accepts `port`, an absolute `pdfinfo` executable path, `downloadRoot`, and `libraryRoot`. Environment variables `MAGARR_PORT` and `MAGARR_PDFINFO` override the first two. Defaults place new torrent downloads in `downloads/magazines` and imports in `library`. Roots must be separate absolute directories and cannot overlap application runtime. Restart after edits. Existing jobs retain their recorded paths; changing settings does not move originals or existing imports. SAB's completed-download root still follows its dedicated pilot category.
 

@@ -4,7 +4,7 @@
 # mean to create a service. Do not add a Render button on magarr.media.
 #
 # Uses the same image as Fly (distribution/linux/Dockerfile.fly):
-# - listens on MAGARR_PORT (8787 here), bind 0.0.0.0, volume at /data
+# - listens on MAGARR_PORT (8786 here), bind 0.0.0.0, volume at /data
 # - pinned .NET runtime and ArrBridge, no live indexer configuration
 # - persistent disk (paid; starter instances often cannot attach a disk)
 #
@@ -12,7 +12,7 @@
 # a non-private proxy peer until runtime/settings.json on the disk has
 # publicUrl set to the service https origin and trustedProxies set to that
 # proxy address. Treat a red health check as that policy, not as a crashed process.
-# Local proof inside the container is: curl -fsS http://127.0.0.1:8787/
+# Local proof inside the container is: curl -fsS http://127.0.0.1:8786/
 
 services:
   - type: web
@@ -25,7 +25,7 @@ services:
     healthCheckPath: /
     envVars:
       - key: MAGARR_PORT
-        value: "8787"
+        value: "8786"
       - key: MAGARR_PDFINFO
         value: /usr/bin/pdfinfo
       - key: NODE_ENV

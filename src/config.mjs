@@ -24,7 +24,7 @@ export async function loadRuntimeConfig(root,env=process.env,provided){
   if(!Number.isSafeInteger(minimumFreeSpaceMiB)||minimumFreeSpaceMiB<0||minimumFreeSpaceMiB>1048576)throw new Error('Invalid minimum free space');
   const backupIntervalDays=local.backupIntervalDays??0,backupRetentionDays=local.backupRetentionDays??28;
   if(!Number.isInteger(backupIntervalDays)||backupIntervalDays<0||backupIntervalDays>365||!Number.isInteger(backupRetentionDays)||backupRetentionDays<0||backupRetentionDays>3650)throw new Error('Invalid backup interval or retention');
-  const port=Number(env.MAGARR_PORT||(local.port??8787)),pdfinfo=env.MAGARR_PDFINFO||local.pdfinfo||null;
+  const port=Number(env.MAGARR_PORT||(local.port??8786)),pdfinfo=env.MAGARR_PDFINFO||local.pdfinfo||null;
   if(!Number.isInteger(port)||port<1024||port>65535)throw new Error('Invalid application port');
   if(pdfinfo){if(typeof pdfinfo!=='string'||!path.isAbsolute(pdfinfo))throw new Error('PDF inspector path must be absolute');await access(pdfinfo).catch(()=>{throw new Error('Configured PDF inspector does not exist');});}
   const downloadRoot=local.downloadRoot||path.join(root,'downloads','magazines'),libraryRoot=local.libraryRoot||path.join(root,'library');

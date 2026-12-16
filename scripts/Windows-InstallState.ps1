@@ -28,7 +28,7 @@ function Get-MagarrWindowsInventory([string]$SourceRoot) {
         DefaultRootExists=(Test-Path -LiteralPath (Join-Path $env:ProgramData 'Magarr') -ErrorAction Stop)
         SetupOrApp=@($processes | Where-Object ProcessName -Like 'Magarr*').Count
         DownloadClients=@($processes | Where-Object {$_.ProcessName -match '^(qbittorrent|SABnzbd|transmission.*|nzbget|deluge.*|utorrent|bittorrent)$'}).Count
-        Occupied=([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port -contains 8787)
+        Occupied=([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port -contains 8786)
     }
 }
 

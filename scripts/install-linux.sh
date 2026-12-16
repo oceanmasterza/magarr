@@ -10,7 +10,7 @@ Usage: install-linux.sh [--prefix DIR] [--data DIR] [--port N] [--bind ADDR] [--
 Defaults:
   --prefix  $HOME/magarr   (use /opt/magarr when installing as root)
   --data    $PREFIX/var    (use /var/lib/magarr when prefix is /opt/magarr)
-  --port    8787
+  --port    8786
   --bind    127.0.0.1      (use 0.0.0.0 when the web UI is reached through a container or NAS)
   --from    repository root containing package.json
 
@@ -26,7 +26,7 @@ EOF
 
 PREFIX=""
 DATA=""
-PORT=8787
+PORT=8786
 BIND="127.0.0.1"
 FROM=""
 WITH_DOTNET=0
@@ -97,8 +97,93 @@ if [[ -d /run/systemd/system ]] && systemctl is-active --quiet magarr.service &&
   echo "Stop magarr.service before upgrading this prefix; start it again after install." >&2
   exit 1
 fi
+# Magarr refuses to start when runtime is a symlink. Keep a real directory
+# and bind the durable data copy over it.
+if [[ -L "$PREFIX_DIR/runtime" ]]; then
+  rm -f "$PREFIX_DIR/runtime"
+fi
+mkdir -p "$PREFIX_DIR/runtime"
 if [[ "$FROM_DIR" != "$PREFIX_DIR" ]]; then
-  bash "$(dirname "$0")/stage-linux-app.sh" "$PREFIX_DIR" "$FROM_DIR"
+  # Stage with the incoming tree's script so an upgrade does not run the copy
+  # already installed in the prefix (that copy can be the destination file).
+  stager="$FROM_DIR/scripts/stage-linux-app.sh"
+  if [[ ! -f "$stager" ]]; then
+    stager="$(dirname "$0")/stage-linux-app.sh"
+  fi
+  bash "$stager" "$PREFIX_DIR" "$FROM_DIR"
+fi
+
+# Application code lives in the prefix. Settings, tokens and databases live
+# under the data directory so replacing /opt/magarr does not wipe them.
+# ArrBridge and the pinned runtime are refreshed; existing settings stay.
+state_runtime="$DATA/runtime"
+mkdir -p "$state_runtime"
+if [[ "$PREFIX_DIR/runtime" != "$state_runtime" ]] && ! mountpoint -q "$PREFIX_DIR/runtime"; then
+  if [[ -d "$PREFIX_DIR/runtime/arr-bridge" ]]; then
+    rm -rf "$state_runtime/arr-bridge"
+    mv "$PREFIX_DIR/runtime/arr-bridge" "$state_runtime/arr-bridge"
+  fi
+  if [[ -d "$PREFIX_DIR/runtime/dotnet" ]]; then
+    rm -rf "$state_runtime/dotnet"
+    mv "$PREFIX_DIR/runtime/dotnet" "$state_runtime/dotnet"
+  fi
+  for kept in settings.json api-token connection-secrets; do
+    if [[ -e "$PREFIX_DIR/runtime/$kept" && ! -e "$state_runtime/$kept" ]]; then
+      mv "$PREFIX_DIR/runtime/$kept" "$state_runtime/$kept"
+    fi
+  done
+  shopt -s nullglob
+  for db in "$PREFIX_DIR/runtime"/*.sqlite "$PREFIX_DIR/runtime"/*.sqlite-journal; do
+    base="$(basename "$db")"
+    if [[ ! -e "$state_runtime/$base" ]]; then
+      mv "$db" "$state_runtime/$base"
+    fi
+  done
+  shopt -u nullglob
+  mkdir -p "$PREFIX_DIR/runtime"
+  # CAP_SYS_ADMIN is bit 21. Docker's default root does not have it, so a
+  # bind mount fails with EPERM. A real root install still has the capability
+  # and must not silently skip the durable runtime mount.
+  can_bind=0
+  if [[ "$(id -u)" -eq 0 ]]; then
+    cap_hex="$(awk '/^CapEff:/ {print $2}' /proc/self/status 2>/dev/null || true)"
+    cap_low="${cap_hex:-0}"
+    cap_low="${cap_low: -8}"
+    if (( (16#$cap_low & (1 << 21)) != 0 )); then
+      can_bind=1
+    fi
+  fi
+  if [[ "$can_bind" -eq 1 ]] && mount --bind "$state_runtime" "$PREFIX_DIR/runtime"; then
+    :
+  elif [[ "$can_bind" -eq 1 ]]; then
+    echo "Could not mount $state_runtime on $PREFIX_DIR/runtime" >&2
+    exit 1
+  else
+    # No CAP_SYS_ADMIN (container root or a normal account). Keep a real
+    # runtime directory and move the durable state back into it.
+    echo "Bind mount unavailable; keeping runtime inside $PREFIX_DIR/runtime"
+    if [[ -d "$state_runtime/arr-bridge" ]]; then
+      rm -rf "$PREFIX_DIR/runtime/arr-bridge"
+      mv "$state_runtime/arr-bridge" "$PREFIX_DIR/runtime/arr-bridge"
+    fi
+    if [[ -d "$state_runtime/dotnet" ]]; then
+      rm -rf "$PREFIX_DIR/runtime/dotnet"
+      mv "$state_runtime/dotnet" "$PREFIX_DIR/runtime/dotnet"
+    fi
+    for kept in settings.json api-token connection-secrets; do
+      if [[ -e "$state_runtime/$kept" && ! -e "$PREFIX_DIR/runtime/$kept" ]]; then
+        mv "$state_runtime/$kept" "$PREFIX_DIR/runtime/$kept"
+      fi
+    done
+    shopt -s nullglob
+    for db in "$state_runtime"/*.sqlite "$state_runtime"/*.sqlite-journal; do
+      base="$(basename "$db")"
+      if [[ ! -e "$PREFIX_DIR/runtime/$base" ]]; then
+        mv "$db" "$PREFIX_DIR/runtime/$base"
+      fi
+    done
+    shopt -u nullglob
+  fi
 fi
 
 cd "$PREFIX_DIR"
@@ -121,7 +206,11 @@ if [[ -f "$UNIT_SRC" ]]; then
   python3 - "$UNIT_SRC" "$PREFIX_DIR" "$DATA" "$(command -v node)" <<'PY' > "$UNIT_OUT"
 import pathlib,sys
 unit, app, data, node = sys.argv[1:]
-print(pathlib.Path(unit).read_text().replace("/opt/magarr",app).replace("/var/lib/magarr",data).replace("/usr/bin/node",node),end="")
+text = pathlib.Path(unit).read_text().replace("/opt/magarr",app).replace("/var/lib/magarr",data).replace("/usr/bin/node",node)
+bind = f"BindPaths={data}/runtime:{app}/runtime\n"
+if "BindPaths=" not in text:
+    text = text.replace("[Install]", bind + "\n[Install]")
+print(text, end="")
 PY
   echo "Systemd unit template written to $UNIT_OUT"
 fi

@@ -39,11 +39,11 @@ RUN find scripts distribution -type f \( -name '*.sh' -o -name postinst -o -name
     && chmod -R a+rX /opt/magarr /opt/magarr-seed
 
 ENV NODE_ENV=production
-ENV MAGARR_PORT=8787
+ENV MAGARR_PORT=8786
 ENV MAGARR_PDFINFO=/usr/bin/pdfinfo
-EXPOSE 8787
+EXPOSE 8786
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD curl -fsS -o /dev/null "http://127.0.0.1:${MAGARR_PORT:-8787}/" || exit 1
+  CMD curl -fsS -o /dev/null "http://127.0.0.1:${MAGARR_PORT:-8786}/" || exit 1
 
 ENTRYPOINT ["bash", "/opt/magarr/distribution/docker/docker-entrypoint.sh"]

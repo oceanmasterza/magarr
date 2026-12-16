@@ -164,7 +164,7 @@
             <div class="note note-info">Imports are copies. Magarr does not delete source files, remove torrents, or stop seeding. Import list coverage is partial; see <a href="/catalogue/coverage.json">import list coverage</a>.</div>
             <ol class="steps">
               <li><span>1</span><div><h4>Install Magarr</h4><p>Download the Windows Installer and execute it. Run it as Administrator for the optional Windows Service. Bundled Node, parser, and PDF tools are included.</p></div></li>
-              <li><span>2</span><div><h4>Open Magarr</h4><p>Browse to <code>http://127.0.0.1:8787</code> on the same computer and <a href="wiki/first-login.html">create your local login</a>. There is no account on this website.</p></div></li>
+              <li><span>2</span><div><h4>Open Magarr</h4><p>This published installer listens on port 8787. Browse to <code>http://127.0.0.1:8787</code> on the same computer and <a href="wiki/first-login.html">create your local login</a>. There is no account on this website. Installers built from current source listen on port 8786.</p></div></li>
               <li><span>3</span><div><h4>Add magazines</h4><p>In Settings → Import Lists, enable and refresh the Magarr list to add catalogue metadata. The list is off by default and does not include magazine files.</p></div></li>
             </ol>
             <p><a href="https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-windows-beta">Windows beta release notes</a> · <a href="source.html">Source code</a></p>
@@ -196,10 +196,10 @@
             <h3>Docker · Local build</h3>
             <p>Build Magarr locally with Docker Compose. There is no official Docker Hub image. The compose file uses the <a href="https://github.com/oceanmasterza/magarr/blob/main/distribution/docker/Dockerfile">Dockerfile in the repository</a>.</p>
             <p><a class="download-link" href="https://github.com/oceanmasterza/magarr/blob/main/distribution/docker/docker-compose.yml">Magarr Docker compose file</a></p>
-            <p>Read the <a href="https://github.com/oceanmasterza/magarr/blob/main/docs/docker-installer.md">Docker setup guide</a> first. The default host port is 8787. Do not start a second copy if Magarr is already running there.</p>
+            <p>Read the <a href="https://github.com/oceanmasterza/magarr/blob/main/docs/docker-installer.md">Docker setup guide</a> first. The default host port is 8786. Do not start a second copy if Magarr is already running there.</p>
             <ol class="steps">
               <li><span>1</span><div><h4>Build and start</h4><p>Clone the repository. From the repository root run <code>docker compose -f distribution/docker/docker-compose.yml up --build</code>.</p></div></li>
-              <li><span>2</span><div><h4>Open Magarr and create your login</h4><p>Browse to <code>http://127.0.0.1:8787</code>. Invent a username and password (12+ characters). That login is not a Magarr cloud account.</p></div></li>
+              <li><span>2</span><div><h4>Open Magarr and create your login</h4><p>Browse to <code>http://127.0.0.1:8786</code>. Invent a username and password (12+ characters). That login is not a Magarr cloud account.</p></div></li>
               <li><span>3</span><div><h4>Keep library and downloads together</h4><p>The compose file stores the library and downloads on the <code>magarr-data</code> volume, and application state on <code>magarr-runtime</code>.</p></div></li>
             </ol>
           </div>

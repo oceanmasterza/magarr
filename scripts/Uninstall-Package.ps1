@@ -2,7 +2,6 @@ param(
  [Parameter(Mandatory=$true)][string]$ApplicationRoot,
  [switch]$ServiceOnly,
  [switch]$RemoveInstallDirectory,
- [switch]$RemoveData,
  [string[]]$ShortcutDirectory,
  [string[]]$StartupRegistryKey
 )
@@ -57,8 +56,10 @@ function Stop-MagarrOwnedBackground([string]$Root){
  if(Test-Path -LiteralPath $stop){& $stop}
 }
 function Get-MagarrKeptLibrary([string]$Root){
+ # Radarr, Lidarr and Prowlarr delete only {app}\bin. config, database and logs
+ # stay in the data directory, and media is never inside that delete. Magarr
+ # keeps the same split: program runtimes go, application data and magazines stay.
  $keep=New-Object System.Collections.Generic.List[string]
- if($RemoveData){return @()}
  function Add-Keep([string]$Candidate){
   if([string]::IsNullOrWhiteSpace($Candidate)){return}
   $path=ConvertTo-MagarrComparablePath $Candidate
@@ -66,7 +67,13 @@ function Get-MagarrKeptLibrary([string]$Root){
   if($path -match '(?i)(^|[\\])qBittorrent([\\]|$)'){return}
   if(!$keep.Contains($path)){[void]$keep.Add($path)}
  }
- Add-Keep (Join-Path $Root 'library')
+ foreach($name in 'library','downloads','telegram-downloads','.magarr-installer'){Add-Keep (Join-Path $Root $name)}
+ $runtime=Join-Path $Root 'runtime'
+ if(Test-Path -LiteralPath $runtime){
+  foreach($entry in @(Get-ChildItem -LiteralPath $runtime -Force)){
+   if($entry.Name -notin @('service-node','dotnet','service-host','service-host-installer-stage','arr-bridge')){Add-Keep $entry.FullName}
+  }
+ }
  $settingsPath=Join-Path $Root 'runtime\settings.json'
  if(Test-Path -LiteralPath $settingsPath){
   $settings=Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json
@@ -145,7 +152,7 @@ function Remove-MagarrOwnedStartup([string]$Root,[string[]]$Keys){
 }
 
 $ApplicationRoot=Assert-MagarrUninstallRoot $ApplicationRoot
-if($ServiceOnly -and ($RemoveInstallDirectory -or $RemoveData)){throw 'Service removal does not delete the installation folder or library.'}
+if($ServiceOnly -and $RemoveInstallDirectory){throw 'Service removal does not delete the installation folder or library.'}
 $removedService=Remove-MagarrOwnedService $ApplicationRoot
 Stop-MagarrOwnedBackground $ApplicationRoot
 if($ServiceOnly){
@@ -178,5 +185,4 @@ $keep=@(Get-MagarrKeptLibrary $ApplicationRoot)
 Remove-MagarrInstallTree $ApplicationRoot $ApplicationRoot $keep
 $remaining=@(Get-ChildItem -LiteralPath $ApplicationRoot -Force -ErrorAction SilentlyContinue)
 if(!$remaining){Remove-Item -LiteralPath $ApplicationRoot -Force}
-if($RemoveData){Write-Output 'Magarr installation files, shortcuts, and the magazine library in this folder were removed. qBittorrent and magazines outside this folder were not changed.'}
-else{Write-Output 'Magarr installation files and shortcuts for this folder were removed. The magazine library in this folder was kept. qBittorrent was not changed.'}
+Write-Output 'Magarr program files, the service and shortcuts for this folder were removed. Settings, databases, logs and magazines were kept. qBittorrent was not changed.'

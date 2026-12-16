@@ -200,7 +200,7 @@ test('API page lists install routes that the application implements', async () =
 
   assert.equal(spec.openapi, '3.0.3');
   assert.equal(spec.info.version, '1');
-  assert.equal(spec.servers[0].url, 'http://127.0.0.1:8787');
+  assert.equal(spec.servers[0].url, 'http://127.0.0.1:8786');
   assert.equal(spec.components.securitySchemes.bearerAuth.scheme, 'bearer');
   assert.equal(spec.paths['/api/v1/status'].get.responses['200'].content['application/json'].schema.example.torrentRetention, 'forever');
   assert.ok(spec.paths['/api/v1/auth/options'].get);

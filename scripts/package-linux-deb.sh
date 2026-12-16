@@ -41,8 +41,11 @@ cat > "${DEST}/DEBIAN/postinst" <<'POSTINST'
 #!/bin/sh
 set -e
 cd /opt/magarr
+if ! getent group magarr >/dev/null 2>&1; then
+  groupadd --system magarr
+fi
 if ! id magarr >/dev/null 2>&1; then
-  useradd --system --user-group --home /var/lib/magarr --shell /usr/sbin/nologin magarr
+  useradd --system --gid magarr --home /var/lib/magarr --shell /usr/sbin/nologin magarr
 fi
 bash scripts/write-magarr-firstrun.sh --runtime /opt/magarr/runtime --data /var/lib/magarr
 chown magarr:magarr /var/lib/magarr /var/lib/magarr/library /var/lib/magarr/downloads \

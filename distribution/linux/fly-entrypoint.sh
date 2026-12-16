@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Experimental smoke entrypoint. Not a supported Magarr service manager.
 # Listens on 0.0.0.0 so Fly Proxy (or another single reverse proxy) can connect.
-# Do not publish container port 8787 on a LAN interface and skip the proxy.
+# Do not publish container port 8786 on a LAN interface and skip the proxy.
 set -euo pipefail
 
 DATA="${MAGARR_DATA:-/data}"
-LISTEN="${MAGARR_PORT:-8787}"
+LISTEN="${MAGARR_PORT:-8786}"
 PDFINFO="${MAGARR_PDFINFO:-/usr/bin/pdfinfo}"
 
 if ! [[ "$LISTEN" =~ ^[0-9]+$ ]] || (( LISTEN < 1024 || LISTEN > 65535 )); then

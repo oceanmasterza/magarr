@@ -1,7 +1,7 @@
 import {readFile,stat} from 'node:fs/promises';
 import {createSecureContext} from 'node:tls';
 import path from 'node:path';
-export async function tlsSettings(input={},httpPort=8787){
+export async function tlsSettings(input={},httpPort=8786){
  const sslEnabled=input.sslEnabled??false,sslPort=input.sslPort??8788,sslCertificatePath=input.sslCertificatePath||null,sslKeyPath=input.sslKeyPath||null;
  if(typeof sslEnabled!=='boolean'||!Number.isInteger(sslPort)||sslPort<1024||sslPort>65535||sslEnabled&&sslPort===httpPort)throw Error('Invalid HTTPS settings');
  for(const name of [sslCertificatePath,sslKeyPath])if(name!==null&&(typeof name!=='string'||!path.isAbsolute(name)))throw Error('Invalid HTTPS file path');

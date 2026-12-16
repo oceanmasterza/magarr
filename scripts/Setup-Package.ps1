@@ -1,4 +1,4 @@
-﻿param([Parameter(Mandatory=$true)][string]$ApplicationRoot,[switch]$InstallService,[switch]$InstallTelegram,[ValidatePattern('^Magarr(?:-[A-Za-z0-9_-]{1,40})?$')][string]$ServiceName='Magarr',[ValidateRange(1024,65535)][int]$Port=8787,[string]$ProgressFile,[switch]$PreflightOnly,[switch]$PlanOnly,[string]$PlanFile)
+﻿param([Parameter(Mandatory=$true)][string]$ApplicationRoot,[switch]$InstallService,[switch]$InstallTelegram,[ValidatePattern('^Magarr(?:-[A-Za-z0-9_-]{1,40})?$')][string]$ServiceName='Magarr',[ValidateRange(1024,65535)][int]$Port=8786,[string]$ProgressFile,[switch]$PreflightOnly,[switch]$PlanOnly,[string]$PlanFile)
 function Write-SetupProgress([string]$Phase,[int]$Current,[int]$Total,[string]$Message){
  if(!$ProgressFile){return}
  # Windows PowerShell 5.1 Split-Path -LiteralPath has no -Parent parameter set.

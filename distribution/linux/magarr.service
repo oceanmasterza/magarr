@@ -1,26 +1,20 @@
 [Unit]
-Description=Magarr magazine manager
+Description=Magarr Daemon
 Documentation=https://magarr.media/
-After=network-online.target
-Wants=network-online.target
+After=syslog.target network.target
 
 [Service]
-Type=simple
 User=magarr
 Group=magarr
+UMask=0002
+Type=simple
 WorkingDirectory=/opt/magarr
 Environment=NODE_ENV=production
 Environment=MAGARR_PDFINFO=/usr/bin/pdfinfo
 ExecStart=/usr/bin/node /opt/magarr/scripts/start-server.mjs
+TimeoutStopSec=20
+KillMode=process
 Restart=on-failure
-RestartSec=5
-TimeoutStopSec=70
-NoNewPrivileges=true
-PrivateTmp=true
-ProtectSystem=strict
-ProtectHome=true
-ReadWritePaths=/var/lib/magarr /opt/magarr/runtime
-# Magarr must never delete torrents or original media; keep download clients outside this unit.
 
 [Install]
 WantedBy=multi-user.target

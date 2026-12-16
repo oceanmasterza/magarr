@@ -1,6 +1,6 @@
 # Magarr Fly.io smoke (experimental)
 
-This is a hosting experiment for the Linux tree. It is not a supported Docker image, not a Fly.io product, and not a download on https://magarr.media/. Windows remains the supported install. The container listens on `0.0.0.0:8787` inside the Fly Machine so Fly Proxy can connect. Public traffic enters only through Fly's proxy on ports 80 and 443. Nothing in this path starts or rebinds the Windows Magarr service on port 8787.
+This is a hosting experiment for the Linux tree. It is not a supported Docker image, not a Fly.io product, and not a download on https://magarr.media/. Windows remains the supported install. The container listens on `0.0.0.0:8786` inside the Fly Machine so Fly Proxy can connect. Public traffic enters only through Fly's proxy on ports 80 and 443. Nothing in this path starts or rebinds the Windows Magarr service on port 8786.
 
 `.dockerignore` allows the parser bridge and excludes the rest of `runtime/`. The image includes the pinned Linux .NET runtime. The entrypoint copies application files onto the dedicated `/data` volume and launches there with the existing `/data/runtime` directory. No bind mount, symlink or `CAP_SYS_ADMIN` is required. Use a dedicated empty volume for the first installation. See the [local VM test record](../docs/linux-vm-proof.md); local startup is not a cloud deployment or a live Newznab proof.
 
@@ -44,7 +44,7 @@ From the repository root, with app name `magarr-linux-smoke`, region `fra`, volu
 1. `fly apps create magarr-linux-smoke` when the app is missing.
 2. `fly volumes create magarr_data --region fra --size 1 --yes` when that volume name is missing. One volume per Machine. `--ha=false` keeps a single Machine so a second Machine is not left without a disk.
 3. `fly deploy --config distribution/linux/fly.toml --dockerfile distribution/linux/Dockerfile.fly --remote-only --ha=false`
-4. `fly checks list` for the TCP check on port 8787.
+4. `fly checks list` for the TCP check on port 8786.
 
 Override the placeholders with `FLY_APP`, `FLY_REGION`, and `FLY_VOLUME`. If the Fly account has more than one organization, set `FLY_ORG` as well (`fly orgs list` after login). If the app name is taken, pick another name and set `FLY_APP`. The volume region must match `primary_region`. Frankfurt (`fra`) is the default because Fly's 10 December 2026 region consolidation moves Johannesburg (`jnb`) workloads to Frankfurt starting 1 February 2027.
 
@@ -54,12 +54,12 @@ Idle Machines stop (`auto_stop_machines = "stop"`, `min_machines_running = 0`). 
 
 ## Health
 
-TCP check in `distribution/linux/fly.toml`: something is accepting connections on `0.0.0.0:8787`.
+TCP check in `distribution/linux/fly.toml`: something is accepting connections on `0.0.0.0:8786`.
 
 Inside the Machine, this should print `200`:
 
 ```bash
-fly ssh console -a magarr-linux-smoke -C "curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:8787/"
+fly ssh console -a magarr-linux-smoke -C "curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:8786/"
 ```
 
 The API token is created on first start at `/data/runtime/api-token`. Read it over SSH and keep it local. The log line only says that a token file exists; it does not print the token.
@@ -74,7 +74,7 @@ On the volume file `/data/runtime/settings.json` (first boot creates it; later d
 - `publicUrl` is `https://<app>.fly.dev/` (https origin, path `/`, trailing slash)
 - `trustedProxies` is a list of at most 10 exact proxy IPs
 
-Seed those on the first boot only with `MAGARR_PUBLIC_URL` and `MAGARR_TRUSTED_PROXIES` (comma-separated). After the file exists, edit it and restart the Machine. To see the peer address, request the public URL once and inspect the connection from `fly ssh console` (`ss -tn sport = :8787` from the `iproute2` package in the image). If that address changes, the public URL stops matching until the list is updated. That is why this stays experimental.
+Seed those on the first boot only with `MAGARR_PUBLIC_URL` and `MAGARR_TRUSTED_PROXIES` (comma-separated). After the file exists, edit it and restart the Machine. To see the peer address, request the public URL once and inspect the connection from `fly ssh console` (`ss -tn sport = :8786` from the `iproute2` package in the image). If that address changes, the public URL stops matching until the list is updated. That is why this stays experimental.
 
 `minimumFreeSpaceMiB` is `0` on first boot so the 1 GB volume is not immediately treated as too small to import. Imports are still separate verified copies. This smoke does not delete torrents or original media.
 

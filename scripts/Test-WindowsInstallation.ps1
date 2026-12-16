@@ -40,7 +40,7 @@ $inventory=Get-MagarrWindowsInventory (Split-Path $PSScriptRoot -Parent)
 Assert-MagarrRegistration $inventory $Target
 Assert-MagarrShortcuts $inventory $Target
 $setup=Get-Content -LiteralPath (Join-Path $Target 'runtime\setup-result.json') -Raw | ConvertFrom-Json
-if(!$setup.passed -or !$setup.serviceInstalled -or $setup.serviceName -ne 'Magarr' -or $setup.port -ne 8787 -or
+if(!$setup.passed -or !$setup.serviceInstalled -or $setup.serviceName -ne 'Magarr' -or $setup.port -ne 8786 -or
    $setup.manifestSha256 -ne $ExpectedManifestSha256 -or ([datetime]$setup.checkedAt).ToUniversalTime() -lt $StartedUtc.ToUniversalTime()){
     throw 'Missing, stale or inconsistent installation evidence.'
 }
@@ -49,10 +49,10 @@ if($service.PathName -ne (Get-MagarrServiceImage $Target) -or $service.StartName
     throw 'Service image, account or running state does not match the package.'
 }
 $settings=Get-Content -LiteralPath (Join-Path $Target 'runtime\settings.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-if(($null -ne $settings.port -and $settings.port -ne 8787) -or !(Test-MagarrReady $Target 8787 $settings.urlBase -RequireHealthy:$RequireHealthy)){
+if(($null -ne $settings.port -and $settings.port -ne 8786) -or !(Test-MagarrReady $Target 8786 $settings.urlBase -RequireHealthy:$RequireHealthy)){
     throw 'Check port, owner, authenticated status, UI and health notices in the private logs.'
 }
-$owner=Get-MagarrListenerOwner $Target 8787
+$owner=Get-MagarrListenerOwner $Target 8786
 $ports=@(Get-CimInstance -Namespace root/StandardCimv2 -ClassName MSFT_NetTCPConnection -Filter "State=2 AND OwningProcess=$owner" | Select-Object -ExpandProperty LocalPort -Unique)
-if(!$owner -or $ports.Count -ne 1 -or $ports[0] -ne 8787){throw 'Expected a single Magarr port, 8787.'}
-[pscustomobject]@{VerifiedFiles=$expected.files.Count;Manifest=$ExpectedManifestSha256;Service=$service.Name;StartMode=$service.StartMode;Process=$owner;Port=8787;HealthChecked=[bool]$RequireHealthy}
+if(!$owner -or $ports.Count -ne 1 -or $ports[0] -ne 8786){throw 'Expected a single Magarr port, 8786.'}
+[pscustomobject]@{VerifiedFiles=$expected.files.Count;Manifest=$ExpectedManifestSha256;Service=$service.Name;StartMode=$service.StartMode;Process=$owner;Port=8786;HealthChecked=[bool]$RequireHealthy}

@@ -185,7 +185,7 @@ if (root) {
     })
     .then(loaded => {
       spec = loaded;
-      hostInput.value = loaded.servers?.[0]?.url || 'http://127.0.0.1:8787';
+      hostInput.value = loaded.servers?.[0]?.url || 'http://127.0.0.1:8786';
       for (const [path, methods] of Object.entries(loaded.paths)) {
         for (const [method, op] of Object.entries(methods)) operations.set(`${method} ${path}`, op);
       }

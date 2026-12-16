@@ -30,7 +30,7 @@ sealed class MagarrService : ServiceBase
         if(!verifying)RequestAdditionalTime(60000);
         var settingsPath = Path.Combine(root, "runtime", "settings.json");
         using var settings = JsonDocument.Parse(File.ReadAllText(settingsPath).TrimStart('\uFEFF'));
-        port = settings.RootElement.TryGetProperty("port", out var value) ? value.GetInt32() : 8787;
+        port = settings.RootElement.TryGetProperty("port", out var value) ? value.GetInt32() : 8786;
         urlBase = settings.RootElement.TryGetProperty("urlBase", out var baseValue) ? baseValue.GetString() ?? "" : "";
         if(urlBase.Length > 100 || (urlBase != "" && !System.Text.RegularExpressions.Regex.IsMatch(urlBase,@"^/[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*$")))throw new InvalidOperationException("Invalid URL base.");
         if (port < 1024 || port > 65535) throw new InvalidOperationException("Invalid application port.");

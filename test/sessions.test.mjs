@@ -19,7 +19,7 @@ test('browser sessions survive database reopen, revoke individually and all inva
  }finally{sessions.close();}
 });
 test('session cookies reject ambiguous duplicates and isolate cookie names by port',()=>{
- assert.equal(readSessionCookie('magarr_session_8787=one; other=value',8787),'one');assert.equal(readSessionCookie('magarr_session_8787=one; magarr_session_8787=two',8787),null);assert.equal(readSessionCookie('magarr_session_8787=one',8788),null);
+ assert.equal(readSessionCookie('magarr_session_8786=one; other=value',8786),'one');assert.equal(readSessionCookie('magarr_session_8786=one; magarr_session_8786=two',8786),null);assert.equal(readSessionCookie('magarr_session_8786=one',8788),null);
 });
 async function fixture(run){let now=Date.now();const sessions=new SessionStore(':memory:',{clock:()=>now});let mutations=0;const server=createApi({token,sessions,telegram:{route:async()=>{mutations++;return {changed:true};}}});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const port=server.address().port,base='http://127.0.0.1:'+port;try{await run({sessions,base,port,advance:ms=>{now+=ms;},mutations:()=>mutations});}finally{await new Promise(resolve=>server.close(resolve));sessions.close();}}
 test('login exchanges a valid bearer for a persistent HttpOnly Strict host-only cookie; bearer API remains valid',()=>fixture(async({base,port})=>{

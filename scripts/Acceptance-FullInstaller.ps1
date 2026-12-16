@@ -10,7 +10,7 @@ Assert-MagarrCleanMachine (Get-MagarrWindowsInventory $root)
 $stamp=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
 $target=Join-Path $root ('output/installer-acceptance-'+$stamp)
 if(Test-Path -LiteralPath $target){throw 'Acceptance target already exists.'}
-Assert-MagarrInstallTarget $target Magarr 8787
+Assert-MagarrInstallTarget $target Magarr 8786
 if(!$Installer){$Installer=Join-Path $root 'output/Magarr-0.1.0-windows-x64-beta.exe'}
 $Installer=(Resolve-Path -LiteralPath $Installer).Path
 $report=Join-Path $root "output/full-installer-$stamp.json"
@@ -31,10 +31,10 @@ try{
  $testService=Get-MagarrInstalledService $target
  if(!$testService -or $testService.Status -ne 'Running'){throw 'Test Magarr service is not running after install.'}
  $setup=Get-Content -LiteralPath (Join-Path $target 'runtime/setup-result.json') -Raw | ConvertFrom-Json
- if(!$setup.passed -or !$setup.serviceInstalled -or $setup.port -ne 8787 -or !(Test-MagarrReady $target 8787 '')){throw 'Installed service failed readiness.'}
+ if(!$setup.passed -or !$setup.serviceInstalled -or $setup.port -ne 8786 -or !(Test-MagarrReady $target 8786 '')){throw 'Installed service failed readiness.'}
  Set-Location -LiteralPath $root
  $node=Join-Path $target 'runtime/service-node/node.exe'
- $listener=Get-MagarrListenerOwner $target 8787
+ $listener=Get-MagarrListenerOwner $target 8786
  if(!$listener){throw 'No owned Magarr listener.'}
  Invoke-NativeChecked $node @((Join-Path $root 'scripts/acceptance-installed.mjs'),$target,[string]$listener)
  $telegramPython=Join-Path $target 'runtime/telegram-python/python.exe'
@@ -49,7 +49,7 @@ try{
  $baseline=Get-Content (Join-Path $target '.magarr-installer/acceptance-baseline.json') -Raw | ConvertFrom-Json
  $result.securityChecks=$baseline.securityChecks
  Assert-MagarrRegistration (Get-MagarrWindowsInventory $root) $target
- if((Get-MagarrListenerOwner $target 8787) -ne $listener){throw 'Service ownership changed during acceptance.'}
+ if((Get-MagarrListenerOwner $target 8786) -ne $listener){throw 'Service ownership changed during acceptance.'}
  Invoke-NativeChecked (Join-Path $target 'unins000.exe') @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART')
  foreach($file in $baseline.retained){if((Get-FileHash -LiteralPath (Join-Path $target $file.name) -Algorithm SHA256).Hash.ToLowerInvariant() -ne $file.sha256){throw ('Retained file changed: '+$file.name)}}
  foreach($name in @('Start-Magarr.ps1','runtime\settings.json','runtime\api-token','downloads\magazines\installer-acceptance.pdf')){if(Test-Path -LiteralPath (Join-Path $target $name)){throw ('Uninstall left '+$name)}}

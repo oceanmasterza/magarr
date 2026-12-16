@@ -9,7 +9,7 @@ import {tlsSettings,loadTlsOptions} from '../src/tls-settings.mjs';
 import {createApi} from '../src/api.mjs';
 import {SessionStore} from '../src/sessions.mjs';
 test('TLS configuration rejects invalid ports, missing files and unsafe relative paths',async()=>{
- for(const settings of [{sslEnabled:true,sslPort:8787},{sslEnabled:'yes'},{sslPort:22},{sslCertificatePath:'relative.pem'},{sslEnabled:true,sslCertificatePath:path.resolve('missing.pem'),sslKeyPath:path.resolve('missing.key')}])await assert.rejects(tlsSettings(settings));
+ for(const settings of [{sslEnabled:true,sslPort:8786},{sslEnabled:'yes'},{sslPort:22},{sslCertificatePath:'relative.pem'},{sslEnabled:true,sslCertificatePath:path.resolve('missing.pem'),sslKeyPath:path.resolve('missing.key')}])await assert.rejects(tlsSettings(settings));
  assert.equal((await tlsSettings({})).sslEnabled,false);
 });
 const hasPwsh=spawnSync('pwsh',['-NoProfile','-Command','$PSVersionTable.PSVersion.Major'],{windowsHide:true,encoding:'utf8'}).status===0;

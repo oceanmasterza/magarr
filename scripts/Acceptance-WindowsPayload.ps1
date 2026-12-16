@@ -42,7 +42,7 @@ $baseline=@{}
 Invoke-NativeChecked $node @($package,'install',$PreviousPayload,$target,$progress)
 Confirm-Installed $PreviousPayload
 $pdf=& (Join-Path $PSScriptRoot 'Prepare-InstallerPdf.ps1') -ApplicationRoot $target -CachedArchive $CachedPdfArchive
-Invoke-NativeChecked $node @((Join-Path $Payload 'scripts/initialize-package.mjs'),$target,$pdf,'8787')
+Invoke-NativeChecked $node @((Join-Path $Payload 'scripts/initialize-package.mjs'),$target,$pdf,'8786')
 foreach($file in @('runtime/settings.json','runtime/connections.json','runtime/connection-secrets/import-lists.json')){
     $baseline[$file]=(Get-FileHash -LiteralPath (Join-Path $target $file)).Hash
 }

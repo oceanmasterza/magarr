@@ -11,7 +11,7 @@ if(!$CheckOnly){
     $service=Get-MagarrInstalledService $PSScriptRoot
     if($service){if($service.Status -eq 'Running'){Write-Output 'Magarr is already running as a Windows service. Open its configured local or LAN address.';exit 0};throw 'Start the installed Magarr service in Windows Services; no duplicate instance was launched.'}
     if(Get-MagarrBackgroundProcess $PSScriptRoot){throw 'The Magarr background process is already running.'}
-    Assert-MagarrInstallTarget $PSScriptRoot Magarr 8787
+    Assert-MagarrInstallTarget $PSScriptRoot Magarr 8786
 }
 $node=Join-Path $PSScriptRoot 'runtime/service-node/node.exe'
 if(!(Test-Path -LiteralPath $node)){$node=(Get-Command node -ErrorAction Stop).Source}

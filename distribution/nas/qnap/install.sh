@@ -7,14 +7,17 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 QPKG_DIR="${QPKG_DIR:-/share/CACHEDEV1_DATA/.qpkg/Magarr}"
 mkdir -p "$QPKG_DIR" "$QPKG_DIR/var"
 tar -xzf "$ROOT/package.tgz" -C "$QPKG_DIR"
+if ! getent group magarr >/dev/null 2>&1; then
+  groupadd --system magarr
+fi
 if ! id magarr >/dev/null 2>&1; then
-  useradd --system --home "$QPKG_DIR/var" --shell /usr/sbin/nologin magarr
+  useradd --system --gid magarr --home "$QPKG_DIR/var" --shell /usr/sbin/nologin magarr
 fi
 bash "$QPKG_DIR/scripts/install-linux.sh" \
   --from "$QPKG_DIR" \
   --prefix "$QPKG_DIR" \
   --data "$QPKG_DIR/var" \
-  --port "${MAGARR_PORT:-8787}" \
+  --port "${MAGARR_PORT:-8786}" \
   --bind 0.0.0.0 \
   --with-dotnet
 install -m 755 "$ROOT/Magarr.sh" "$QPKG_DIR/Magarr.sh"

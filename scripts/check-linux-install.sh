@@ -42,7 +42,7 @@ if [[ "${MAGARR_REQUIRE_ARRBRIDGE:-0}" == "1" && "$ARR" != "present" ]]; then
   fail "ArrBridge required but missing"
 fi
 
-PORT="$(node -e "const j=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')); process.stdout.write(String(j.port||8787))" "$PREFIX/runtime/settings.json")"
+PORT="$(node -e "const j=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')); process.stdout.write(String(j.port||8786))" "$PREFIX/runtime/settings.json")"
 
 echo "LINUX_INSTALL_CHECK_OK"
 echo "prefix=$PREFIX"

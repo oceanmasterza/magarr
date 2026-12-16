@@ -55,13 +55,16 @@ check_install "$next" /opt/magarr
 docker logs "$next" >"$OUT/docker.log" 2>&1
 grep 'Magarr API listening' "$OUT/docker.log"
 echo DOCKER_UI_OK
+# Free the guest before the package containers. Leaving Compose up
+# alongside a second Magarr install exhausted an 8 GiB test VM.
+"${compose[@]}" stop
 docker build -f distribution/nas/Dockerfile.smoke -t "$project:nas" .
 
 run_nas() {
   local platform="$1" archive="$2" app="$3" data="$4" pass
-  nas="$(docker run -d --init -v "$archive:/pkg/package:ro" "$project:nas" "$platform" /pkg/package)"
+  nas="$(docker run -d --init --memory 3g --memory-swap 3g -v "$archive:/pkg/package:ro" "$project:nas" "$platform" /pkg/package)"
   for pass in 1 2; do
-    docker exec "$nas" timeout 180 bash -c 'until curl -fs -o /dev/null http://127.0.0.1:8787/; do sleep 1; done'
+    docker exec "$nas" timeout 180 bash -c 'until curl -fs -o /dev/null http://127.0.0.1:8786/; do sleep 1; done'
     check_install "$nas" "$app"
     docker exec "$nas" grep 'Magarr API listening' "$data/magarr.log"
     if [[ "$pass" == 1 ]]; then

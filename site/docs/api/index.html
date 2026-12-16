@@ -31,22 +31,22 @@
   </header>
   <main class="api-page" id="api-docs" data-api-docs data-spec="openapi.json">
     <h1>API</h1>
-    <p class="api-lead">Magarr answers these routes on the computer where it is running. A default install listens at <code>http://127.0.0.1:8787</code>. This page is the reference. It does not forward a request, and it does not ask for your token.</p>
+    <p class="api-lead">Magarr answers these routes on the computer where it is running. A default install listens at <code>http://127.0.0.1:8786</code>. This page is the reference. It does not forward a request, and it does not ask for your token.</p>
     <div class="note note-info">
       <p>Send the local API token as <code>Authorization: Bearer</code> plus the contents of <code>runtime/api-token</code> on the install. After you create a login, a browser on that same origin can use the <code>magarr_session_</code> cookie instead. The cookie name ends with the listening port. Calls that change state with the cookie also send <code>Origin</code> equal to the install origin.</p>
       <p>A page on another site cannot call the API. Magarr refuses a browser request marked cross-site, token or not. Run curl on the install, or call from the install’s own origin. If a URL base is configured, put that prefix in front of <code>/api/v1</code>.</p>
     </div>
     <h2>Call the install</h2>
-    <pre class="api-sample">curl -sS http://127.0.0.1:8787/api/v1/status \
+    <pre class="api-sample">curl -sS http://127.0.0.1:8786/api/v1/status \
   -H 'Authorization: Bearer YOUR_API_TOKEN'</pre>
     <p>Login is the other public entry. It sets the session cookie. <code>GET /api/v1/auth/options</code> needs no token and says whether first-run setup is still waiting.</p>
-    <pre class="api-sample">curl -sS http://127.0.0.1:8787/api/v1/auth/login \
+    <pre class="api-sample">curl -sS http://127.0.0.1:8786/api/v1/auth/login \
   -H 'Content-Type: application/json' \
-  -H 'Origin: http://127.0.0.1:8787' \
+  -H 'Origin: http://127.0.0.1:8786' \
   -d '{"username":"reader","password":"replace-with-your-password"}'</pre>
     <p>The machine-readable list is <a href="openapi.json">openapi.json</a>. The same routes are below. A route is answered when that part of Magarr is loaded. Otherwise the install usually responds <code>not_found</code>. Errors are JSON <code>{"error":"&lt;code&gt;"}</code>.</p>
     <div class="api-bar">
-      <label>Install address <input id="api-host" type="url" value="http://127.0.0.1:8787" spellcheck="false" autocomplete="off"></label>
+      <label>Install address <input id="api-host" type="url" value="http://127.0.0.1:8786" spellcheck="false" autocomplete="off"></label>
       <label>Find a route <input id="api-search" type="search" placeholder="status, calendar, grab" autocomplete="off"></label>
     </div>
     <div class="api-tags" id="api-tags" role="group" aria-label="Route groups"></div>

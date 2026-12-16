@@ -5,7 +5,7 @@ set -euo pipefail
 APP="${MAGARR_APP:-/opt/magarr}"
 DATA="${MAGARR_DATA:-/data}"
 RUNTIME="$APP/runtime"
-PORT="${MAGARR_PORT:-8787}"
+PORT="${MAGARR_PORT:-8786}"
 PDFINFO="${MAGARR_PDFINFO:-/usr/bin/pdfinfo}"
 
 if ! [[ "$PORT" =~ ^[1-9][0-9]{3,4}$ ]] || (( PORT < 1024 || PORT > 65535 )); then

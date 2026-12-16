@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Third Linux install path: a Debian (or Ubuntu) minbase rootfs, not the
 # normal WSL Ubuntu user prefix (~/.local/node). Catches glibc and package
-# differences. Does not touch the live Windows Magarr service on port 8787.
+# differences. Does not touch the live Windows Magarr service on port 8786.
 #
 # debootstrap is extracted into the user cache and run under
 # unshare --user --map-root-user (no sudo). If that cannot produce a rootfs,
@@ -11,8 +11,8 @@
 set -euo pipefail
 
 PORT="${MAGARR_PORT:-8807}"
-if [[ "$PORT" == "8787" ]]; then
-  echo "Refusing port 8787; that is the live Windows Magarr service." >&2
+if [[ "$PORT" == "8786" ]]; then
+  echo "Refusing port 8786; that is the live Windows Magarr service." >&2
   exit 2
 fi
 

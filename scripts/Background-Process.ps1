@@ -128,7 +128,7 @@ function Assert-MagarrPreparedService([string]$ApplicationRoot) {
 function Assert-MagarrInstallTarget([string]$ApplicationRoot,[string]$ServiceName,[int]$Port) {
     # This check runs before Inno registers shortcuts or an uninstaller, and again
     # immediately before the package transaction. Never take over another root.
-    if($ServiceName -ne 'Magarr' -or $Port -ne 8787){throw 'Setup requires the single Magarr service and default port 8787. Existing settings are preserved.'}
+    if($ServiceName -ne 'Magarr' -or $Port -ne 8786){throw 'Setup requires the single Magarr service and default port 8786. Existing settings are preserved.'}
     $owned=Get-MagarrInstalledService $ApplicationRoot
     $services=@(Get-Service -Name 'Magarr*' -ErrorAction Stop | Where-Object {$_.Name -match '^Magarr(?:-|$)'})
     if($services.Count -and (!$owned -or $owned.Name -ne 'Magarr' -or $services.Count -ne 1)){

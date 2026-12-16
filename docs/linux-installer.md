@@ -6,12 +6,30 @@ The x64 Linux builds are experimental. Windows remains the primary supported des
 
 On 14 December 2026 the download, its `.sha256` file and the GitHub asset digest agreed. The `512ba32b…` value in the older release description did not match those bytes.
 
+## How Sonarr and Radarr ship Linux
+
+Checked 14 December 2026. Neither project ships an AppImage or a `.deb` as the Linux installer.
+
+- Sonarr release `v4.0.20.3014` Linux asset: `Sonarr.main.4.0.20.3014.linux-x64.tar.gz` ([release](https://github.com/Sonarr/Sonarr/releases/tag/v4.0.20.3014)). The wiki says there is no apt repository or deb package. Easy install is a root script that downloads that archive, installs to `/opt/Sonarr`, stores configuration in `/var/lib/sonarr`, and enables one `sonarr` systemd service: [Linux installation](https://wiki.servarr.com/sonarr/installation/linux) and [`distribution/debian/install.sh`](https://github.com/Sonarr/Sonarr/blob/develop/distribution/debian/install.sh).
+- Radarr release `v7.0.3.10918` Linux asset: `Radarr.master.7.0.3.10918.linux-core-x64.tar.gz` ([release](https://github.com/Radarr/Radarr/releases/tag/v7.0.3.10918)). The wiki says the same: no apt repository or deb. Hands-on install extracts the tarball to `/opt/Radarr`, uses `/var/lib/radarr`, and one `radarr` service: [Linux installation](https://wiki.servarr.com/radarr/installation/linux). The community script is [servarr-install-script.sh](https://wiki.servarr.com/install-script).
+- macOS `.app` zips exist on those releases. Magarr does not build macOS.
+
+Magarr follows that Linux shape: one x64 tarball plus `distribution/linux/install.sh`. The script is unattended when given `-u --user --group --from`. Sonarr can download its archive from `services.sonarr.tv`. Magarr has no equivalent service, so `--from` is required. An upgrade stops `magarr.service`, replaces `/opt/magarr`, and leaves `/var/lib/magarr` in place, including settings and the library. Application state is `/var/lib/magarr/runtime`, linked from `/opt/magarr/runtime`.
+
+```bash
+bash scripts/package-linux-tarball.sh
+sudo bash distribution/linux/install.sh -u --user magarr --group media \
+  --from output/magarr-0.1.0-linux-x64.tar.gz
+systemctl status magarr
+```
+
 ## Layout
 
 | Path | Purpose |
 | --- | --- |
 | `/opt/magarr` (or `$HOME/magarr`) | Application tree |
-| `/var/lib/magarr` (or `$PREFIX/var`) | Library, downloads, telegram downloads |
+| `/var/lib/magarr` (or `$PREFIX/var`) | Library, downloads, and `runtime` (settings, token, databases) |
+| `distribution/linux/install.sh` | Root install, upgrade, and systemd start |
 | `distribution/linux/magarr.service` | systemd unit template |
 | `scripts/install-linux.sh` | Copy install + `npm ci` + first-run settings |
 | `scripts/install-linux-dotnet.sh` | Pinned .NET Runtime 10.0.15 linux-x64 into `runtime/dotnet` |
@@ -28,7 +46,7 @@ export PATH="$HOME/.local/node/bin:$PATH"
 # export PATH="$HOME/.local/poppler/usr/bin:$PATH"
 # export LD_LIBRARY_PATH="$HOME/.local/poppler/usr/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH"
 cd /path/to/magarr
-bash scripts/install-linux.sh --prefix "$HOME/magarr" --port 8787 --with-dotnet
+bash scripts/install-linux.sh --prefix "$HOME/magarr" --port 8786 --with-dotnet
 cd "$HOME/magarr"
 node scripts/start-server.mjs
 ```
@@ -40,18 +58,7 @@ Ubuntu 24.04 needs `libicu74` on the system (the .NET runtime FailFast-aborts Ar
 
 ## Root / systemd
 
-```bash
-sudo bash scripts/install-linux.sh --prefix /opt/magarr --data /var/lib/magarr --with-dotnet
-id magarr >/dev/null 2>&1 || sudo useradd --system --user-group --home /var/lib/magarr --shell /usr/sbin/nologin magarr
-sudo chown -R magarr:magarr /opt/magarr/runtime
-sudo chown magarr:magarr /var/lib/magarr /var/lib/magarr/{library,downloads,downloads/magazines,telegram-downloads}
-sudo install -m 644 /var/lib/magarr/magarr.service /etc/systemd/system/magarr.service
-sudo systemctl daemon-reload
-sudo systemctl enable --now magarr
-sudo journalctl -u magarr -n 20 --no-pager
-```
-
-Stop this unit before replacing a manual install, repeat the installation with the same paths and start the unit again. The new installer refuses an active matching unit; it does not disable or stop any service. Keep the existing `runtime` directory and data tree. Do not mix manual and Debian installs in one prefix.
+Use `distribution/linux/install.sh` as shown above. It creates the user and group, installs Node 24 when the system Node is older than 24.14, stops `magarr.service` if that unit is active, installs the tarball, and starts the same unit. `scripts/install-linux.sh` still refuses to run while that unit is active, so a hand upgrade has to stop it first. Do not mix this install with the experimental Debian package in one prefix.
 
 ## Experimental Debian package
 

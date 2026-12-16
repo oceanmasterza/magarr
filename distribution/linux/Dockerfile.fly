@@ -6,7 +6,7 @@
 # Build context is the repository root (see .dockerignore):
 #   docker build -f distribution/linux/Dockerfile.fly -t magarr-linux-fly-smoke .
 #
-# The process binds 0.0.0.0:8787 so a platform proxy can reach it. That listen
+# The process binds 0.0.0.0:8786 so a platform proxy can reach it. That listen
 # address is inside the container. It does not bind a Windows Magarr service.
 #
 # .dockerignore ships runtime/arr-bridge and excludes the rest of runtime/
@@ -37,13 +37,13 @@ RUN find scripts distribution -name '*.sh' -exec sed -i 's/\r$//' {} + \
     && bash scripts/install-linux-dotnet.sh --prefix /opt/magarr-seed
 
 ENV NODE_ENV=production
-ENV MAGARR_PORT=8787
+ENV MAGARR_PORT=8786
 ENV MAGARR_PDFINFO=/usr/bin/pdfinfo
-EXPOSE 8787
+EXPOSE 8786
 
 # Local process check only. Fly Proxy's public hostname is a separate step:
 # Magarr returns 426 to non-private peers until trustedProxies is set.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-  CMD curl -fsS -o /dev/null http://127.0.0.1:${MAGARR_PORT:-8787}/ || exit 1
+  CMD curl -fsS -o /dev/null http://127.0.0.1:${MAGARR_PORT:-8786}/ || exit 1
 
 ENTRYPOINT ["bash", "/opt/magarr/distribution/linux/fly-entrypoint.sh"]

@@ -25,7 +25,7 @@ Stop the service before extracting an update. The tested upgrade overlays the ex
 
 ## Earlier evidence
 
-On 13 December 2026 (Africa/Johannesburg), `scripts/prove-nas-docker-install.sh` built both archives and started each in its own container. The host opened `http://127.0.0.1:8787/` for each one.
+On 13 December 2026 (Africa/Johannesburg), `scripts/prove-nas-docker-install.sh` built both archives and started each in its own container. The host opened `http://127.0.0.1:8787/` for each one. That test predates the move to port 8786.
 
 Synology-style container:
 

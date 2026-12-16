@@ -119,12 +119,12 @@ test('Windows preflight accepts the matching service only; it never treats an un
   $image='"C:\\Magarr Windows test\\runtime\\dotnet\\dotnet.exe" "C:\\Magarr Windows test\\runtime\\service-host\\ServiceHost.dll" "C:\\Magarr Windows test" "C:\\node.exe"'
   if(!(Get-MagarrInstalledService $root)){throw 'matching service rejected'}
   $parent=100
-  if((Get-MagarrListenerOwner $root 8787) -ne 200){throw 'owned listener rejected'}
+  if((Get-MagarrListenerOwner $root 8786) -ne 200){throw 'owned listener rejected'}
   $parent=101
-  if(Get-MagarrListenerOwner $root 8787){throw 'unrelated process accepted'}
+  if(Get-MagarrListenerOwner $root 8786){throw 'unrelated process accepted'}
   $image=$image.Replace(' "C:\\Magarr Windows test" ',' "C:\\Other" ')
   if(Get-MagarrInstalledService $root){throw 'foreign application accepted'}
-  try{Assert-MagarrInstallTarget $root Magarr 8787;throw 'missing conflict'}
+  try{Assert-MagarrInstallTarget $root Magarr 8786;throw 'missing conflict'}
   catch{if($_.Exception.Message -notmatch 'another installation'){throw}}
   exit 0
  `;
@@ -142,7 +142,7 @@ test('an existing Magarr service upgrades its packaged folder and does not take 
  const elsewhere=path.join(root,'elsewhere');
  await mkdir(path.join(source,'runtime'),{recursive:true});
  await mkdir(path.join(packaged,'.magarr-installer'),{recursive:true});
- await writeFile(path.join(source,'runtime','settings.json'),'{"port":8787}');
+ await writeFile(path.join(source,'runtime','settings.json'),'{"port":8786}');
  await writeFile(path.join(packaged,'.magarr-installer','receipt.json'),'{}');
  const helper=fileURLToPath(new URL('../scripts/Background-Process.ps1',import.meta.url));
  const quote=value=>value.replaceAll("'","''");
@@ -213,15 +213,14 @@ test('Windows setup registers Add/Remove Programs and uninstall keeps the librar
  assert.match(installer,/will not register a second service/);
  assert.match(installer,/-ServiceOnly/);
  assert.match(installer,/-RemoveInstallDirectory/);
- assert.match(installer,/-RemoveData/);
- assert.match(installer,/MB_YESNO or MB_DEFBUTTON2, IDNO/);
- assert.match(installer,/The library is kept unless you choose Yes/);
- assert.match(installer,/qBittorrent and magazines stored outside this folder are not changed/);
+ assert.doesNotMatch(installer,/-RemoveData|Remove the magazine library/);
  assert.doesNotMatch(installer,/\bsc\.exe\b|\b(?:TerminateProcess|MsgBox)\(/);
  assert.match(uninstall,/Get-MagarrInstalledService/);
  assert.match(uninstall,/Uninstall will not remove a second Magarr service/);
  assert.match(uninstall,/Uninstall will not change qBittorrent/);
  assert.match(uninstall,/source checkout/);
+ assert.match(uninstall,/service-node/);
+ assert.doesNotMatch(uninstall,/\$RemoveData|RemoveData/);
  assert.doesNotMatch(uninstall,/Stop-Process|qbittorrent\.exe/i);
  if(process.platform!=='win32')return;
  await mkdir('runtime/test',{recursive:true});
@@ -240,12 +239,20 @@ test('Windows setup registers Add/Remove Programs and uninstall keeps the librar
   await mkdir(path.join(directory,'extra-magazines'),{recursive:true});
   await mkdir(path.join(directory,'web'),{recursive:true});
   await mkdir(path.join(directory,'runtime','connection-secrets'),{recursive:true});
+  await mkdir(path.join(directory,'runtime','service-node'),{recursive:true});
+  await mkdir(path.join(directory,'runtime','logs'),{recursive:true});
+  await mkdir(path.join(directory,'downloads','magazines'),{recursive:true});
+  await mkdir(path.join(directory,'telegram-downloads'),{recursive:true});
   await writeFile(path.join(directory,'.magarr-installer','receipt.json'),'{}');
   await writeFile(path.join(directory,'library','issue.pdf'),'magazine');
   await writeFile(path.join(directory,'extra-magazines','issue.cbz'),'more-magazines');
+  await writeFile(path.join(directory,'downloads','magazines','queued.pdf'),'download');
+  await writeFile(path.join(directory,'telegram-downloads','channel.pdf'),'telegram');
   await writeFile(path.join(directory,'web','app.js'),'program');
   await writeFile(path.join(directory,'Start-Magarr.ps1'),'program');
-  await writeFile(path.join(directory,'runtime','settings.json'),JSON.stringify({port:8787,libraryRoot:path.join(directory,'library')}));
+  await writeFile(path.join(directory,'runtime','service-node','node.exe'),'runtime');
+  await writeFile(path.join(directory,'runtime','logs','magarr.txt'),'log');
+  await writeFile(path.join(directory,'runtime','settings.json'),JSON.stringify({port:8786,libraryRoot:path.join(directory,'library')}));
   await writeFile(path.join(directory,'runtime','connection-secrets','root-folders.json'),JSON.stringify({items:[{id:'root-extra',path:path.join(directory,'extra-magazines'),label:'Extra'}]}));
  }
  await lay(app);
@@ -292,6 +299,8 @@ test('Windows setup registers Add/Remove Programs and uninstall keeps the librar
   child.on('error',reject);
   child.on('exit',code=>resolve({code,output}));
  });
+ const serviceBefore=spawn(path.join(process.env.SystemRoot,'System32','sc.exe'),['query','Magarr'],{windowsHide:true});
+ const serviceBeforeCode=await new Promise((resolve,reject)=>{serviceBefore.on('exit',resolve);serviceBefore.on('error',reject)});
  try{
   const serviceOnly=await run(['-ApplicationRoot',app,'-ServiceOnly','-ShortcutDirectory',shortcuts,'-StartupRegistryKey',runKey]);
   assert.equal(serviceOnly.code,0,serviceOnly.output);
@@ -299,26 +308,33 @@ test('Windows setup registers Add/Remove Programs and uninstall keeps the librar
   const blocked=await run(['-ApplicationRoot',checkout,'-RemoveInstallDirectory']);
   assert.notEqual(blocked.code,0,blocked.output);
   assert.equal(await readFile(path.join(checkout,'keep.txt'),'utf8'),'checkout');
-  const client=await run(['-ApplicationRoot',qbit,'-RemoveData']);
+  const client=await run(['-ApplicationRoot',qbit,'-RemoveInstallDirectory']);
   assert.notEqual(client.code,0,client.output);
   assert.equal(await readFile(path.join(qbit,'keep.txt'),'utf8'),'qbit');
   const kept=await run(['-ApplicationRoot',app,'-RemoveInstallDirectory','-ShortcutDirectory',shortcuts,'-StartupRegistryKey',runKey]);
   assert.equal(kept.code,0,kept.output);
-  assert.match(kept.output,/library in this folder was kept/);
+  assert.match(kept.output,/Settings, databases, logs and magazines were kept/);
   assert.equal(await readFile(path.join(app,'library','issue.pdf'),'utf8'),'magazine');
   assert.equal(await readFile(path.join(app,'extra-magazines','issue.cbz'),'utf8'),'more-magazines');
+  assert.equal(await readFile(path.join(app,'downloads','magazines','queued.pdf'),'utf8'),'download');
+  assert.equal(await readFile(path.join(app,'telegram-downloads','channel.pdf'),'utf8'),'telegram');
+  assert.equal(await readFile(path.join(app,'runtime','settings.json'),'utf8').then(value=>JSON.parse(value).port),8786);
+  assert.equal(await readFile(path.join(app,'runtime','logs','magarr.txt'),'utf8'),'log');
+  assert.equal(await readFile(path.join(app,'.magarr-installer','receipt.json'),'utf8'),'{}');
   assert.equal(await readFile(path.join(outside,'keep.pdf'),'utf8'),'outside-magazine');
   await assert.rejects(readFile(path.join(app,'web','app.js')));
   await assert.rejects(readFile(path.join(app,'Start-Magarr.ps1')));
+  await assert.rejects(readFile(path.join(app,'runtime','service-node','node.exe')));
   await assert.rejects(readFile(path.join(shortcuts,'Magarr.lnk')));
   assert.equal(await readFile(path.join(shortcuts,'Other.lnk')).then(()=>true),true);
-  const cleared=await run(['-ApplicationRoot',removed,'-RemoveInstallDirectory','-RemoveData','-ShortcutDirectory',shortcuts,'-StartupRegistryKey',runKey]);
-  assert.equal(cleared.code,0,cleared.output);
-  assert.match(cleared.output,/library in this folder were removed/);
-  await assert.rejects(readFile(path.join(removed,'library','issue.pdf')));
+  const again=await run(['-ApplicationRoot',removed,'-RemoveInstallDirectory','-ShortcutDirectory',shortcuts,'-StartupRegistryKey',runKey]);
+  assert.equal(again.code,0,again.output);
+  assert.equal(await readFile(path.join(removed,'library','issue.pdf'),'utf8'),'magazine');
+  assert.equal(await readFile(path.join(removed,'runtime','settings.json'),'utf8').then(value=>JSON.parse(value).port),8786);
+  await assert.rejects(readFile(path.join(removed,'web','app.js')));
   assert.equal(await readFile(path.join(outside,'keep.pdf'),'utf8'),'outside-magazine');
   const query=spawn(path.join(process.env.SystemRoot,'System32','sc.exe'),['query','Magarr'],{windowsHide:true});
-  assert.equal(await new Promise((resolve,reject)=>{query.on('exit',resolve);query.on('error',reject)}),1060);
+  assert.equal(await new Promise((resolve,reject)=>{query.on('exit',resolve);query.on('error',reject)}),serviceBeforeCode);
  }finally{
   const cleanup=spawn('powershell.exe',['-NoProfile','-NonInteractive','-Command',`Remove-Item -LiteralPath '${runKey}' -Recurse -Force -ErrorAction SilentlyContinue; exit 0`],{windowsHide:true});
   await new Promise(resolve=>cleanup.on('exit',resolve));

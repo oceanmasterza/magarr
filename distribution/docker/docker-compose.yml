@@ -4,7 +4,7 @@
 # From the repository root:
 #   docker compose -f distribution/docker/docker-compose.yml up --build
 #
-# Open http://127.0.0.1:8787 and invent a username and password.
+# Open http://127.0.0.1:8786 and invent a username and password.
 # Library files and downloads stay on the magarr-data volume.
 # Application state stays on the magarr-runtime volume.
 name: magarr-local
@@ -16,9 +16,9 @@ services:
       dockerfile: distribution/docker/Dockerfile
     image: magarr:0.1.0-local
     ports:
-      - "127.0.0.1:8787:8787"
+      - "127.0.0.1:8786:8786"
     environment:
-      MAGARR_PORT: "8787"
+      MAGARR_PORT: "8786"
       MAGARR_PDFINFO: /usr/bin/pdfinfo
       MAGARR_DATA: /data
     volumes:

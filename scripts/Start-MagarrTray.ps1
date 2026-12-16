@@ -103,7 +103,7 @@ function Invoke-MagarrControl([string]$scriptName){
     if($control.ExitCode -ne 0){throw ('Magarr could not complete the action. Logs: '+$log+'.stderr.log. Download clients were left running.')}
 }
 function Get-MagarrTrayEndpoint {
-    $port=8787
+    $port=8786
     $base=''
     $settingsPath=Join-Path $script:trayApplicationRoot 'runtime\settings.json'
     if(Test-Path -LiteralPath $settingsPath){
@@ -114,7 +114,7 @@ function Get-MagarrTrayEndpoint {
                 if($candidate -ge 1024 -and $candidate -le 65535){$port=$candidate}
             }
             $base=Get-MagarrUrlBase ([string]$settings.urlBase)
-        }catch{$port=8787;$base=''}
+        }catch{$port=8786;$base=''}
     }
     return [pscustomobject]@{Port=$port;UrlBase=$base}
 }

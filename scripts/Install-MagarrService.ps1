@@ -15,7 +15,7 @@ try {
  foreach($file in @($dotnet,$hostDll,(Join-Path $applicationRoot 'runtime/settings.json'),(Join-Path $applicationRoot 'runtime/connections.json'))){if(!(Test-Path -LiteralPath $file -PathType Leaf)){throw 'Build the service host and configure Magarr connections before installing the service.'}}
  # Normal upgrades restart the owned service in Setup-Package. A prepared
  # service needs fresh directory permissions but not a new registration.
- Assert-MagarrInstallTarget $applicationRoot $ServiceName 8787
+ Assert-MagarrInstallTarget $applicationRoot $ServiceName 8786
  if($PreparedService){
   Assert-MagarrPreparedService $applicationRoot
   if($NodePath -ne (Join-Path $applicationRoot 'runtime\service-node\node.exe')){throw 'Expected the installed Node runtime.'}

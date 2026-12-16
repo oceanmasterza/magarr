@@ -5,7 +5,7 @@ set -euo pipefail
 
 RUNTIME=""
 DATA=""
-PORT=8787
+PORT=8786
 BIND="127.0.0.1"
 PDFINFO=""
 while [[ $# -gt 0 ]]; do

@@ -7,7 +7,7 @@
       "name": "GPL-3.0-only",
       "url": "https://www.gnu.org/licenses/gpl-3.0.html"
     },
-    "description": "HTTP API served by a Magarr install. These routes live on the install, under /api/v1. The default listen address is http://127.0.0.1:8787. This document does not add routes, and the website does not forward calls to an install.\n\nSend the local API token as Authorization: Bearer <token>. The token is the file runtime/api-token on the install, and it is at least 32 characters. A browser session cookie named magarr_session_<port> also authenticates after login. The cookie path is /api/v1, HttpOnly, SameSite=Strict. Cookie calls that change state must also send Origin equal to the install origin. Bearer calls do not need that Origin header.\n\nA browser request with Sec-Fetch-Site: cross-site is refused even when it carries a valid token. Call the API from the install origin, or from a client that is not a cross-site page.\n\nJSON bodies must be objects with Content-Type: application/json. Arrays are refused. If the install has a URL base configured, put that prefix in front of /api/v1.\n\nA route answers when that part of Magarr is loaded. Otherwise the request falls through and usually ends as not_found.\n\nErrors are JSON {\"error\":\"<code>\"}. Codes set by the HTTP layer include authentication_required, cross_site_request, invalid_origin, session_origin_required, local_setup_required, json_required, invalid_json, body_too_large, method_not_allowed, not_found, invalid_metadata, revision_conflict, and insufficient_library_space. A feature can return its own code with the same shape."
+    "description": "HTTP API served by a Magarr install. These routes live on the install, under /api/v1. The default listen address is http://127.0.0.1:8786. This document does not add routes, and the website does not forward calls to an install.\n\nSend the local API token as Authorization: Bearer <token>. The token is the file runtime/api-token on the install, and it is at least 32 characters. A browser session cookie named magarr_session_<port> also authenticates after login. The cookie path is /api/v1, HttpOnly, SameSite=Strict. Cookie calls that change state must also send Origin equal to the install origin. Bearer calls do not need that Origin header.\n\nA browser request with Sec-Fetch-Site: cross-site is refused even when it carries a valid token. Call the API from the install origin, or from a client that is not a cross-site page.\n\nJSON bodies must be objects with Content-Type: application/json. Arrays are refused. If the install has a URL base configured, put that prefix in front of /api/v1.\n\nA route answers when that part of Magarr is loaded. Otherwise the request falls through and usually ends as not_found.\n\nErrors are JSON {\"error\":\"<code>\"}. Codes set by the HTTP layer include authentication_required, cross_site_request, invalid_origin, session_origin_required, local_setup_required, json_required, invalid_json, body_too_large, method_not_allowed, not_found, invalid_metadata, revision_conflict, and insufficient_library_space. A feature can return its own code with the same shape."
   },
   "externalDocs": {
     "description": "Magarr source",
@@ -15,7 +15,7 @@
   },
   "servers": [
     {
-      "url": "http://127.0.0.1:8787",
+      "url": "http://127.0.0.1:8786",
       "description": "Magarr on this computer. Replace the host if the install listens elsewhere. The website is not this server."
     }
   ],
@@ -316,10 +316,10 @@
             "required": true,
             "schema": {
               "type": "string",
-              "description": "Must equal the install origin, for example http://127.0.0.1:8787.",
-              "example": "http://127.0.0.1:8787"
+              "description": "Must equal the install origin, for example http://127.0.0.1:8786.",
+              "example": "http://127.0.0.1:8786"
             },
-            "description": "Must equal the install origin, for example http://127.0.0.1:8787."
+            "description": "Must equal the install origin, for example http://127.0.0.1:8786."
           }
         ],
         "requestBody": {
@@ -401,10 +401,10 @@
             "required": true,
             "schema": {
               "type": "string",
-              "description": "Must equal the install origin, for example http://127.0.0.1:8787.",
-              "example": "http://127.0.0.1:8787"
+              "description": "Must equal the install origin, for example http://127.0.0.1:8786.",
+              "example": "http://127.0.0.1:8786"
             },
-            "description": "Must equal the install origin, for example http://127.0.0.1:8787."
+            "description": "Must equal the install origin, for example http://127.0.0.1:8786."
           }
         ],
         "requestBody": {
@@ -482,10 +482,10 @@
             "required": true,
             "schema": {
               "type": "string",
-              "description": "Must equal the install origin, for example http://127.0.0.1:8787.",
-              "example": "http://127.0.0.1:8787"
+              "description": "Must equal the install origin, for example http://127.0.0.1:8786.",
+              "example": "http://127.0.0.1:8786"
             },
-            "description": "Must equal the install origin, for example http://127.0.0.1:8787."
+            "description": "Must equal the install origin, for example http://127.0.0.1:8786."
           }
         ],
         "requestBody": {
@@ -536,10 +536,10 @@
             "required": true,
             "schema": {
               "type": "string",
-              "description": "Must equal the install origin, for example http://127.0.0.1:8787.",
-              "example": "http://127.0.0.1:8787"
+              "description": "Must equal the install origin, for example http://127.0.0.1:8786.",
+              "example": "http://127.0.0.1:8786"
             },
-            "description": "Must equal the install origin, for example http://127.0.0.1:8787."
+            "description": "Must equal the install origin, for example http://127.0.0.1:8786."
           }
         ],
         "requestBody": {
@@ -10562,8 +10562,8 @@
       "sessionCookie": {
         "type": "apiKey",
         "in": "cookie",
-        "name": "magarr_session_8787",
-        "description": "Session cookie. The name ends with the listening port, so a default install uses magarr_session_8787. Path /api/v1. Mutations with this cookie require an Origin header equal to the install origin."
+        "name": "magarr_session_8786",
+        "description": "Session cookie. The name ends with the listening port, so a default install uses magarr_session_8786. Path /api/v1. Mutations with this cookie require an Origin header equal to the install origin."
       }
     },
     "responses": {

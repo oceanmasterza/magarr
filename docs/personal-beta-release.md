@@ -6,7 +6,7 @@ Accepted scope: 3 December 2026. The user accepted the documented limitations fo
 
 ## Ready for personal use
 
-- Windows local web app at http://127.0.0.1:8787/, with 30-day login persistence and background launcher.
+- Windows local web app at http://127.0.0.1:8786/, with 30-day login persistence and background launcher.
 - Catalogue, missing issues, release search, tracker selection, metadata review, monitoring, queue/history, notifications, manual import and library views.
 - PDF quality preferences, size and term filters, cutoff handling and separately retained upgrade copies. Release claims are not verified document quality.
 - Prowlarr/qBittorrent and SABnzbd live acquisition/import paths. Eight verified acquisitions across five publications; seven pilot torrents retained indefinitely.

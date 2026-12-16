@@ -4,7 +4,7 @@ import {mkdir,mkdtemp,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {loadRuntimeConfig} from '../src/config.mjs';
 import {defaultMediaManagement} from '../src/media-management.mjs';
-test('explicit zero port is rejected rather than silently using the default',async()=>{const root=path.resolve('runtime/test/port-validation');await assert.rejects(()=>loadRuntimeConfig(root,{}, {port:0}),/Invalid application port/);assert.equal((await loadRuntimeConfig(root,{},{})).port,8787);assert.equal((await loadRuntimeConfig(root,{MAGARR_PORT:'8790'},{port:0})).port,8790);});
+test('explicit zero port is rejected rather than silently using the default',async()=>{const root=path.resolve('runtime/test/port-validation');await assert.rejects(()=>loadRuntimeConfig(root,{}, {port:0}),/Invalid application port/);assert.equal((await loadRuntimeConfig(root,{},{})).port,8786);assert.equal((await loadRuntimeConfig(root,{MAGARR_PORT:'8790'},{port:0})).port,8790);});
 test('local startup settings persist and environment overrides are validated',async()=>{
  await mkdir('runtime/test',{recursive:true});const root=await mkdtemp(path.resolve('runtime/test/config-'));await mkdir(path.join(root,'runtime'));const inspector=path.join(root,'inspector.exe');await writeFile(inspector,'fixture');
  await writeFile(path.join(root,'runtime/settings.json'),JSON.stringify({port:8788,pdfinfo:inspector}));

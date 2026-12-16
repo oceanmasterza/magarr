@@ -28,7 +28,8 @@
     <h1>Installation</h1>
     <p><a href="index.html">Wiki</a></p>
     <h2>Windows</h2>
-    <p>Magarr is supported on Windows. It can be installed as a Windows Service or started from the Start Menu.</p>
+    <p>Magarr is supported on Windows. During setup you can run it as a Windows Service, which stays selected by default, or start it from the Start Menu. A notification-area icon opens Magarr in the browser.</p>
+    <p>A Windows Service keeps running when you are signed out. It runs as <code>NT SERVICE\Magarr</code>. A service cannot open a mapped drive (<code>X:\</code>) or a network path (<code>\\server\share</code>) unless that account can reach it, so keep the library and the download folder on a local disk. If you stay signed in, the Start Menu shortcut and the notification-area icon are enough.</p>
     <ol>
       <li>Download the <a href="https://github.com/oceanmasterza/magarr/releases/download/v0.1.0-windows-beta/Magarr-0.1.0-windows-x64-beta.exe">Windows (x64) Installer</a>. The beta is unsigned. Windows SmartScreen may display a warning.</li>
       <li>Open PowerShell in the download folder and run <code>Get-FileHash .\Magarr-0.1.0-windows-x64-beta.exe -Algorithm SHA256</code>. Compare the full hash with the <a href="../index.html#downloads-windows">published checksum</a>. Do not run a file if the values differ.</li>
@@ -40,6 +41,8 @@
     <p>The <a href="../index.html#downloads-nas">experimental archives</a> are for manual tests. They have not been verified in Package Center or App Center.</p>
     <h2>Docker</h2>
     <p>Use <a href="../index.html#downloads-docker">Docker Compose</a> to build a local image from source. There is no official Docker Hub image.</p>
+    <h2>macOS</h2>
+    <p>macOS is not a Magarr download.</p>
   </main>
   <footer class="footer">
     <p>© 2026 Magarr. <a href="../privacy.html">Privacy</a></p>

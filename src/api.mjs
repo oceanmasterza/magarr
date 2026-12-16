@@ -21,6 +21,7 @@ import {addPublication,addIssue,addEdition} from './catalogue-editor.mjs';
 import {jobDiagnostics} from './job-diagnostics.mjs';
 import {namingPreview} from './naming-preview.mjs';
 import {readSessionCookie,sessionCookie,clearSessionCookie} from './sessions.mjs';
+import {readQualityDefinitions, saveQualityDefinitions} from './quality-definitions.mjs';
 import {fileDateForIssue} from './file-date-lookup.mjs';
 
 function equalToken(actual,expected) {
@@ -48,6 +49,7 @@ export function createApi({metadata,jobs,profiles,search,acquisition,monitors,ma
   assets['/folder-browser.js']=['folder-browser.js','text/javascript'];
   assets['/media-management.js']=['media-management.js','text/javascript'];
   assets['/quality-profiles.js']=['quality-profiles.js','text/javascript'];
+  assets['/quality-definitions.js']=['quality-definitions.js','text/javascript'];
   const contentByPath=new Map(Object.entries(assets).map(([route,[name]])=>[route,readFileSync(new URL(name,webRoot))]));
   contentByPath.set('/',Buffer.from(contentByPath.get('/').toString('utf8').replace('<head>','<head><meta name="magarr-base" content="'+urlBase+'"><meta name="magarr-instance" content="'+escapeHtml(instanceName)+'">').replaceAll('href="/','href="'+urlBase+'/').replaceAll('src="/','src="'+urlBase+'/')));
   const server=(tlsOptions?handler=>https.createServer(tlsOptions,handler):handler=>http.createServer(handler))(async(req,res)=>{
@@ -294,6 +296,11 @@ export function createApi({metadata,jobs,profiles,search,acquisition,monitors,ma
       }
       if(url.pathname==='/api/v1/custom-formats/library'&&profiles){if(req.method==='GET')return send(200,profiles.formatLibrary());if(req.method==='PUT')return send(200,profiles.saveFormatLibrary(await body(req,262144)));throw fail(405,'method_not_allowed');}
       if(url.pathname==='/api/v1/custom-formats/import'&&profiles&&req.method==='POST')return send(200,importCustomFormats(profiles,await body(req,262144)));
+      if(url.pathname==='/api/v1/qualitydefinition'&&uiSettings){
+        if(req.method==='GET')return send(200,await readQualityDefinitions(uiSettings.root));
+        if(req.method==='PUT'){try{return send(200,await saveQualityDefinitions(uiSettings.root,await body(req)));}catch(error){if(error.status)throw error;throw fail(400,error.message);}}
+        throw fail(405,'method_not_allowed');
+      }
       if(url.pathname==='/api/v1/profiles'&&profiles){
         if(req.method==='GET')return send(200,{items:profiles.list()});
         if(req.method==='PUT'){const input=await body(req);return send(200,profiles.save(input.document,input.expectedRevision));}

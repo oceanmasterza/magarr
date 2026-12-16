@@ -21,7 +21,8 @@ import {renderWantedIssues} from './wanted-issues.js';
 import {renderMagazineAddRecovery} from './magazine-add-recovery.js';
 import {updateDownloadProgress} from './download-progress.js';
 import {renderQueueProgress} from './queue-rows.js';
-import {profileEditor, renderQualityProfiles} from './quality-profiles.js';
+import {renderQualityDefinitions} from './quality-definitions.js';
+import {renderQualityProfiles} from './quality-profiles.js';
 import {renderRootFolders} from './root-folders.js';
 import {openMagazineAdd} from './magazine-add.js';
 import {guidedAddPlan} from './header-search-add.js';
@@ -480,9 +481,7 @@ async function buildSettings(root,section){
   root.append(node);
  }
  if(section==='profiles')await renderQualityProfiles(root,api,{onChanged:()=>render()});
- if(section==='quality'){
-  for(const profile of (await api('profiles')).items)root.append(profileEditor(profile,api,{onSaved:()=>render()}));
- }
+ if(section==='quality')await renderQualityDefinitions(root,api);
  if(section!=='monitoring')return;
  const [profiles,monitors,publications,editions,parents]=await Promise.all(
   ['profiles','monitors','publications','editions','publication-monitors'].map(apiGet));
@@ -702,7 +701,6 @@ function arrLayout(){
   if(!settingsPage){content.replaceChildren();const grid=el('div',undefined,'settings-index');for(const [key,title] of Object.entries(settingsSections)){const b=el('button',undefined,'settings-tile');b.append(el('h2',title),el('p',({media:'Naming, file management settings and root folders',profiles:'Document preferences and upgrade cutoffs',quality:'PDF eligibility and size limits',formats:'Custom Formats and Settings',indexers:'Indexers and indexer options',clients:'Download clients, download handling and remote path mappings',sources:'Discovery and direct-download providers',metadata:'Catalogue import and publisher sources',monitoring:'Publication and issue monitoring',general:'Security and retention',ui:'Appearance and display',tags:'Organize and filter publications',connect:'Webhook notifications and delivery history',lists:'Scheduled magazine catalogue lists and exclusions'})[key]));b.onclick=()=>navigate('settings',key);grid.append(b);}content.append(grid);return;}
   if(settingsPage==='sources'){content.replaceChildren();const panel=card('Sources','Provider preferences and credentials are managed in the web interface.');for(const [title,target]of [['Discovery providers','discover'],['Direct download providers','direct'],['IRC transfer settings','irc'],['OPDS reader access','reader']]){const button=el('button',title);button.onclick=()=>navigate(target);panel.append(button);}const metadataLink=el('button','Magazine metadata sources');metadataLink.onclick=()=>navigate('settings','metadata');panel.append(metadataLink);content.append(panel);return;}
   if(settingsPage==='metadata'){const button=el('button','Review metadata sources and locked fields');button.onclick=()=>navigate('metadata');content.prepend(button);}
-  if(settingsPage==='quality')for(const child of children){child.querySelector('h2').textContent+=' — Size limits';for(const input of child.querySelectorAll('input')){if(input.id.endsWith('-minMiB')||input.id.endsWith('-maxMiB'))continue;input.hidden=true;const label=input.id?child.querySelector('label[for="'+input.id+'"]'):null;if(label)label.hidden=true;else if(input.closest('label'))input.closest('label').hidden=true;}for(const fieldset of child.querySelectorAll('fieldset'))fieldset.hidden=true;}
  if(settingsPage==='ui'){const panel=card('Style','Display preferences apply to this browser.'),select=el('select');select.setAttribute('aria-label','Theme');for(const theme of ['Dark','Light']){const o=el('option',theme);o.selected=(localStorage.getItem('magarr-theme')||'Dark')===theme;select.append(o);}select.onchange=()=>{localStorage.setItem('magarr-theme',select.value);document.body.classList.toggle('light',select.value==='Light');};panel.append(select);const density=el('select');density.setAttribute('aria-label','Table density');for(const label of ['Compact','Comfortable']){const option=el('option',label);option.selected=label===(localStorage.getItem('magarr-density')||'Compact');density.append(option);}density.onchange=()=>{localStorage.setItem('magarr-density',density.value);polishLayout();};const rows=el('select');rows.setAttribute('aria-label','Default rows per page');for(const n of [25,50,100]){const o=el('option',String(n));o.selected=String(n)===(localStorage.getItem('magarr-page-size')||'25');rows.append(o);}rows.onchange=()=>localStorage.setItem('magarr-page-size',rows.value);panel.append(el('label','Table density'),density,el('label','Default rows per page'),rows);addDisplayPreferences(panel);content.append(panel);}
  }
  if(['catalogue','backlog','cutoff','library','queue','acquisitions','search'].includes(view))document.querySelectorAll('#content .grid').forEach(grid=>{grid.classList.add('arr-rows');compactRows(grid);});

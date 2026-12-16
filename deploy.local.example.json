@@ -4,5 +4,10 @@
   "username": "magarr@example.co.za",
   "password": "",
   "remotePath": "/",
-  "publicUrl": "https://example.co.za/"
+  "publicUrl": "https://example.co.za/",
+  "mysqlHost": "",
+  "mysqlPort": 3306,
+  "mysqlDatabase": "",
+  "mysqlUser": "",
+  "mysqlPassword": ""
 }

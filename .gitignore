@@ -17,3 +17,8 @@ output/
 
 node_modules/
 deploy.local.json
+site/catalogue/v1/*.sqlite
+site/catalogue/v1/*.sqlite-wal
+site/catalogue/v1/*.sqlite-shm
+site/catalogue/v1/records.php
+site/catalogue/v1/db.local.php

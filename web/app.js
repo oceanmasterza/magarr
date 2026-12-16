@@ -21,7 +21,7 @@ import {renderWantedIssues} from './wanted-issues.js';
 import {renderMagazineAddRecovery} from './magazine-add-recovery.js';
 import {updateDownloadProgress} from './download-progress.js';
 import {renderQueueProgress} from './queue-rows.js';
-import {qualityOrderControls} from './quality-order.js';
+import {profileEditor, renderQualityProfiles} from './quality-profiles.js';
 import {renderRootFolders} from './root-folders.js';
 import {openMagazineAdd} from './magazine-add.js';
 import {guidedAddPlan} from './header-search-add.js';
@@ -148,28 +148,6 @@ function bulkImportPanel(catalogue){
   finally{busy=false;scan.disabled=directory.disabled=confirm.disabled=false;stop.disabled=true;for(const row of rows)row.select.disabled=false;reset();status.textContent=completed+' imported; '+failed+' need attention; '+(selected.length-completed-failed)+' not processed.';}
  };
  return panel;
-}
-function profileEditor(record){
-  const profile=record.document,node=card(profile.name,'Preferences rank release claims. Upgrade scores use release claims. All existing files are retained.'),form=el('form'),inputs={};
-  if(record.revision>0){const clone=el('button','Clone profile');clone.type='button';clone.onclick=()=>{const dialog=el('dialog',undefined,'bulk-editor'),close=el('button','Close');close.onclick=()=>dialog.close();dialog.append(profileEditor({revision:0,document:{...structuredClone(profile),id:'profile-'+crypto.randomUUID(),name:profile.name+' copy'}}),close);dialog.onclose=()=>{dialog.remove();render();};document.body.append(dialog);dialog.showModal();};node.append(clone);if(profile.id!=='magazine-pdf'){const remove=el('button','Remove unused profile');remove.type='button';remove.onclick=async()=>{remove.disabled=true;try{await api('profiles/'+encodeURIComponent(profile.id),{method:'DELETE',body:JSON.stringify({expectedRevision:record.revision})});await render();}catch(error){$('message').textContent=error.message;remove.disabled=false;}};node.append(remove);}}
-
-  const fields=[['name','Profile name','text',profile.name],['minMiB','Minimum size (MiB)','number',profile.minBytes/1048576],['maxMiB','Maximum size (MiB)','number',profile.maxBytes/1048576],['preferredTerms','Preferred terms (comma separated)','text',profile.preferredTerms.join(', ')],['rejectedTerms','Rejected terms (comma separated)','text',profile.rejectedTerms.join(', ')],['minimumScore','Minimum preference score','number',profile.minimumScore],['upgradeCutoff','Upgrade cutoff score','number',profile.upgradeCutoff]];
-  for(const [key,title,type,value] of fields){const label=el('label',title),input=el('input');input.id=profile.id+'-'+key;label.htmlFor=input.id;input.type=type;input.value=value;if(type==='number'){input.min='0';input.step=key.endsWith('MiB')?'any':'1';input.required=true;}inputs[key]=input;form.append(label,input);}
-  const formats=el('fieldset');formats.append(el('legend','Accepted document formats'));
-  const checked={};for(const format of ['pdf','epub','cbz','cbr']){const label=el('label',format.toUpperCase()),input=el('input');input.type='checkbox';input.checked=profile.formats.includes(format);if(format==='cbr')label.append(document.createTextNode(' — requires UnRAR inspector'));checked[format]=input;label.prepend(input);formats.append(label);}form.append(formats);
-  const applyQualityOrder=qualityOrderControls(form,profile,checked);
-  const upgradeLabel=el('label',' Allow non-destructive upgrades'),upgrade=el('input');upgrade.type='checkbox';upgrade.checked=profile.allowUpgrades;upgradeLabel.prepend(upgrade);form.append(upgradeLabel);
-  form.append(el('p','PDF, EPUB and CBZ imports are inspected and copied with SHA-256 verification. CBR requires a compatible UnRAR inspector; missing readers block grabs. Each distinct preferred term contributes 10 points; release claims do not verify scan quality.','muted'));
-  const scoreHint=el('p',undefined,'muted');scoreHint.setAttribute('role','status');form.append(scoreHint);
-  const updateScoreHint=()=>{const terms=inputs.preferredTerms.value.split(',').map(value=>value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()).filter(Boolean),maximum=new Set(terms).size*10+(profile.customFormats||[]).reduce((sum,f)=>sum+Math.max(0,f.score),0);scoreHint.textContent='Preference score upper bound: '+maximum+'.'+(Number(inputs.minimumScore.value)>maximum?' The minimum score cannot be reached.':'')+(upgrade.checked&&Number(inputs.upgradeCutoff.value)>maximum?' The upgrade cutoff cannot be reached with these terms.':'');};
-  for(const input of [inputs.preferredTerms,inputs.minimumScore,inputs.upgradeCutoff,upgrade])input.addEventListener('input',updateScoreHint);updateScoreHint();
-  const message=el('p');message.setAttribute('role','status');const save=el('button','Save profile','primary');save.type='submit';form.append(message,save);node.append(form);
-  form.onsubmit=async event=>{event.preventDefault();save.disabled=true;message.textContent='';try{
-    const terms=value=>value.split(',').map(x=>x.trim()).filter(Boolean);
-    const document={...profile,name:inputs.name.value.trim(),minBytes:Math.round(Number(inputs.minMiB.value)*1048576),maxBytes:Math.round(Number(inputs.maxMiB.value)*1048576),preferredTerms:terms(inputs.preferredTerms.value),rejectedTerms:terms(inputs.rejectedTerms.value),minimumScore:Number(inputs.minimumScore.value),upgradeCutoff:Number(inputs.upgradeCutoff.value),formats:Object.keys(checked).filter(k=>checked[k].checked),allowUpgrades:upgrade.checked};
-    applyQualityOrder(document);const result=await api('profiles',{method:'PUT',body:JSON.stringify({document,expectedRevision:record.revision})});record.revision=result.revision;Object.assign(profile,result.document);message.textContent='Profile saved. New searches and grabs use these preferences.';
-  }catch(error){message.textContent=error.message;}finally{save.disabled=false;}};
-  return node;
 }
 async function render({queueItems}={}){if(!authenticated)return;if(queueItems){const status=queueStatus(queueItems);sidebarBadges.queue={count:status.count,kind:sidebarKind(status)};}void refreshSidebarBadges();document.body.classList.remove('signed-out');const sequence=++renderSequence,requested=view;$('content').setAttribute('aria-busy','true');$('message').textContent='';try{
   const root=document.createDocumentFragment();
@@ -501,8 +479,9 @@ async function buildSettings(root,section){
     el('p','Original files are never moved or deleted. Library imports use separate verified copies.'));
   root.append(node);
  }
- if(['profiles','quality'].includes(section)){
-  for(const profile of (await api('profiles')).items)root.append(profileEditor(profile));
+ if(section==='profiles')await renderQualityProfiles(root,api,{onChanged:()=>render()});
+ if(section==='quality'){
+  for(const profile of (await api('profiles')).items)root.append(profileEditor(profile,api,{onSaved:()=>render()}));
  }
  if(section!=='monitoring')return;
  const [profiles,monitors,publications,editions,parents]=await Promise.all(
@@ -723,10 +702,7 @@ function arrLayout(){
   if(!settingsPage){content.replaceChildren();const grid=el('div',undefined,'settings-index');for(const [key,title] of Object.entries(settingsSections)){const b=el('button',undefined,'settings-tile');b.append(el('h2',title),el('p',({media:'Naming, file management settings and root folders',profiles:'Document preferences and upgrade cutoffs',quality:'PDF eligibility and size limits',formats:'Custom Formats and Settings',indexers:'Indexers and indexer options',clients:'Download clients, download handling and remote path mappings',sources:'Discovery and direct-download providers',metadata:'Catalogue import and publisher sources',monitoring:'Publication and issue monitoring',general:'Security and retention',ui:'Appearance and display',tags:'Organize and filter publications',connect:'Webhook notifications and delivery history',lists:'Scheduled magazine catalogue lists and exclusions'})[key]));b.onclick=()=>navigate('settings',key);grid.append(b);}content.append(grid);return;}
   if(settingsPage==='sources'){content.replaceChildren();const panel=card('Sources','Provider preferences and credentials are managed in the web interface.');for(const [title,target]of [['Discovery providers','discover'],['Direct download providers','direct'],['IRC transfer settings','irc'],['OPDS reader access','reader']]){const button=el('button',title);button.onclick=()=>navigate(target);panel.append(button);}const metadataLink=el('button','Magazine metadata sources');metadataLink.onclick=()=>navigate('settings','metadata');panel.append(metadataLink);content.append(panel);return;}
   if(settingsPage==='metadata'){const button=el('button','Review metadata sources and locked fields');button.onclick=()=>navigate('metadata');content.prepend(button);}
-  if(['profiles','quality'].includes(settingsPage))for(const child of children){
- if(settingsPage==='quality'){child.querySelector('h2').textContent+=' — Size limits';for(const input of child.querySelectorAll('input')){if(input.id.endsWith('-minMiB')||input.id.endsWith('-maxMiB'))continue;input.hidden=true;const label=input.id?child.querySelector('label[for="'+input.id+'"]'):null;if(label)label.hidden=true;else if(input.closest('label'))input.closest('label').hidden=true;}for(const fieldset of child.querySelectorAll('fieldset'))fieldset.hidden=true;}
- else{const form=child.querySelector('form'),dialog=el('dialog'),close=el('button','Close'),edit=el('button','Edit profile');close.type='button';dialog.append(el('h2',child.querySelector('h2').textContent),form,close);close.onclick=()=>dialog.close();dialog.addEventListener('close',()=>dialog.remove());edit.onclick=()=>{document.body.append(dialog);dialog.showModal();polishLayout();};child.append(el('p','PDF · document preferences · upgrade cutoff'),edit);}
- }
+  if(settingsPage==='quality')for(const child of children){child.querySelector('h2').textContent+=' — Size limits';for(const input of child.querySelectorAll('input')){if(input.id.endsWith('-minMiB')||input.id.endsWith('-maxMiB'))continue;input.hidden=true;const label=input.id?child.querySelector('label[for="'+input.id+'"]'):null;if(label)label.hidden=true;else if(input.closest('label'))input.closest('label').hidden=true;}for(const fieldset of child.querySelectorAll('fieldset'))fieldset.hidden=true;}
  if(settingsPage==='ui'){const panel=card('Style','Display preferences apply to this browser.'),select=el('select');select.setAttribute('aria-label','Theme');for(const theme of ['Dark','Light']){const o=el('option',theme);o.selected=(localStorage.getItem('magarr-theme')||'Dark')===theme;select.append(o);}select.onchange=()=>{localStorage.setItem('magarr-theme',select.value);document.body.classList.toggle('light',select.value==='Light');};panel.append(select);const density=el('select');density.setAttribute('aria-label','Table density');for(const label of ['Compact','Comfortable']){const option=el('option',label);option.selected=label===(localStorage.getItem('magarr-density')||'Compact');density.append(option);}density.onchange=()=>{localStorage.setItem('magarr-density',density.value);polishLayout();};const rows=el('select');rows.setAttribute('aria-label','Default rows per page');for(const n of [25,50,100]){const o=el('option',String(n));o.selected=String(n)===(localStorage.getItem('magarr-page-size')||'25');rows.append(o);}rows.onchange=()=>localStorage.setItem('magarr-page-size',rows.value);panel.append(el('label','Table density'),density,el('label','Default rows per page'),rows);addDisplayPreferences(panel);content.append(panel);}
  }
  if(['catalogue','backlog','cutoff','library','queue','acquisitions','search'].includes(view))document.querySelectorAll('#content .grid').forEach(grid=>{grid.classList.add('arr-rows');compactRows(grid);});

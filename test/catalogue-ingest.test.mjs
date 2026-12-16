@@ -24,6 +24,7 @@ import {
   titlesCompatible,
   upsertCatalogueTitle,
   validIssn,
+  wikidataPageTruncated,
   wikidataSliceQuery,
   writeCheckpointSnapshot,
 } from '../scripts/catalogue-ingest.mjs';
@@ -162,7 +163,12 @@ test('parsers keep bibliographic fields and drop file or non-serial rows', () =>
   assert.equal(titlesCompatible('Nature', 'Unrelated Weekly'), false);
   assert.equal(normalizeTitle('Côte'), 'cote');
   assert.throws(() => wikidataSliceQuery({classId: 'Q1; DROP', low: 1, high: 2, limit: 10}), /invalid_wikidata_class/);
-  assert.match(wikidataSliceQuery({classId: 'Q41298', low: 1, high: 1000, limit: 120}), /FILTER\(\?qid >= 1 && \?qid < 1000\)/);
+  const slice = wikidataSliceQuery({classId: 'Q41298', low: 1, high: 1000, limit: 120});
+  assert.match(slice, /FILTER\(\?qid >= 1 && \?qid < 1000\)/);
+  assert.match(slice, /GROUP BY \?item/);
+  assert.ok(wikidataSliceQuery({classId: 'Q41298', low: 1, high: 250000000, limit: 120}).length < 2000);
+  assert.equal(wikidataPageTruncated({results: {bindings: Array.from({length: 120}, () => ({itemLabel: {value: 'Q1'}}))}}), true);
+  assert.equal(wikidataPageTruncated({results: {bindings: [{itemLabel: {value: 'Nature'}}]}}), false);
 });
 
 test('mainstream seed and mysql rows match the hosted publication and edition tables', async () => {

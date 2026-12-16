@@ -660,7 +660,9 @@ export function mysqlRowsFromTitle(row) {
 export function wikidataSliceQuery({classId, low, high, limit}) {
   if (!/^Q[1-9]\d{0,11}$/.test(classId)) throw new Error('invalid_wikidata_class');
   if (!Number.isSafeInteger(low) || !Number.isSafeInteger(high) || !Number.isSafeInteger(limit) || low < 1 || high <= low || high > 300_000_000 || limit < 1 || limit > 500) throw new Error('invalid_wikidata_slice');
-  return `SELECT ?item ?itemLabel ?issn ?issnL ?publisherLabel ?countryLabel ?languageLabel ?inception ?ended WHERE {
+  // The inner limit is one row per item. Grouping collapses optional ISSNs and
+  // labels so a full page still has `limit` bindings and is treated as truncated.
+  return `SELECT ?item (SAMPLE(?preferred) AS ?itemLabel) (SAMPLE(?issn) AS ?issn) (SAMPLE(?issnL) AS ?issnL) (SAMPLE(?publisherLabel) AS ?publisherLabel) (SAMPLE(?countryLabel) AS ?countryLabel) (SAMPLE(?languageLabel) AS ?languageLabel) (SAMPLE(?inception) AS ?inception) (SAMPLE(?ended) AS ?ended) WHERE {
   {
     SELECT ?item WHERE {
       ?item wdt:P31 wd:${classId} .
@@ -669,15 +671,23 @@ export function wikidataSliceQuery({classId, low, high, limit}) {
     }
     LIMIT ${limit}
   }
-  OPTIONAL { ?item wdt:P236 ?issn . }
-  OPTIONAL { ?item wdt:P7363 ?issnL . }
-  OPTIONAL { ?item wdt:P123 ?publisher . }
-  OPTIONAL { ?item wdt:P495 ?country . }
-  OPTIONAL { ?item wdt:P407 ?language . }
-  OPTIONAL { ?item wdt:P571 ?inception . }
-  OPTIONAL { ?item wdt:P576 ?ended . }
-  SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul,fr,de,es,pt,it,nl,pl,ru,ja,zh,ar". }
-}`;
+  OPTIONAL { ?item rdfs:label ?en . FILTER(LANG(?en)="en") }
+  OPTIONAL { ?item rdfs:label ?label }
+  BIND(COALESCE(?en, ?label) AS ?preferred)
+  OPTIONAL { ?item wdt:P236 ?issn }
+  OPTIONAL { ?item wdt:P7363 ?issnL }
+  OPTIONAL { ?item wdt:P123 ?publisher . ?publisher rdfs:label ?publisherLabel . FILTER(LANG(?publisherLabel)="en") }
+  OPTIONAL { ?item wdt:P495 ?country . ?country rdfs:label ?countryLabel . FILTER(LANG(?countryLabel)="en") }
+  OPTIONAL { ?item wdt:P407 ?language . ?language rdfs:label ?languageLabel . FILTER(LANG(?languageLabel)="en") }
+  OPTIONAL { ?item wdt:P571 ?inception }
+  OPTIONAL { ?item wdt:P576 ?ended }
+}
+GROUP BY ?item`;
+}
+
+export function wikidataPageTruncated(payload, limit = WIKIDATA_PAGE_LIMIT) {
+  const bindings = payload?.results?.bindings;
+  return Array.isArray(bindings) && bindings.length >= limit;
 }
 
 function bindingValue(row, key) {
@@ -1126,7 +1136,8 @@ export async function runCatalogueIngest(options = {}) {
   }
 
   async function runWikidata() {
-    let state = readCheckpoint(db, 'wikidata') || {status: 'running', cursor: {classIndex: 0, stack: [{low: 1, high: QID_CEILING}], delayMs: 4000}, accepted: 0, skipped: 0, errors: 0, note: null};
+    let state = readCheckpoint(db, 'wikidata') || {status: 'running', cursor: {classIndex: 0, stack: [{low: 1, high: QID_CEILING}], delayMs: 8000}, accepted: 0, skipped: 0, errors: 0, note: null};
+    if (!state.cursor?.delayMs || state.cursor.delayMs < 8000) state.cursor.delayMs = 8000;
     if (['complete', 'blocked'].includes(state.status)) return;
     let rateStreak = 0;
     while (!past()) {
@@ -1166,8 +1177,9 @@ export async function runCatalogueIngest(options = {}) {
         state.accepted += counts.accepted;
         state.skipped += counts.skipped;
         rateStreak = 0;
+        if (state.note === 'rate limit') state.note = null;
         cursor.stack.pop();
-        if (records.length >= WIKIDATA_PAGE_LIMIT && range.high - range.low > 1) {
+        if (wikidataPageTruncated(value) && range.high - range.low > 1) {
           const mid = range.low + Math.floor((range.high - range.low) / 2);
           cursor.stack.push({low: mid, high: range.high}, {low: range.low, high: mid});
         }

@@ -86,10 +86,34 @@ function publisherPanel(){
  node.append(status,button);return node;
 }
 async function blocklistPage(root){
- const {items}=await api('blocklist');root.append(el('p','Blocks apply to the same protocol, normalized release title and exact size. Existing downloads and original files remain untouched. Removing an entry allows a fresh search to consider it again.','muted'));
- const table=el('table',undefined,'arr-table'),head=el('thead'),heading=el('tr'),body=el('tbody');for(const name of ['Release','Protocol','Size','Reason','Added','Actions'])heading.append(el('th',name));head.append(heading);table.append(head,body);
- for(const item of items){const row=el('tr'),actions=el('td'),remove=el('button','Remove block');remove.onclick=async()=>{remove.disabled=true;try{await api('blocklist/'+item.id,{method:'DELETE'});await render();}catch(error){$('message').textContent=error.message;remove.disabled=false;}};actions.append(remove);row.append(el('td',item.title),el('td',item.protocol),el('td',(item.size/1048576).toFixed(1)+' MiB'),el('td',item.note),el('td',displayTime(item.created_at)),actions);body.append(row);}
- if(items.length){root.append(table);enhanceTable(table);}else root.append(el('p','No blocked releases. Use Block release on a search result to add one.'));
+ const {items}=await api('blocklist');
+ const toolbar=el('div',undefined,'toolbar'),filter=el('select'),status=el('p'),host=el('div');
+ filter.setAttribute('aria-label','Blocklist filter');
+ for(const [value,text] of [['all','All'],['torrent','Torrent'],['usenet','Usenet']]){const option=el('option',text);option.value=value;filter.append(option);}
+ status.setAttribute('role','status');
+ toolbar.append(filter);
+ root.append(toolbar,el('p','Blocks apply to the same protocol, normalized release title and exact size. Existing downloads and original files remain untouched.','muted'),status,host);
+ const draw=()=>{
+  const shown=items.filter(item=>filter.value==='all'||item.protocol===filter.value);
+  host.replaceChildren();
+  status.textContent=shown.length+' blocklist '+(shown.length===1?'item':'items')+'.';
+  const table=el('table',undefined,'arr-table'),head=el('tr'),body=el('tbody');
+  for(const name of ['Magazine','Source title','Quality','Formats','Date','Actions'])head.append(el('th',name));
+  table.append(head,body);
+  for(const item of shown){
+   const row=el('tr'),actions=el('td'),remove=el('button','Remove');
+   remove.type='button';remove.setAttribute('aria-label','Remove block '+item.title);
+   remove.onclick=async()=>{remove.disabled=true;try{await api('blocklist/'+item.id,{method:'DELETE'});await render();}catch(error){$('message').textContent=error.message;remove.disabled=false;}};
+   actions.append(remove);
+   const format=(String(item.title).match(/\.(pdf|epub|cbz|cbr)\b/i)||[])[1];
+   row.append(el('td','Unknown magazine'),el('td',item.title),el('td','Unknown'),el('td',format?format.toUpperCase():'—'),el('td',displayTime(item.created_at)),actions);
+   body.append(row);
+  }
+  host.append(table);
+  if(!shown.length)host.append(el('p','No blocklist items.'));
+ };
+ filter.onchange=draw;
+ draw();
 }
 function blockRelease(item,node,onChanged=()=>{}){
  const dialog=el('dialog'),form=el('form'),reason=el('textarea'),label=el('label','Reason');reason.required=true;reason.maxLength=500;label.append(reason);const save=el('button','Block release','primary'),cancel=el('button','Cancel'),message=el('p');save.type='submit';cancel.type='button';cancel.onclick=()=>dialog.close();message.setAttribute('role','status');form.append(label,save,cancel,message);dialog.append(el('h2','Block this release?'),el('p',item.title),el('p','Future grabs with this protocol, title and size will be blocked. Existing torrents and files remain.'),form);dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal();

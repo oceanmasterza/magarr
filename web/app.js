@@ -742,7 +742,7 @@ function mountHeaderMenu(host){
  const menu=el('div',undefined,'header-actions');
  const button=el('button',undefined,'header-actions-button');
  button.type='button';
- button.setAttribute('aria-label','Menu Button');
+ button.setAttribute('aria-label','Application actions');
  button.setAttribute('aria-haspopup','menu');
  button.setAttribute('aria-expanded','false');
  button.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="currentColor"><circle cx="12" cy="8" r="3.2"/><path d="M5 19c.6-3.2 3.2-5 7-5s6.4 1.8 7 5"/></svg>';

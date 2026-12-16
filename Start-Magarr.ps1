@@ -3,6 +3,11 @@ $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
 . (Join-Path $PSScriptRoot 'scripts/Background-Process.ps1')
 if(!$CheckOnly){
+    $launchRoot=Get-MagarrLaunchRoot $PSScriptRoot
+    if(!(Test-MagarrSamePath $launchRoot $PSScriptRoot)){
+        & (Join-Path $launchRoot 'Start-Magarr.ps1') @PSBoundParameters
+        exit 0
+    }
     $service=Get-MagarrInstalledService $PSScriptRoot
     if($service){if($service.Status -eq 'Running'){Write-Output 'Magarr is already running as a Windows service. Open its configured local or LAN address.';exit 0};throw 'Start the installed Magarr service in Windows Services; no duplicate instance was launched.'}
     if(Get-MagarrBackgroundProcess $PSScriptRoot){throw 'The Magarr background process is already running.'}

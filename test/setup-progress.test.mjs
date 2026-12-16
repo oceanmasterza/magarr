@@ -176,6 +176,14 @@ test('an existing Magarr service upgrades its packaged folder and does not take 
   if($adopt.Mode -ne 'adopt'){throw ('adopt mode '+$adopt.Mode)}
   $upgrade=Get-MagarrInstallPlan -ApplicationRoot ($packaged+'\\') -ServiceImage (Image $packaged) -ServiceNames @('Magarr')
   if($upgrade.Mode -ne 'upgrade'){throw ('upgrade mode '+$upgrade.Mode)}
+  $fromCheckout=Get-MagarrLaunchRoot -ApplicationRoot $source -ServiceImage (Image $packaged) -ServiceNames @('Magarr')
+  if(!(Test-MagarrSamePath $fromCheckout $packaged)){throw ('checkout launch root '+$fromCheckout)}
+  $fromElsewhere=Get-MagarrLaunchRoot -ApplicationRoot $elsewhere -ServiceImage (Image $packaged) -ServiceNames @('Magarr')
+  if(!(Test-MagarrSamePath $fromElsewhere $packaged)){throw ('other launch root '+$fromElsewhere)}
+  $fromPackage=Get-MagarrLaunchRoot -ApplicationRoot ($packaged+'\\') -ServiceImage (Image $packaged) -ServiceNames @('Magarr')
+  if(!(Test-MagarrSamePath $fromPackage $packaged)){throw ('package launch root '+$fromPackage)}
+  $fromOwnedSource=Get-MagarrLaunchRoot -ApplicationRoot $source -ServiceImage (Image $source) -ServiceNames @('Magarr')
+  if(!(Test-MagarrSamePath $fromOwnedSource $source)){throw ('owned source launch root '+$fromOwnedSource)}
   $fresh=Get-MagarrInstallPlan -ApplicationRoot $elsewhere -ServiceImage '' -ServiceNames @()
   if($fresh.Mode -ne 'install'){throw ('install mode '+$fresh.Mode)}
   $foreign=Get-MagarrInstallPlan -ApplicationRoot $elsewhere -ServiceImage ((Image $packaged).Replace('ServiceHost.dll','Other.dll')) -ServiceNames @('Magarr')

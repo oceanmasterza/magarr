@@ -81,6 +81,19 @@ function Get-MagarrInstallPlan([string]$ApplicationRoot,[string]$ServiceImage,[s
     if(Test-MagarrPackagedInstall $serviceRoot){return [pscustomobject]@{Mode='adopt';ServiceRoot=$serviceRoot;ApplicationRoot=$app}}
     return [pscustomobject]@{Mode='conflict';ServiceRoot=$serviceRoot;ApplicationRoot=$app}
 }
+function Get-MagarrLaunchRoot([string]$ApplicationRoot,[string]$ServiceImage,[string[]]$ServiceNames) {
+    # Start opens the one registered installation. Setup still uses
+    # Assert-MagarrInstallTarget and will not register a second service.
+    $bound=@{}
+    if($PSBoundParameters.ContainsKey('ServiceImage')){$bound.ServiceImage=$ServiceImage}
+    if($PSBoundParameters.ContainsKey('ServiceNames')){$bound.ServiceNames=$ServiceNames}
+    $plan=Get-MagarrInstallPlan -ApplicationRoot $ApplicationRoot @bound
+    $app=ConvertTo-MagarrComparablePath $ApplicationRoot
+    $serviceRoot=ConvertTo-MagarrComparablePath $plan.ServiceRoot
+    if($plan.Mode -eq 'upgrade' -or (Test-MagarrSamePath $serviceRoot $app)){return $app}
+    if($serviceRoot -and -not (Test-MagarrSamePath $serviceRoot $app) -and $plan.Mode -in @('adopt','source-target','source-service')){return $serviceRoot}
+    return $app
+}
 function Get-MagarrInstalledService([string]$ApplicationRoot) {
     $name='Magarr'
     $registration=Join-Path $ApplicationRoot 'runtime/service-registration.json'
@@ -120,14 +133,18 @@ function Assert-MagarrInstallTarget([string]$ApplicationRoot,[string]$ServiceNam
     $services=@(Get-Service -Name 'Magarr*' -ErrorAction Stop | Where-Object {$_.Name -match '^Magarr(?:-|$)'})
     if($services.Count -and (!$owned -or $owned.Name -ne 'Magarr' -or $services.Count -ne 1)){
         $plan=Get-MagarrInstallPlan $ApplicationRoot
-        if($plan.Mode -eq 'source-service'){
-            throw ("A Magarr service is registered to another installation ("+$plan.ServiceRoot+"). That folder is a source checkout, so Setup will not replace it or register a second service. No service was changed.")
+        # Upgrade means this folder is the registered installation. Keep checking
+        # the port below. Any other folder must not become a second service.
+        if($plan.Mode -ne 'upgrade'){
+            if($plan.Mode -eq 'source-service'){
+                throw ("A Magarr service is registered to another installation ("+$plan.ServiceRoot+"). That folder is a source checkout, so Setup will not replace it or register a second service. No service was changed.")
+            }
+            if($plan.Mode -eq 'adopt'){
+                throw ("A Magarr service is registered to another installation ("+$plan.ServiceRoot+"). Upgrade that installation instead. No service was changed.")
+            }
+            $where=if($plan.ServiceRoot){' ('+$plan.ServiceRoot+')'}else{''}
+            throw ("A Magarr service is registered to another installation"+$where+". No service was changed. Upgrade its original installation instead.")
         }
-        if($plan.Mode -eq 'adopt'){
-            throw ("A Magarr service is registered to another installation ("+$plan.ServiceRoot+"). Upgrade that installation instead. No service was changed.")
-        }
-        $where=if($plan.ServiceRoot){' ('+$plan.ServiceRoot+')'}else{''}
-        throw ("A Magarr service is registered to another installation"+$where+". No service was changed. Upgrade its original installation instead.")
     }
     $settingsPath=Join-Path $ApplicationRoot 'runtime/settings.json'
     if(Test-Path -LiteralPath $settingsPath){

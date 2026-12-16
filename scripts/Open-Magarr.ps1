@@ -65,37 +65,66 @@ function Wait-MagarrReady([string]$Url, [int]$Seconds) {
     return (Test-MagarrHttpReady $Url)
 }
 
+function Start-UserMagarr {
+    # A live user process for this folder is already the app. Do not start another.
+    try { if (Get-MagarrBackgroundProcess $applicationRoot) { return } } catch {}
+    $background = Join-Path $applicationRoot 'scripts\Start-MagarrBackground.ps1'
+    if (!(Test-Path -LiteralPath $background)) {
+        throw "Magarr is installed at $applicationRoot but its start script is missing. No service was changed."
+    }
+    # Do not wait for the helper's service-owner probe. The caller watches HTTP.
+    $log = Join-Path $applicationRoot ('runtime\open-' + [guid]::NewGuid().ToString('N'))
+    $script:userStartLog = $log
+    $script:userStart = Start-Process -FilePath $windowsPowerShell -ArgumentList @(
+        '-NoProfile','-ExecutionPolicy','Bypass','-File',$background
+    ) -WorkingDirectory $applicationRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput ($log + '.stdout.log') -RedirectStandardError ($log + '.stderr.log')
+}
+
 function Start-MagarrIfNeeded {
     $service = Get-MagarrInstalledService $applicationRoot
-    if ($service) {
+    if ($service -and ($service.Status -eq 'Running' -or $service.Status -eq 'StartPending')) {
         if ($service.Status -ne 'Running') {
-            try {
-                Start-Service -Name $service.Name -ErrorAction Stop
-                $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(70))
-            }
-            catch {
-                throw ("Magarr Windows service '$($service.Name)' is installed but not running, and could not be started from this account.`n`nOpen services.msc, start '$($service.Name)', then try again.`n`n$($_.Exception.Message)")
-            }
+            try { $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(70)); return } catch { }
+        } else { return }
+    }
+    if ($service) {
+        try {
+            Start-Service -Name $service.Name -ErrorAction Stop
+            $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(70))
+            return
+        } catch {
+            # The service stays registered. This account cannot start it.
+            # Radarr's tray runs as the logged-in user instead of a second service.
         }
-        return
     }
-    if (!(Get-MagarrBackgroundProcess $applicationRoot)) {
-        & (Join-Path $PSScriptRoot 'Start-MagarrBackground.ps1')
-    }
+    Start-UserMagarr
 }
 
 try {
+    # Shortcuts in a source checkout open the one registered installation.
+    $launchRoot = Get-MagarrLaunchRoot $applicationRoot
+    if ($launchRoot) { $applicationRoot = $launchRoot }
     Start-MagarrIfNeeded
     $url = Get-MagarrUiUrl
     if (!(Wait-MagarrReady $url $ReadyTimeoutSeconds)) {
-        throw "Magarr did not become ready at $url within $ReadyTimeoutSeconds seconds. Check the Magarr Windows service status and setup log under .magarr-installer."
+        $detail = ''
+        if ($script:userStart -and $script:userStart.HasExited -and $script:userStart.ExitCode -ne 0 -and $script:userStartLog) {
+            foreach ($suffix in @('.stderr.log','.stdout.log')) {
+                $path = $script:userStartLog + $suffix
+                if (Test-Path -LiteralPath $path) { $detail = (Get-Content -LiteralPath $path -Raw -ErrorAction SilentlyContinue) }
+                if ($detail) { break }
+            }
+        }
+        throw ("Magarr did not become ready at $url within $ReadyTimeoutSeconds seconds. No service was changed. " + [string]$detail).Trim()
     }
     if (!$NoBrowser) {
         Start-Process $url
     }
     if ($AlsoTray) {
+        $trayScript = Join-Path $applicationRoot 'scripts\Start-MagarrTray.ps1'
+        if (!(Test-Path -LiteralPath $trayScript)) { $trayScript = Join-Path $PSScriptRoot 'Start-MagarrTray.ps1' }
         Start-Process -FilePath $windowsPowerShell -ArgumentList (
-            '-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $PSScriptRoot 'Start-MagarrTray.ps1') + '"'
+            '-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $trayScript + '"'
         ) -WorkingDirectory $applicationRoot -WindowStyle Hidden
     }
 }

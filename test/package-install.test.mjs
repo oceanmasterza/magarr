@@ -25,6 +25,28 @@ test('installer refuses unsafe paths, corrupt payloads and unmanaged file collis
  for(const name of ['../outside','runtime/api-token','library/issue.pdf','src/AUX.txt','src/a:stream','src/a.','src\\bad']){await writeFile(path.join(source,'source-manifest.json'),JSON.stringify({...manifest,files:[{...manifest.files[0],name}]}));await assert.rejects(installSourcePackage({source,target}),/path|allowlist/i);}
  await sourceAt(source,{'src/main.mjs':'good'});await mkdir(path.join(target,'src'),{recursive:true});await writeFile(path.join(target,'src/main.mjs'),'unmanaged');await assert.rejects(installSourcePackage({source,target}),/retained/);assert.equal(await readFile(path.join(target,'src/main.mjs'),'utf8'),'unmanaged');
 });
+test('upgrade replaces a modified packaged script and preserves user data',async()=>{
+ const {root,source,target}=await fixture();
+ await sourceAt(source,{'scripts/Background-Process.ps1':'packaged-v1','src/main.mjs':'app'});
+ await installSourcePackage({source,target});
+ await writeFile(path.join(target,'scripts/Background-Process.ps1'),'local edit of packaged script');
+ const protectedFiles=['runtime/settings.json','runtime/api-token','library/issue.pdf','downloads/magazines/original.pdf'];
+ for(const name of protectedFiles){await mkdir(path.dirname(path.join(target,name)),{recursive:true});await writeFile(path.join(target,name),'preserved '+name);}
+ const second=path.join(root,'second');
+ await sourceAt(second,{'scripts/Background-Process.ps1':'packaged-v2','src/main.mjs':'app'});
+ const upgraded=await installSourcePackage({source:second,target});
+ assert.equal(upgraded.upgraded,true);
+ assert.equal(await readFile(path.join(target,'scripts/Background-Process.ps1'),'utf8'),'packaged-v2');
+ for(const name of protectedFiles)assert.equal(await readFile(path.join(target,name),'utf8'),'preserved '+name);
+ const rolled=await rollbackPackage(target,path.basename(upgraded.transaction));
+ assert.equal(rolled.rolledBack,true);
+ assert.equal(await readFile(path.join(target,'scripts/Background-Process.ps1'),'utf8'),'local edit of packaged script');
+ for(const name of protectedFiles)assert.equal(await readFile(path.join(target,name),'utf8'),'preserved '+name);
+ const replaced=await installSourcePackage({source:second,target});
+ await writeFile(path.join(replaced.transaction,'before/scripts/Background-Process.ps1'),'tampered');
+ await assert.rejects(rollbackPackage(target,path.basename(replaced.transaction)),/checksum/);
+ assert.equal(await readFile(path.join(target,'scripts/Background-Process.ps1'),'utf8'),'packaged-v2');
+});
 test('installer refuses linked content in destination ancestors',async()=>{
  const {root,source,target}=await fixture();await sourceAt(source,{'src/main.mjs':'good'});await mkdir(target);const elsewhere=path.join(root,'elsewhere');await mkdir(elsewhere);await symlink(elsewhere,path.join(target,'src'),'junction');await assert.rejects(installSourcePackage({source,target}),/Linked/);await assert.rejects(access(path.join(elsewhere,'main.mjs')));
 });

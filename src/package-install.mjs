@@ -52,19 +52,27 @@ export async function installSourcePackage({source,target,afterWrite}){
   const previous=await receiptAt(state),owned=new Map((previous?.files||[]).map(f=>[f.name.toLowerCase(),f]));
   for(const file of manifest.files){const old=owned.get(file.name.toLowerCase());if(old&&old.name!==file.name)throw Error('Case-only package renames require an explicit migration');}
   const allNames=[...new Set([...(previous?.files||[]).map(f=>f.name),...manifest.files.map(f=>f.name)])];
-  const before=new Map();
-  for(const name of allNames){const file=path.join(target,name);await noLinks(file);const bytes=await bytesOrNull(file),record=owned.get(name.toLowerCase());
-   if(bytes&&(!record||hash(bytes)!==record.sha256))throw Error('Existing or modified application file retained: '+name);
+  const before=new Map(),beforeHashes={},retain=new Set();
+  // Radarr's update mirror overwrites application files and leaves AppData alone.
+  // A receipt marks an upgrade: replace every packaged file, even when a script
+  // was edited after install. A first install still refuses an existing file.
+  // Files this package does not ship are deleted only when they still match the
+  // receipt. A modified copy is kept, same as uninstall, and is not user data
+  // (library, downloads and runtime state are outside the manifest allowlist).
+  for(const name of allNames){const file=path.join(target,name);await noLinks(file);const bytes=await bytesOrNull(file),record=owned.get(name.toLowerCase()),packaged=payload.has(name);
+   if(bytes&&!previous)throw Error('Existing or modified application file retained: '+name);
+   if(bytes&&previous&&!packaged&&(!record||hash(bytes)!==record.sha256))retain.add(name);
+   if(bytes)beforeHashes[name]=hash(bytes);
    before.set(name,bytes);
   }
   const transaction=path.join(state,'transaction-'+randomUUID());await mkdir(transaction);
   // Durable rollback material is retained, including files removed by an upgrade.
   for(const [name,bytes]of before)if(bytes){const file=path.join(transaction,'before',name);await mkdir(path.dirname(file),{recursive:true});await writeFile(file,bytes,{flag:'wx'});}
-  await writeFile(path.join(transaction,'plan.json'),JSON.stringify({previous,manifest,files:allNames,beforePresent:[...before].filter(([,bytes])=>bytes!==null).map(([name])=>name)},null,2),{flag:'wx'});
+  await writeFile(path.join(transaction,'plan.json'),JSON.stringify({previous,manifest,files:allNames,beforePresent:[...before].filter(([,bytes])=>bytes!==null).map(([name])=>name),beforeHashes},null,2),{flag:'wx'});
   const changed=[];
   async function replace(name,bytes){const file=path.join(target,name);await noLinks(file);if(bytes===null){if(await bytesOrNull(file))await unlink(file);return;}await mkdir(path.dirname(file),{recursive:true});const temp=file+'.install-'+randomUUID();await writeFile(temp,bytes,{flag:'wx'});await rename(temp,file);}
   try{
-   for(const name of allNames){changed.push(name);await replace(name,payload.get(name)??null);if(afterWrite)await afterWrite(name);}
+   for(const name of allNames){if(retain.has(name))continue;changed.push(name);await replace(name,payload.get(name)??null);if(afterWrite)await afterWrite(name);}
    const temp=path.join(state,'receipt-'+randomUUID()+'.json');await writeFile(temp,JSON.stringify(manifest,null,2),{flag:'wx'});await rename(temp,path.join(state,'receipt.json'));
   }catch(error){
    const failures=[];for(const name of changed.reverse())try{await replace(name,before.get(name));}catch{failures.push(name);}
@@ -87,11 +95,13 @@ export async function rollbackPackage(target,transactionName){
   const current=await receiptAt(state);
   if(JSON.stringify(current)!==JSON.stringify(plan.manifest)||!Array.isArray(plan.beforePresent))throw Error('Rollback does not match the installed package');
   const names=[...new Set([...(plan.previous?.files||[]).map(f=>f.name),...plan.manifest.files.map(f=>f.name)])],old=new Map((plan.previous?.files||[]).map(f=>[f.name,f])),installed=new Map(plan.manifest.files.map(f=>[f.name,f]));
-  if(plan.beforePresent.some(n=>!old.has(n)))throw Error('Invalid rollback source inventory');
+  if(plan.beforePresent.some(n=>!old.has(n)&&!installed.has(n)))throw Error('Invalid rollback source inventory');
   const restore=new Map();
   // Verify both the backup and every current destination before restoring any file.
-  for(const name of names){const file=path.join(target,name);await noLinks(file);const bytes=await bytesOrNull(file);if(bytes&&hash(bytes)!==installed.get(name)?.sha256)throw Error('Modified file retained during rollback: '+name);
-   if(plan.beforePresent.includes(name)){const backup=path.join(transaction,'before',name);await noLinks(backup);const original=await readFile(backup);if(hash(original)!==old.get(name).sha256)throw Error('Rollback checksum mismatch');restore.set(name,original);}else restore.set(name,null);
+  // beforeHashes records the bytes actually replaced, including a packaged script
+  // that no longer matched the previous receipt. Older plans only stored receipt hashes.
+  for(const name of names){const file=path.join(target,name);await noLinks(file);const bytes=await bytesOrNull(file);if(bytes&&installed.has(name)&&hash(bytes)!==installed.get(name).sha256)throw Error('Modified file retained during rollback: '+name);
+   if(plan.beforePresent.includes(name)){const backup=path.join(transaction,'before',name);await noLinks(backup);const original=await readFile(backup);const expected=plan.beforeHashes?.[name]??old.get(name)?.sha256;if(hash(original)!==expected)throw Error('Rollback checksum mismatch');restore.set(name,original);}else restore.set(name,null);
   }
   for(const [name,bytes]of restore){const file=path.join(target,name);if(bytes===null){if(await bytesOrNull(file))await unlink(file);}else{await mkdir(path.dirname(file),{recursive:true});const temp=file+'.restore-'+randomUUID();await writeFile(temp,bytes,{flag:'wx'});await rename(temp,file);}}
   if(plan.previous){const temp=path.join(state,'receipt-'+randomUUID()+'.json');await writeFile(temp,JSON.stringify(plan.previous,null,2),{flag:'wx'});await rename(temp,path.join(state,'receipt.json'));}else await unlink(path.join(state,'receipt.json'));

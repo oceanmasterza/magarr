@@ -2,6 +2,11 @@ param([string]$PdfInfo)
 $ErrorActionPreference='Stop'
 $applicationRoot=Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'Background-Process.ps1')
+$launchRoot=Get-MagarrLaunchRoot $applicationRoot
+if(!(Test-MagarrSamePath $launchRoot $applicationRoot)){
+    & (Join-Path $launchRoot 'scripts\Start-MagarrBackground.ps1') @PSBoundParameters
+    exit 0
+}
 $service=Get-MagarrInstalledService $applicationRoot
 if($service -and ($service.Status -eq 'Running' -or $service.Status -eq 'StartPending')){Write-Output 'Magarr is already running as a Windows service.';exit 0}
 # Radarr runs as the logged-in user, which is what can read a user rclone mount.

@@ -26,6 +26,14 @@ public static extern int SetCurrentProcessExplicitAppUserModelID(string appID);
 # Same host identity Sonarr uses for its tray process. This process has no taskbar window.
 [void][Magarr.Taskbar]::SetCurrentProcessExplicitAppUserModelID('Media.Magarr')
 . (Join-Path $script:trayScriptRoot 'Background-Process.ps1')
+$launchRoot=Get-MagarrLaunchRoot $script:trayApplicationRoot
+if(!(Test-MagarrSamePath $launchRoot $script:trayApplicationRoot)){
+    $otherTray=Join-Path $launchRoot 'scripts\Start-MagarrTray.ps1'
+    if(Test-Path -LiteralPath $otherTray){
+        Start-Process -FilePath $windowsPowerShell -ArgumentList ('-NoProfile -STA -ExecutionPolicy Bypass -File "'+$otherTray+'" -TrayProcess') -WorkingDirectory $launchRoot -WindowStyle Hidden
+    }
+    return
+}
 $digest=[System.Security.Cryptography.SHA256]::Create()
 try{$key=([BitConverter]::ToString($digest.ComputeHash([Text.Encoding]::UTF8.GetBytes($script:trayApplicationRoot.ToLowerInvariant())))).Replace('-','')}finally{$digest.Dispose()}
 $mutex=New-Object System.Threading.Mutex($false,('Local\MagarrTray-'+$key))

@@ -898,7 +898,7 @@ async function publicationDetails(root){
 async function editableSettings(section){
  const pageHost=$('content'),pageSequence=renderSequence;
  if(section==='media'){await renderMediaManagement(pageHost,api);return;}
- const data=await api('ui-settings');if(view!=='settings'||settingsPage!==section)return;const kind=['clients','indexers'].includes(section)?'connections':'settings',record=data[kind],document=structuredClone(record.document),panel=card(kind==='settings'?'Configuration':'Connections','Saved changes apply after restarting Magarr. Existing jobs and original files are retained.'),form=el('form'),inputs=[],credentialInputs=[];
+ const data=await api('ui-settings');if(view!=='settings'||settingsPage!==section)return;const kind=['clients','indexers'].includes(section)?'connections':'settings',record=data[kind],document=structuredClone(record.document),panel=card(kind==='settings'?'General':'Connections','Saved changes apply after restarting Magarr. Existing jobs and original files are retained.'),form=el('form'),inputs=[],credentialInputs=[];
  const field=(parent,key,label,value,type='text')=>{const l=el('label',label),input=el('input');input.type=type;input.value=value??'';l.append(input);parent.append(l);return input;};
  if(kind==='settings'){
   for(const [key,label] of [['port','Port'],['pdfinfo','PDF inspector path'],['rarInspector','UnRAR inspector path (blank uses installed WinRAR)']]){const input=field(form,key,label,document[key]??data.effective[key],key==='port'?'number':'text');inputs.push(()=>{if(input.value.trim())document[key]=key==='port'?Number(input.value):input.value.trim();else delete document[key];});}

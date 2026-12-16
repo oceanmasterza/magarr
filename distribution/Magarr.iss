@@ -39,7 +39,7 @@ Source: "{#PayloadDir}\scripts\Background-Process.ps1"; Flags: dontcopy
 Source: "{#PayloadDir}\*"; DestDir: "{tmp}\magarr-payload"; Flags: recursesubdirs createallsubdirs deleteafterinstall
 
 [Tasks]
-Name: "service"; Description: "Run Magarr as a Windows service (recommended)"; GroupDescription: "How Magarr runs:"; Flags: checkedonce
+Name: "service"; Description: "Run Magarr as a Windows Service (recommended)"; GroupDescription: "How Magarr runs:"; Flags: checkedonce
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: checkedonce
 Name: "launchui"; Description: "Open Magarr in your browser when setup finishes"; GroupDescription: "When setup finishes:"; Flags: checkedonce
 Name: "telegram"; Description: "Install Telegram support (downloads a private Python runtime - can take several minutes)"; GroupDescription: "Optional features:"; Flags: unchecked

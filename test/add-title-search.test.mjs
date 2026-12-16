@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {DatabaseSync} from 'node:sqlite';
+import {fileURLToPath} from 'node:url';
 import {MagazineCatalogue} from '../src/magazine-catalogue.mjs';
 import {AddTitleSearch, addTitleResultLimit} from '../src/add-title-search.mjs';
 import {groupReleaseTitles} from '../src/release-title-group.mjs';
@@ -16,6 +18,10 @@ function catalogue() {
 
 function title(id, name, updatedAt = '2024-01-01T00:00:00.000Z') {
   return {id, title: name, tier: 'current', source: 'test', updatedAt};
+}
+
+function searchWith(options = {}) {
+  return new AddTitleSearch({fetchCatalogue: async () => { throw new Error('catalogue_offline'); }, ...options});
 }
 
 const disabledProviders = () => {
@@ -51,19 +57,19 @@ test('local catalogue titles are returned even when Pocketmags has one unrelated
     store.upsertTitle(title('bird', 'Bird Watching', '2024-04-01T00:00:00.000Z'));
     assert.deepEqual(store.searchTitles('flower').map(row => row.title), ['The Flower Arranger']);
     let retailCalls = 0;
-    const search = new AddTitleSearch({
+    const search = searchWith({
       catalogue: store,
       readMainstream: async () => ({publications: [{id: 'seed-flower', document: {title: 'Flower Seed Monthly'}}, {id: 'seed-bird', document: {title: 'Bird Watching'}}]}),
       metadata: {list: kind => kind === 'publication' ? [{id: 'lib-flower', document: {title: 'Wedding Flowers Magazine', aliases: []}}, {id: 'lib-other', document: {title: 'Garden Weekly'}}] : []},
       publicationDiscovery: {search: async () => { retailCalls++; return {items: [{id: 'pocket-bird', title: 'Bird Weekly', source: 'Pocketmags', sourceUrl: 'https://pocketmags.com/bird'}]}; }},
       search: {discoverReleases: async () => ({releases: [], errors: [], skipped: ['Prowlarr', 'Newznab']})},
     });
-    const found = await search.search({query: 'flower'});
+    const found = await search.search({query: 'flower', more: true});
     assert.equal(retailCalls, 1);
-    assert.deepEqual(found.items.map(item => item.title), ['Wedding Flowers Magazine', 'The Flower Arranger', 'Flower Seed Monthly']);
-    assert.equal(found.items[0].source, 'Local catalogue');
+    assert.deepEqual(found.items.map(item => item.title), ['Flower Seed Monthly', 'Wedding Flowers Magazine', 'The Flower Arranger']);
+    assert.equal(found.items[0].source, 'Mainstream catalogue');
     assert.equal(found.items[1].source, 'Local catalogue');
-    assert.equal(found.items[2].source, 'Mainstream catalogue');
+    assert.equal(found.items[2].source, 'Local catalogue');
     assert.equal(found.items.some(item => item.title === 'Bird Weekly' || item.title === 'Bird Watching'), false);
     assert.equal(found.sources.find(source => source.name === 'ISSN Portal').status, 'skipped');
     assert.equal(found.sources.find(source => source.name === 'Indexers').status, 'skipped');
@@ -75,7 +81,7 @@ test('one Pocketmags row does not replace the rest of the local flower matches',
   try {
     store.upsertTitle(title('arranger', 'The Flower Arranger'));
     store.upsertTitle(title('wedding', 'Wedding Flowers Magazine', '2024-05-01T00:00:00.000Z'));
-    const search = new AddTitleSearch({
+    const search = searchWith({
       catalogue: store,
       publicationDiscovery: {search: async () => ({items: [{id: 'pocket-one', title: 'Pocket Flower Journal', source: 'Pocketmags', sourceUrl: 'https://pocketmags.com/pocket-flower'}]})},
       search: {discoverReleases: async () => ({
@@ -89,7 +95,7 @@ test('one Pocketmags row does not replace the rest of the local flower matches',
         skipped: [],
       })},
     });
-    const found = await search.search({query: 'flower'});
+    const found = await search.search({query: 'flower', more: true});
     const titles = found.items.map(item => item.title);
     assert.ok(titles.indexOf('The Flower Arranger') < titles.indexOf('Aaa Flower Magazine'));
     assert.ok(titles.includes('Wedding Flowers Magazine'));
@@ -107,11 +113,11 @@ test('a broad local query is not stopped at 50 titles', async () => {
   const {db, store} = catalogue();
   try {
     for (let index = 0; index < 60; index++) store.upsertTitle(title('flower-' + index, 'Flower Title ' + index, '2024-01-01T00:00:00.000Z'));
-    const search = new AddTitleSearch({
+    const search = searchWith({
       catalogue: store,
       publicationDiscovery: {search: async () => ({items: [{id: 'pocket-bird', title: 'Bird Weekly', source: 'Pocketmags'}]})},
     });
-    const found = await search.search({query: 'flower'});
+    const found = await search.search({query: 'flower', more: true});
     assert.equal(found.items.length, 60);
     assert.equal(found.limited, false);
     assert.ok(found.items.length < addTitleResultLimit);
@@ -126,7 +132,7 @@ test('disabled providers are not called and a cached remote hit is not fetched a
   const calls = {retail: 0, indexers: 0, archive: 0};
   try {
     store.upsertTitle(title('arranger', 'The Flower Arranger'));
-    const search = new AddTitleSearch({
+    const search = searchWith({
       catalogue: store,
       metadataCache: cache,
       clock: () => now,
@@ -140,7 +146,7 @@ test('disabled providers are not called and a cached remote hit is not fetched a
       search: {discoverReleases: async () => { calls.indexers++; return {releases: [{title: 'Indexer Flower Annual 2024 pdf'}], errors: [], skipped: []}; }},
       telegram: off.telegram,
     });
-    const first = await search.search({query: 'flower'});
+    const first = await search.search({query: 'flower', more: true});
     assert.equal(calls.retail, 1);
     assert.equal(calls.indexers, 1);
     assert.equal(calls.archive, 1);
@@ -154,7 +160,7 @@ test('disabled providers are not called and a cached remote hit is not fetched a
     assert.ok(first.items.some(item => item.title === 'Flower Grower Weekly' && item.source === 'Internet Archive'));
     store.upsertTitle(title('late', 'Late Flower Review', '2025-01-01T00:00:00.000Z'));
     now += 20 * 24 * 3600 * 1000;
-    const second = await search.search({query: 'flower'});
+    const second = await search.search({query: 'flower', more: true});
     assert.equal(calls.retail, 1);
     assert.equal(calls.indexers, 1);
     assert.equal(calls.archive, 1);
@@ -166,10 +172,123 @@ test('disabled providers are not called and a cached remote hit is not fetched a
   }
 });
 
+const mainstreamFile = fileURLToPath(new URL('../site/catalogue/mainstream-v1.json', import.meta.url));
+
+test('the first add-new pass is only the mainstream catalogue and More merges the other sources', async () => {
+  const document = JSON.parse(await readFile(mainstreamFile, 'utf8'));
+  assert.equal(document.publications.length, 6);
+  assert.equal(document.issues.length, 219);
+  let fileReads = 0;
+  let retailCalls = 0;
+  let indexerCalls = 0;
+  let wikidataCalls = 0;
+  const remote = await new AddTitleSearch({
+    fetchCatalogue: async url => {
+      assert.equal(String(url), 'https://magarr.media/catalogue/v1/search?q=gamer');
+      return {ok: true, json: async () => ({query: 'gamer', total: 2, items: [{id: 'bird', title: 'Bird Weekly', publisher: 'Elsewhere', source: 'mainstream'}, {id: 'pc-gamer', title: 'PC Gamer', publisher: 'Future', source: 'mainstream'}]})};
+    },
+    readMainstream: async () => { fileReads++; return {publications: []}; },
+    publicationDiscovery: {search: async () => { retailCalls++; return {items: []}; }},
+    search: {discoverReleases: async () => { indexerCalls++; return {releases: [], errors: [], skipped: []}; }},
+    magazineIdentity: {search: async () => { wikidataCalls++; return {items: []}; }},
+  }).search({query: 'gamer'});
+  assert.equal(fileReads, 0);
+  assert.equal(retailCalls, 0);
+  assert.equal(indexerCalls, 0);
+  assert.equal(wikidataCalls, 0);
+  assert.equal(remote.pass, 'mainstream');
+  assert.equal(remote.more, true);
+  assert.equal(remote.sources[0].origin, 'catalogue-api');
+  assert.deepEqual(remote.items.map(item => ({id: item.id, title: item.title, source: item.source, publisher: item.publisher})), [{id: 'pc-gamer', title: 'PC Gamer', source: 'Mainstream catalogue', publisher: 'Future'}]);
+  const ten = await new AddTitleSearch({
+    fetchCatalogue: async () => ({ok: true, json: async () => ({query: 'gamer', total: 10, items: Array.from({length: 10}, (_, index) => ({id: 'g' + index, title: 'Gamer Title ' + index, publisher: 'Future', source: 'mainstream'}))})}),
+    publicationDiscovery: {search: async () => { retailCalls++; return {items: []}; }},
+  }).search({query: 'gamer'});
+  assert.equal(ten.items.length, 10);
+  assert.equal(ten.more, true);
+  assert.equal(retailCalls, 0);
+  const emptyApi = await new AddTitleSearch({
+    fetchCatalogue: async () => ({ok: true, json: async () => ({query: 'gamer', total: 0, items: []})}),
+    readMainstream: async () => { fileReads++; return readFile(mainstreamFile, 'utf8'); },
+  }).search({query: 'gamer'});
+  assert.equal(fileReads, 0);
+  assert.deepEqual(emptyApi.items, []);
+  assert.equal(emptyApi.more, true);
+  const off = disabledProviders();
+  const fallback = new AddTitleSearch({
+    fetchCatalogue: async url => { assert.match(String(url), /^https:\/\/magarr\.media\/catalogue\/v1\/search\?q=/); const error = new Error('catalogue_offline'); error.code = 'catalogue_offline'; throw error; },
+    readMainstream: () => { fileReads++; return readFile(mainstreamFile, 'utf8'); },
+    publicationDiscovery: {search: async () => { retailCalls++; return {items: []}; }},
+    search: {discoverReleases: async () => { indexerCalls++; return {releases: [], errors: [], skipped: []}; }},
+    magazineIdentity: {search: async () => { wikidataCalls++; return {items: []}; }},
+    discoveryProviders: off.providers,
+    telegram: off.telegram,
+  });
+  const gamer = await fallback.search({query: 'gamer'});
+  const scientist = await fallback.search({query: 'scientist'});
+  const flower = await fallback.search({query: 'flower'});
+  assert.equal(retailCalls, 0);
+  assert.equal(indexerCalls, 0);
+  assert.equal(wikidataCalls, 0);
+  assert.equal(off.calls.archive, 0);
+  assert.equal(off.calls.optional, 0);
+  assert.equal(off.calls.irc, 0);
+  assert.equal(off.calls.telegram, 0);
+  assert.equal(gamer.pass, 'mainstream');
+  assert.equal(gamer.more, true);
+  assert.equal(gamer.sources[0].origin, 'local-file');
+  assert.deepEqual(gamer.items.map(item => ({title: item.title, source: item.source, publisher: item.publisher})), [{title: 'PC Gamer', source: 'Mainstream catalogue', publisher: 'Future'}]);
+  assert.deepEqual(scientist.items.map(item => ({title: item.title, source: item.source})), [{title: 'New Scientist', source: 'Mainstream catalogue'}]);
+  assert.deepEqual(flower.items, []);
+  assert.equal(flower.more, true);
+  assert.equal(flower.sources.length, 1);
+  assert.equal(flower.sources[0].returned, 0);
+  assert.ok(gamer.items.every(item => document.publications.some(row => row.document.title === item.title)));
+  const {db, store} = catalogue();
+  try {
+    store.upsertTitle(title('local-gamer', 'PC Gamer', '2026-01-01T00:00:00.000Z'));
+    store.upsertTitle(title('retro-gamer', 'Retro Gamer Magazine', '2026-02-01T00:00:00.000Z'));
+    store.upsertTitle(title('pressed', 'Pressed Flower Review'));
+    const widened = new AddTitleSearch({
+      catalogue: store,
+      fetchCatalogue: async () => { throw new Error('catalogue_offline'); },
+      readMainstream: () => readFile(mainstreamFile, 'utf8'),
+      metadata: {list: kind => kind === 'publication' ? [{id: 'lib-flower', document: {title: 'Pressed Flower Review', aliases: []}}] : []},
+      publicationDiscovery: {search: async () => { retailCalls++; return {items: [{id: 'pocket-flower', title: 'Pocket Flower Journal', source: 'Pocketmags', sourceUrl: 'https://pocketmags.com/pocket-flower'}, {id: 'pocket-bird', title: 'Bird Weekly', source: 'Pocketmags', sourceUrl: 'https://pocketmags.com/bird'}]}; }},
+      search: {discoverReleases: async () => { indexerCalls++; return {releases: [{title: 'Rare Flowers Quarterly Issue 9 pdf'}], errors: [], skipped: []}; }},
+      magazineIdentity: {search: async () => { wikidataCalls++; return {items: []}; }},
+      discoveryProviders: off.providers,
+      telegram: off.telegram,
+    });
+    const quiet = await widened.search({query: 'flower'});
+    assert.equal(retailCalls, 0);
+    assert.deepEqual(quiet.items, []);
+    const opened = await widened.search({query: 'flower', more: true});
+    assert.equal(retailCalls, 1);
+    assert.equal(indexerCalls, 1);
+    assert.equal(wikidataCalls, 1);
+    assert.equal(opened.pass, 'more');
+    assert.equal(opened.more, false);
+    assert.equal(opened.items.some(item => item.source === 'Mainstream catalogue'), false);
+    assert.ok(opened.items.some(item => item.title === 'Pocket Flower Journal' && item.source === 'Pocketmags'));
+    assert.ok(opened.items.some(item => item.title === 'Rare Flowers Quarterly' && item.source === 'Indexers'));
+    assert.ok(opened.items.some(item => item.title === 'Pressed Flower Review'));
+    assert.equal(opened.items.some(item => item.title === 'Bird Weekly'), false);
+    const gamerMore = await widened.search({query: 'gamer', more: true});
+    assert.equal(gamerMore.items[0].title, 'PC Gamer');
+    assert.equal(gamerMore.items[0].source, 'Mainstream catalogue');
+    assert.equal(gamerMore.items.filter(item => item.title === 'PC Gamer').length, 1);
+    assert.ok(gamerMore.items.some(item => item.title === 'Retro Gamer Magazine' && item.source === 'Local catalogue'));
+    assert.equal(gamerMore.items.some(item => item.title === 'Bird Weekly'), false);
+    assert.equal(gamerMore.sources.find(source => source.name === 'ISSN Portal').status, 'skipped');
+    assert.equal(gamerMore.sources.find(source => source.name === 'Internet Archive').status, 'skipped');
+  } finally { db.close(); }
+});
+
 test('unconfigured discovery providers are skipped entirely', async () => {
   const off = disabledProviders();
-  const search = new AddTitleSearch({discoveryProviders: off.providers, telegram: off.telegram});
-  const found = await search.search({query: 'flower'});
+  const search = searchWith({discoveryProviders: off.providers, telegram: off.telegram});
+  const found = await search.search({query: 'flower', more: true});
   assert.equal(off.calls.archive, 0);
   assert.equal(off.calls.optional, 0);
   assert.equal(off.calls.irc, 0);
@@ -183,12 +302,12 @@ test('a grouped indexer title can be prepared without downloading the release', 
   const {db, store} = catalogue();
   try {
     store.upsertTitle(title('arranger', 'The Flower Arranger'));
-    const search = new AddTitleSearch({
+    const search = searchWith({
       catalogue: store,
       publicationDiscovery: {search: async () => ({items: []})},
       search: {discoverReleases: async () => ({releases: [{title: 'The Flower Arranger January 2020 pdf'}], errors: [], skipped: []})},
     });
-    const found = await search.search({query: 'flower'});
+    const found = await search.search({query: 'flower', more: true});
     const local = found.items.find(item => item.source === 'Local catalogue');
     const add = new MagazineAdd({
       discovery: search,

@@ -4,6 +4,7 @@ import {groupReleaseTitles, normalizeTitle, titleMatchesQuery} from './release-t
 
 const fail = (status, code) => Object.assign(Error(code), {status, code});
 export const addTitleResultLimit = 500;
+const catalogueSearchUrl = 'https://magarr.media/catalogue/v1/search';
 const clean = (value, max = 300) => typeof value === 'string' ? value.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max) : '';
 
 function stableId(prefix, value) {
@@ -66,8 +67,8 @@ function settleWithin(jobs, ms) {
 }
 
 export class AddTitleSearch {
-  constructor({catalogue = null, readMainstream = null, metadata = null, publicationDiscovery = null, magazineIdentity = null, discoveryProviders = null, search = null, telegram = null, metadataCache = null, clock = Date.now, budgetMs = 11000} = {}) {
-    Object.assign(this, {catalogue, readMainstream, metadata, publicationDiscovery, magazineIdentity, discoveryProviders, telegram, metadataCache, clock, budgetMs});
+  constructor({catalogue = null, readMainstream = null, fetchCatalogue = null, metadata = null, publicationDiscovery = null, magazineIdentity = null, discoveryProviders = null, search = null, telegram = null, metadataCache = null, clock = Date.now, budgetMs = 11000, catalogueTimeoutMs = 2500} = {}) {
+    Object.assign(this, {catalogue, readMainstream, fetchCatalogue, metadata, publicationDiscovery, magazineIdentity, discoveryProviders, telegram, metadataCache, clock, budgetMs, catalogueTimeoutMs});
     this.releaseSearch = search;
   }
 
@@ -101,8 +102,43 @@ export class AddTitleSearch {
     }
   }
 
-  async mainstream(query) {
-    if (typeof this.readMainstream !== 'function') return {items: [], source: {name: 'Mainstream catalogue', status: 'skipped', returned: 0}};
+  catalogueId(row, title) {
+    const id = typeof row?.id === 'string' ? row.id.trim() : '';
+    if (id && id.length <= 150 && !/[\u0000-\u001f]/.test(id)) return id;
+    return stableId('main', id || title);
+  }
+
+  async remoteCatalogue(query) {
+    const fetchCatalogue = this.fetchCatalogue || globalThis.fetch;
+    if (typeof fetchCatalogue !== 'function') return null;
+    try {
+      const endpoint = new URL(catalogueSearchUrl);
+      endpoint.searchParams.set('q', query.trim());
+      const response = await fetchCatalogue(endpoint, {redirect: 'error', signal: AbortSignal.timeout(this.catalogueTimeoutMs)});
+      if (!response || response.ok !== true || typeof response.json !== 'function') return null;
+      const document = await response.json();
+      if (!document || !Array.isArray(document.items)) return null;
+      const items = [];
+      for (const row of document.items) {
+        if (!row || typeof row !== 'object') continue;
+        if (row.source && row.source !== 'mainstream') continue;
+        const title = row.title;
+        if (!titleMatchesQuery(title, query)) continue;
+        const item = candidate('Mainstream catalogue', this.catalogueId(row, title), title, {
+          publisher: row.publisher,
+          recordType: 'catalogue-title',
+          coverage: 'Magarr mainstream catalogue.',
+        });
+        if (item) items.push(item);
+      }
+      return {items, source: {name: 'Mainstream catalogue', status: 'responded', returned: items.length, origin: 'catalogue-api'}};
+    } catch {
+      return null;
+    }
+  }
+
+  async mainstreamFile(query) {
+    if (typeof this.readMainstream !== 'function') return {items: [], source: {name: 'Mainstream catalogue', status: 'skipped', returned: 0, origin: 'local-file'}};
     try {
       const loaded = await this.readMainstream();
       const document = typeof loaded === 'string' ? JSON.parse(loaded) : loaded;
@@ -120,10 +156,32 @@ export class AddTitleSearch {
         });
         if (item) items.push(item);
       }
-      return {items, source: {name: 'Mainstream catalogue', status: 'responded', returned: items.length}};
+      return {items, source: {name: 'Mainstream catalogue', status: 'responded', returned: items.length, origin: 'local-file'}};
     } catch {
-      return {items: [], source: {name: 'Mainstream catalogue', status: 'failed', returned: 0}};
+      return {items: [], source: {name: 'Mainstream catalogue', status: 'failed', returned: 0, origin: 'local-file'}};
     }
+  }
+
+  async mainstream(query) {
+    const remote = await this.remoteCatalogue(query);
+    if (remote) return remote;
+    return this.mainstreamFile(query);
+  }
+
+  mainstreamResponse(query, mainstream) {
+    return {
+      query: query.trim(),
+      pass: 'mainstream',
+      more: true,
+      items: mainstream.items.slice(0, addTitleResultLimit),
+      sources: [mainstream.source],
+      errors: mainstream.source.status === 'failed' ? [{source: 'Mainstream catalogue', code: 'catalogue_unavailable'}] : [],
+      partialFailure: mainstream.source.status === 'failed',
+      limited: mainstream.items.length > addTitleResultLimit,
+      cached: false,
+      checkedAt: new Date(this.clock()).toISOString(),
+      coverage: 'Mainstream catalogue. Choose More to search the local catalogue, library, and configured sources. This search does not download magazine files.',
+    };
   }
 
   library(query) {
@@ -225,17 +283,17 @@ export class AddTitleSearch {
     }
   }
 
-  async search({query} = {}) {
+  async search({query, more = false} = {}) {
     if (typeof query !== 'string' || query.trim().length < 2 || query.length > 100 || /[\u0000-\u001f]/.test(query) || normalizeTitle(query).length < 2) throw fail(400, 'invalid_publication_query');
     const key = normalizeTitle(query);
+    if (more !== true) return this.mainstreamResponse(query, await this.mainstream(query));
     const buckets = [];
     const sources = [];
     const errors = [];
+    const mainstreamPromise = this.mainstream(query);
     const local = this.localCatalogue(query);
-    const mainstream = await this.mainstream(query);
     const library = this.library(query);
     const telegramIndex = this.telegramIndex(query);
-    buckets.push(local.items, mainstream.items, library.items, telegramIndex.items);
     const jobs = [];
     const slot = (name, fn) => {
       const job = {name, done: false, value: null};
@@ -256,7 +314,10 @@ export class AddTitleSearch {
       : null;
     const progressive = [];
     const discoveryJob = this.discoveryProviders ? slot('discovery', () => this.discoveryChain(query, key, progressive)) : null;
-    await settleWithin(jobs, this.budgetMs);
+    const settled = settleWithin(jobs, this.budgetMs);
+    const mainstream = await mainstreamPromise;
+    buckets.push(mainstream.items, local.items, library.items, telegramIndex.items);
+    await settled;
 
     const take = (name, job) => {
       if (!job) {
@@ -278,7 +339,7 @@ export class AddTitleSearch {
       sources.push({name, status: value.partialFailure ? 'failed' : 'responded', returned: (value.items || []).length});
     };
 
-    sources.push(local.source, mainstream.source, library.source, telegramIndex.source);
+    sources.push(mainstream.source, local.source, library.source, telegramIndex.source);
     take('Indexers', indexerJob);
     take('Wikidata', wikidataJob);
     if (!discoveryJob) {
@@ -315,6 +376,8 @@ export class AddTitleSearch {
     }
     return {
       query: query.trim(),
+      pass: 'more',
+      more: false,
       items: merged.slice(0, addTitleResultLimit),
       sources,
       errors,
@@ -322,7 +385,7 @@ export class AddTitleSearch {
       limited: merged.length > addTitleResultLimit,
       cached: false,
       checkedAt: new Date(this.clock()).toISOString(),
-      coverage: 'Local catalogue first, then indexer titles and configured discovery sources. Successful remote answers are cached for about 30 days. This search does not download magazine files.',
+      coverage: 'Mainstream catalogue first, then the local catalogue, library, and configured discovery sources. Successful remote answers are cached for about 30 days. This search does not download magazine files.',
     };
   }
 }

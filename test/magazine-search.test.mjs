@@ -72,4 +72,19 @@ test('additional results are reachable beyond the first hundred matches',async()
   assert.equal(more(),undefined);
  }finally{globalThis.document=before;}
 });
+test('More is offered with the first results and does not run until it is clicked',async()=>{
+ const previous=globalThis.document;globalThis.document={createElement:()=>new Element()};
+ try{const input=new Element(),popup=new Element();popup.id='results';const calls=[];
+  attachMagazineSearch({input,popup,isAuthenticated:()=>true,load:async(query,preview,options)=>{calls.push({query,more:options?.more===true});return options?.more?{more:false,items:[{title:'PC Gamer'},{title:'Retro Gamer'}]}:{more:true,items:[{title:'PC Gamer'}]};}});
+  input.value='gamer';await input.onfocus();
+  assert.deepEqual(calls,[{query:'gamer',more:false}]);
+  assert.equal(popup.querySelectorAll().length,1);
+  const more=popup.children.find(child=>child.textContent==='More');
+  assert.equal(more.className,'magazine-search-widen');
+  await more.onclick();
+  assert.deepEqual(calls[1],{query:'gamer',more:true});
+  assert.equal(popup.querySelectorAll().length,2);
+  assert.equal(popup.children.find(child=>child.textContent==='More'),undefined);
+ }finally{globalThis.document=previous;}
+});
 test('shortening a populated query clears keyboard selection and Enter cancels its pending debounce',async()=>{const previous=globalThis.document;globalThis.document={createElement:()=>new Element()};let controller;try{const input=new Element(),popup=new Element();popup.id='results';let calls=0,picked=0;controller=attachMagazineSearch({input,popup,isAuthenticated:()=>true,load:async()=>{calls++;return publications;},select:()=>picked++});input.value='BBC';await input.onfocus();input.value='B';input.oninput();await input.onkeydown({key:'Enter',preventDefault(){}});assert.equal(popup.querySelectorAll().length,0);assert.doesNotThrow(()=>input.onkeydown({key:'ArrowDown',preventDefault(){}}));assert.equal(picked,0);input.value='BBC';input.oninput();await input.onkeydown({key:'Enter',preventDefault(){}});await new Promise(r=>setTimeout(r,480));assert.equal(calls,2);}finally{controller?.hide();globalThis.document=previous;}});

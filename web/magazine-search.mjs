@@ -6,7 +6,7 @@ export function searchMagazines(publications,query){
 
 // Publication autocomplete stays on the current page until a title is selected.
 export function attachMagazineSearch({input,popup,load,isAuthenticated,select}){
- let generation=0,items=[],active=-1,timer,cached=[],warnings=[];
+ let generation=0,items=[],active=-1,timer,cached=[],warnings=[],canWiden=false;
  input.setAttribute('role','combobox');input.setAttribute('aria-autocomplete','list');input.setAttribute('aria-expanded','false');input.setAttribute('aria-controls',popup.id);popup.setAttribute('role','listbox');popup.hidden=true;
  const hide=()=>{generation++;clearTimeout(timer);popup.hidden=true;popup.replaceChildren();items=[];cached=[];input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');active=-1;};
  const open=()=>{popup.hidden=false;input.setAttribute('aria-expanded','true');};
@@ -43,6 +43,15 @@ export function attachMagazineSearch({input,popup,load,isAuthenticated,select}){
    more.onclick=()=>render(items.length+100);
    popup.append(more);
   }
+  if(canWiden){
+   const widen=document.createElement('button');
+   widen.type='button';
+   widen.className='magazine-search-widen';
+   widen.textContent='More';
+   widen.onmousedown=event=>event.preventDefault();
+   widen.onclick=()=>draw({more:true});
+   popup.append(widen);
+  }
   const status=document.createElement('p');
   status.className='magazine-search-note';
   status.setAttribute('role','status');
@@ -51,7 +60,9 @@ export function attachMagazineSearch({input,popup,load,isAuthenticated,select}){
   open();
   highlight();
  };
- const draw=async()=>{
+ const draw=async(options={})=>{
+  const widen=options?.more===true;
+  canWiden=false;
   clearTimeout(timer);
   items=[];active=-1;
   input.removeAttribute('aria-activedescendant');
@@ -65,14 +76,15 @@ export function attachMagazineSearch({input,popup,load,isAuthenticated,select}){
   if(query.length<2)return;
   try{
    const result=await load(query,local=>{
-    if(!current())return;
+    if(widen||!current())return;
     cached=searchMagazines(local,query);
     if(!cached.length)return;
-    warnings=['Searching external sources…'];
+    warnings=['Searching the mainstream catalogue…'];
     render();
-   });
+   },{more:widen});
    if(!current())return;
    warnings=Array.isArray(result.warnings)?result.warnings:[];
+   canWiden=!Array.isArray(result)&&result?.more===true;
    cached=searchMagazines(Array.isArray(result)?result:result.items,query);
    render(Math.max(10,items.length));
   }catch{

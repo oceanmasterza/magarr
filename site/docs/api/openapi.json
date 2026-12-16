@@ -10550,6 +10550,42 @@
           }
         ]
       }
+    },
+    "/api/v1/system/restart": {
+      "post": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Restarts Magarr after the response is sent.",
+        "operationId": "post_api_v1_system_restart",
+        "responses": {
+          "200": {
+            "description": "JSON restarting true. Magarr shuts down and starts again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "JSON restarting true. Magarr shuts down and starts again."
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
     }
   },
   "components": {

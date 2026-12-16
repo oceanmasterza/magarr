@@ -35,7 +35,7 @@ async function body(req,maxBytes=65536) {
   for await(const chunk of req){size+=chunk.length;if(size>maxBytes)throw fail(413,'body_too_large');chunks.push(chunk);}
   try {const value=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!value||Array.isArray(value)||typeof value!=='object')throw 0;return value;}catch{throw fail(400,'invalid_json');}
 }
-export function createApi({metadata,jobs,profiles,search,acquisition,monitors,manualImporter,publisherRefresh,connectionCheck,telegram,connect,rss,importLists,systemLog,libraryScan,delayProfiles,outboundProxy,metadataReconciliation,discoveryProviders,catalogueService,publicationDiscovery,addTitleSearch=null,publicationIssues,magazineIdentity,magazineMetadata,magazineAdd,magazineAddWorkflow,rootFolders,downloadProgress,taskCommands,acquisitionHistory,libraryReorganize,sourcePolicy,downloadClients,packs,metadataCache,directDownloads,directFeeds,ircDownloads,opds,shutdown,sessions,passwordAuth,settings,uiSettings,covers,updates,token,tokenStore,tlsOptions=null,webRoot=new URL('../web/',import.meta.url)}) {
+export function createApi({metadata,jobs,profiles,search,acquisition,monitors,manualImporter,publisherRefresh,connectionCheck,telegram,connect,rss,importLists,systemLog,libraryScan,delayProfiles,outboundProxy,metadataReconciliation,discoveryProviders,catalogueService,publicationDiscovery,addTitleSearch=null,publicationIssues,magazineIdentity,magazineMetadata,magazineAdd,magazineAddWorkflow,rootFolders,downloadProgress,taskCommands,acquisitionHistory,libraryReorganize,sourcePolicy,downloadClients,packs,metadataCache,directDownloads,directFeeds,ircDownloads,opds,shutdown,restart,sessions,passwordAuth,settings,uiSettings,covers,updates,token,tokenStore,tlsOptions=null,webRoot=new URL('../web/',import.meta.url)}) {
   if(typeof token!=='string'||token.length<32)throw new Error('A strong local API token is required');
   const tags=metadata?.db?new TagStore(metadata):null;
   const currentToken=()=>tokenStore?.value||token;
@@ -131,6 +131,7 @@ export function createApi({metadata,jobs,profiles,search,acquisition,monitors,ma
       if(req.method==='POST'&&url.pathname==='/api/v1/magazine-add/retry'&&magazineAddWorkflow){const input=await body(req);return send(200,await magazineAddWorkflow.retry(input.draftId,{confirmed:input.confirmed}));}
       if(req.method==='GET'&&url.pathname==='/api/v1/download-progress'&&downloadProgress)return send(200,await downloadProgress.status());
       if(req.method==='POST'&&url.pathname==='/api/v1/shutdown'&&shutdown){send(200,{stopping:true});setImmediate(shutdown);return;}
+      if(req.method==='POST'&&url.pathname==='/api/v1/system/restart'&&restart){send(200,{restarting:true});setImmediate(restart);return;}
       if(url.pathname==='/api/v1/opds/settings'&&opds){if(req.method==='GET')return send(200,opds.status());if(req.method==='PUT')return send(200,await opds.save(await body(req)));throw fail(405,'method_not_allowed');}
       if(url.pathname==='/api/v1/opds'&&opds&&req.method==='GET'){
         const xml=opds.catalogue({basePath:urlBase,page:Number(url.searchParams.get('page')||1),limit:25});res.writeHead(200,{'Content-Type':'application/atom+xml;profile=opds-catalog;kind=acquisition; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'"});return res.end(xml);

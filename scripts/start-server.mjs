@@ -82,7 +82,9 @@ import {SabAcquisition} from '../src/sab-acquisition.mjs';
 import {acquireInstanceLock} from '../src/instance-lock.mjs';
 import {PublisherRefresh} from '../src/publisher-refresh.mjs';
 import {fileURLToPath} from 'node:url';
-import {execFile} from 'node:child_process';
+import {execFile,spawn} from 'node:child_process';
+import {existsSync} from 'node:fs';
+import {scheduleProcessRestart} from '../src/process-restart.mjs';
 import {promisify} from 'node:util';
 const applicationRoot=fileURLToPath(new URL('../',import.meta.url));
 process.chdir(applicationRoot);
@@ -164,7 +166,7 @@ const acquisitionHistory=new AcquisitionHistory({jobs,metadata});
 const libraryReorganize=new LibraryReorganize({jobs,metadata,rootFolders,namingTemplate:settings.namingTemplate,minimumFreeSpaceMiB:importSpaceMiB});
 rootFolders.libraryReorganize=libraryReorganize;
 const packs=new PackAcquisition({search,jobs,client,downloadClients,qbit:routedQbit,metadata,rootFolders,downloadRoot:settings.downloadRoot,libraryRoot:settings.libraryRoot,inspect:file=>inspectDocument(file,settings.pdfinfo,settings.rarInspector),sourceMappings:settings.sourceMappings,minimumFreeSpaceMiB:importSpaceMiB,namingTemplate:settings.namingTemplate,metadataSidecars:settings.metadataSidecars,extraFiles:settings.extraFiles});
-const apiOptions={packs,downloadClients,sourcePolicy,libraryReorganize,acquisitionHistory,taskCommands,downloadProgress,rootFolders,magazineAdd,magazineAddWorkflow,metadata,jobs,profiles,search,acquisition,monitors,manualImporter,publisherRefresh,connectionCheck,telegram,connect,rss,importLists,systemLog,libraryScan,delayProfiles,outboundProxy,metadataReconciliation,discoveryProviders,catalogueService,publicationDiscovery,addTitleSearch,publicationIssues,magazineIdentity,magazineMetadata,metadataCache,directDownloads,directFeeds,ircDownloads,opds,updates,passwordAuth,shutdown:stop,sessions,settings,uiSettings,covers,token,tokenStore};
+const apiOptions={packs,downloadClients,sourcePolicy,libraryReorganize,acquisitionHistory,taskCommands,downloadProgress,rootFolders,magazineAdd,magazineAddWorkflow,metadata,jobs,profiles,search,acquisition,monitors,manualImporter,publisherRefresh,connectionCheck,telegram,connect,rss,importLists,systemLog,libraryScan,delayProfiles,outboundProxy,metadataReconciliation,discoveryProviders,catalogueService,publicationDiscovery,addTitleSearch,publicationIssues,magazineIdentity,magazineMetadata,metadataCache,directDownloads,directFeeds,ircDownloads,opds,updates,passwordAuth,shutdown:stop,restart,sessions,settings,uiSettings,covers,token,tokenStore};
 const server=createApi(apiOptions),secureServer=settings.sslEnabled?createApi({...apiOptions,tlsOptions:await loadTlsOptions(settings)}):null;
 const worker=new TorrentWorker({jobs,metadata,qbit:routedQbit,pdfinfo:settings.pdfinfo,rarInspector:settings.rarInspector,minimumFreeSpaceMiB:importSpaceMiB,metadataSidecars:settings.metadataSidecars,namingTemplate:settings.namingTemplate,sourceMappings:settings.sourceMappings,extraFiles:settings.extraFiles});
 const sab={queue:async()=>new SabClient(await connections.sab()).queue(),history:async()=>new SabClient(await connections.sab()).history()};
@@ -194,8 +196,9 @@ server.listen(port,settings.bindAddress,async()=>{
  worker.start().catch(()=>console.error('Torrent worker initialization failed; inspect local jobs.'));
  sabWorker.start().catch(()=>console.error('SAB worker initialization failed.'));
 });
-let closing=false;
-function stop(){if(closing)return;closing=true;systemLog.record('info','shutdown');const close=s=>new Promise(resolve=>{s.close(resolve);s.closeIdleConnections();});Promise.all([close(server),...(secureServer?[close(secureServer)]:[])]).then(async()=>{catalogueService.stop();await magazineMetadata.stop();await magazineMetadata.close();await ircDownloads.stop();await directFeeds.stop();await directDownloads.stop();await packs.stop();await libraryScan.stop();await importLists.stop();await rss.stop();await connect.stop();await backupScheduler.stop();await updates.stop();await telegram.stop();await monitorWorker.stop();await worker.stop();await sabWorker.stop();await taskCommands.drain();catalogueService.close();magazineAddWorkflow.close();await metadataCache.close();sessions.close();telegramStore.close();monitors.close();metadata.close();jobs.close();profiles.close();releaseInstance();});}
+let closing=false,restartAfterStop=false;
+function stop(){if(closing)return;closing=true;systemLog.record('info','shutdown');const close=s=>new Promise(resolve=>{s.close(resolve);s.closeIdleConnections();});Promise.all([close(server),...(secureServer?[close(secureServer)]:[])]).then(async()=>{catalogueService.stop();await magazineMetadata.stop();await magazineMetadata.close();await ircDownloads.stop();await directFeeds.stop();await directDownloads.stop();await packs.stop();await libraryScan.stop();await importLists.stop();await rss.stop();await connect.stop();await backupScheduler.stop();await updates.stop();await telegram.stop();await monitorWorker.stop();await worker.stop();await sabWorker.stop();await taskCommands.drain();catalogueService.close();magazineAddWorkflow.close();await metadataCache.close();sessions.close();telegramStore.close();monitors.close();metadata.close();jobs.close();profiles.close();releaseInstance();if(!restartAfterStop)return;try{const plan=scheduleProcessRestart({applicationRoot,spawnImpl:spawn,supervised:process.platform!=='win32'&&existsSync('/.dockerenv')});if(plan.code)process.exitCode=plan.code;}catch{console.error('Magarr restart did not start a new process.');}});}
+function restart(){if(closing)return;restartAfterStop=true;stop();}
 process.on('SIGINT',stop);process.on('SIGTERM',stop);
 
 

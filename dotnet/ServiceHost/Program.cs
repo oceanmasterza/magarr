@@ -13,6 +13,7 @@ if (verifying) service.VerifyLifecycle(); else ServiceBase.Run(service);
 
 sealed class MagarrService : ServiceBase
 {
+    private const int RestartExitCode = 75;
     private readonly string root;
     private readonly string node;
     private readonly bool verifying;
@@ -20,6 +21,7 @@ sealed class MagarrService : ServiceBase
     public void VerifyLifecycle() { OnStart([]);Console.WriteLine("Magarr child readiness verified.");OnStop();Console.WriteLine("Magarr child graceful shutdown verified."); }
     private Process? child;
     private volatile bool stopping;
+    private int restarting;
     private int port;
     private string urlBase = "";
     private StreamWriter? log;
@@ -28,27 +30,55 @@ sealed class MagarrService : ServiceBase
     protected override void OnStart(string[] args)
     {
         if(!verifying)RequestAdditionalTime(60000);
+        ReadSettings();
+        log = new StreamWriter(Path.Combine(root, "runtime", $"service-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.log"), false) { AutoFlush = true };
+        try { LaunchChild(); }
+        catch { stopping=true;StopOwnChild();throw; }
+    }
+
+    private void ReadSettings()
+    {
         var settingsPath = Path.Combine(root, "runtime", "settings.json");
         using var settings = JsonDocument.Parse(File.ReadAllText(settingsPath).TrimStart('\uFEFF'));
         port = settings.RootElement.TryGetProperty("port", out var value) ? value.GetInt32() : 8786;
         urlBase = settings.RootElement.TryGetProperty("urlBase", out var baseValue) ? baseValue.GetString() ?? "" : "";
         if(urlBase.Length > 100 || (urlBase != "" && !System.Text.RegularExpressions.Regex.IsMatch(urlBase,@"^/[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*$")))throw new InvalidOperationException("Invalid URL base.");
         if (port < 1024 || port > 65535) throw new InvalidOperationException("Invalid application port.");
+    }
+
+    private void LaunchChild()
+    {
+        ReadSettings();
         var script = Path.Combine(root, "scripts", "start-server.mjs");
         if (!File.Exists(node) || !File.Exists(script)) throw new FileNotFoundException("Magarr runtime is incomplete.");
-        log = new StreamWriter(Path.Combine(root, "runtime", $"service-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.log"), false) { AutoFlush = true };
         var start = new ProcessStartInfo(node) { WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
         start.ArgumentList.Add(script);
         start.Environment["MAGARR_SERVICE"] = "1";
         start.Environment["MAGARR_SERVICE_NAME"] = ServiceName;
         start.Environment["MAGARR_PORT"] = port.ToString();
-        child = new Process { StartInfo = start, EnableRaisingEvents = true };
-        child.OutputDataReceived += (_, e) => WriteLog(e.Data);
-        child.ErrorDataReceived += (_, e) => WriteLog(e.Data);
-        child.Exited += (_, _) => { if (!stopping) { WriteLog("Magarr process exited unexpectedly."); Environment.Exit(1); } };
-        child.Start();child.BeginOutputReadLine();child.BeginErrorReadLine();
-        try { WaitForReady().GetAwaiter().GetResult(); }
-        catch { stopping=true;if(!child.HasExited)child.Kill(entireProcessTree:true);throw; }
+        var next = new Process { StartInfo = start, EnableRaisingEvents = true };
+        next.OutputDataReceived += (_, e) => WriteLog(e.Data);
+        next.ErrorDataReceived += (_, e) => WriteLog(e.Data);
+        next.Exited += OnChildExited;
+        child = next;
+        next.Start();next.BeginOutputReadLine();next.BeginErrorReadLine();
+        WaitForReady().GetAwaiter().GetResult();
+    }
+
+    private void OnChildExited(object? sender, EventArgs e)
+    {
+        if (stopping || sender is not Process exited || !ReferenceEquals(exited, child)) return;
+        if (exited.ExitCode != RestartExitCode) { WriteLog("Magarr process exited unexpectedly."); Environment.Exit(1); return; }
+        if (Interlocked.Exchange(ref restarting, 1) == 1) return;
+        WriteLog("Magarr restart requested.");
+        try { LaunchChild(); }
+        catch { stopping=true;StopOwnChild();Environment.Exit(1); }
+        finally { restarting = 0; }
+    }
+
+    private void StopOwnChild()
+    {
+        try { if (child is { HasExited: false }) child.Kill(entireProcessTree: true); } catch { }
     }
 
     private void WriteLog(string? line) { if (line is null) return; lock(logLock) { log?.WriteLine(line); } }

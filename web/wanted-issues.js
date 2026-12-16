@@ -8,7 +8,7 @@ export function renderWantedIssues(host,api,{items=[],onInteractiveSearch,onMana
  searchAll.type='button';
  searchAll.title='Review automatic searches for every monitored missing issue, including other pages.';
  bar.append(searchAll);
- const table=el('table'),head=el('thead'),headers=el('tr'),body=el('tbody');table.className='arr-table';for(const text of ['Selection','Publication','Edition','Issue','Cover label','Status','Monitored','Metadata','Actions'])headers.append(el('th',text));head.append(headers);table.append(head,body);panel.append(table);host.append(panel);
+ const table=el('table'),head=el('thead'),headers=el('tr'),body=el('tbody');table.className='arr-table';for(const text of ['Selection','Magazine','Edition','Issue','Issue title','Status','Monitored','Metadata','Actions'])headers.append(el('th',text));head.append(headers);table.append(head,body);panel.append(table);host.append(panel);
  let busy=false,reviewIds=null;
  const eligible=item=>item.status==='missing'&&item.monitored===true;
  const byId=new Map(items.filter(i=>i.status!=='available').map(i=>[i.issueId,i]));

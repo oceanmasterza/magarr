@@ -1,4 +1,5 @@
 import {readBoundedResponse} from './bounded-response.mjs';
+import {remoteMetadataTtlHours} from './metadata-cache.mjs';
 import {createHash} from 'node:crypto';
 const fail=(status,code)=>Object.assign(Error(code),{status,code});
 const clean=(value,max=300)=>typeof value==='string'?value.replace(/[\u0000-\u001f]/g,' ').trim().slice(0,max):'';
@@ -13,7 +14,7 @@ export class GoogleBooks{
   const key=this.getKey();if(!key)throw fail(400,'google_books_key_required');
   const provider='google-books:'+createHash('sha256').update(key).digest('hex');
   const identity=JSON.stringify([typeof query==='string'?query.trim().toLowerCase():query,startIndex,maxResults]);
-  return this.metadataCache.wrap(provider,identity,async()=>{const result=await this.fetchPage({query,startIndex,maxResults});for(const item of result.items)this.metadataCache.put(provider,'volume:'+item.id,item,{permanent:true,force});return result;},{force});
+  return this.metadataCache.wrap(provider,identity,async()=>{const result=await this.fetchPage({query,startIndex,maxResults});for(const item of result.items)this.metadataCache.put(provider,'volume:'+item.id,item,{permanent:true,force});return result;},{force,ttlHours:remoteMetadataTtlHours});
  }
  async fetchPage({query,startIndex=0,maxResults=20}={}){
   if(typeof query!=='string'||query.length>100||/[\u0000-\u001f]/.test(query)||normalizeMagazineTitle(query).length<2)throw fail(400,'invalid_publication_query');if(!Number.isSafeInteger(startIndex)||startIndex<0||startIndex>180||startIndex%20||!Number.isSafeInteger(maxResults)||maxResults<1||maxResults>20)throw fail(400,'invalid_google_books_page');const key=this.getKey();if(!key)throw fail(400,'google_books_key_required');if(this.busy)throw fail(409,'google_books_busy');if(this.retryAt>this.clock()||this.lastRequest!==null&&this.clock()-this.lastRequest<1000)throw Object.assign(fail(429,'google_books_rate_limited'),{quota:false});this.busy=true;this.lastRequest=this.clock();

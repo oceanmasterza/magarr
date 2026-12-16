@@ -122,6 +122,56 @@ export class SearchService {
       return {items:items.sort((a,b)=>Number(b.eligible)-Number(a.eligible)||compareQualityPreferences(b.quality,a.quality,profile)||(a.sourcePriority??25)-(b.sourcePriority??25)),expiresInSeconds:900,limited:batchLimited||releases.length>=100,invalidResults:batchInvalidResults+Math.min(100,releases.length)-bounded.length,partialFailure:failedSources>0};
     }finally{this.busy=false;}
   }
+  // Title discovery only. Reads indexer release names and does not fetch a torrent or NZB.
+  async discoverReleases(query){
+    if(typeof query!=='string'||query.trim().length<2||query.length>150)throw new Error('Invalid search query');
+    const term=query.trim(),releases=[],errors=[],skipped=[];
+    const configured=error=>error?.code==='connection_not_configured'||/not configured|credential missing/i.test(error?.message||'');
+    const policy=this.indexerSettings;
+    const collectProwlarr=async protocol=>{
+      if(typeof this.client?.indexers!=='function'||typeof this.client?.search!=='function'){skipped.push('Prowlarr');return;}
+      let selections;
+      try{selections=await this.client.indexers(protocol);}catch(error){
+        if(configured(error))skipped.push('Prowlarr');
+        else errors.push({source:'Prowlarr',code:error?.code||'indexer_inventory_failed'});
+        return;
+      }
+      if(!Array.isArray(selections)){errors.push({source:'Prowlarr',code:'indexer_inventory_failed'});return;}
+      if(policy?.allows)selections=selections.filter(item=>policy.allows('prowlarr-'+item.id,'interactive',{}));
+      if(!selections.length){skipped.push('Prowlarr');return;}
+      const groups=new Map();
+      for(const item of selections){const category=item.id===this.indexerId?this.category:item.category;if(!groups.has(category))groups.set(category,[]);groups.get(category).push(item.id);}
+      const batches=[];
+      for(const [category,ids] of groups)for(let offset=0;offset<ids.length&&batches.length<2;offset+=20)batches.push({category,ids:ids.slice(offset,offset+20)});
+      let failed=0;
+      await Promise.all(batches.map(async batch=>{
+        try{
+          const rows=await this.client.search(term,batch.ids,batch.category);
+          if(!Array.isArray(rows))throw Error('invalid_indexer_response');
+          for(const row of rows.slice(0,100)){
+            if(!row||!batch.ids.includes(row.indexerId))continue;
+            const release=boundedRelease(row);
+            if(release)releases.push({title:release.title});
+          }
+        }catch(error){failed++;if(configured(error))skipped.push('Prowlarr');}
+      }));
+      if(failed===batches.length&&!skipped.includes('Prowlarr'))errors.push({source:'Prowlarr',code:'indexer_search_failed'});
+    };
+    const collectNewznab=async()=>{
+      if(typeof this.usenetClient?.search!=='function'){skipped.push('Newznab');return;}
+      if(policy?.allows&&!policy.allows('newznab','interactive',{})){skipped.push('Newznab');return;}
+      try{
+        const rows=await this.usenetClient.search(term);
+        if(!Array.isArray(rows))throw Error('invalid_indexer_response');
+        for(const row of rows.slice(0,100)){const release=boundedRelease(row);if(release)releases.push({title:release.title});}
+      }catch(error){
+        if(configured(error))skipped.push('Newznab');
+        else errors.push({source:'Newznab',code:error?.code||'indexer_search_failed'});
+      }
+    };
+    await Promise.all([collectProwlarr('torrent'),collectProwlarr('usenet'),collectNewznab()]);
+    return {releases:releases.slice(0,800),errors,skipped};
+  }
 }
 
 

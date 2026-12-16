@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {readBoundedResponse} from './bounded-response.mjs';
 import {privateJson} from './private-json.mjs';
 import {GoogleBooks} from './google-books.mjs';
+import {remoteMetadataTtlHours} from './metadata-cache.mjs';
 const defaults={enabledPocketmags:true,enabledGoogleBooks:true};
 const fail=(status,code)=>Object.assign(Error(code),{status,code});
 const clean=(value,max=300)=>typeof value==='string'?value.replace(/[\u0000-\u001f]/g,' ').trim().slice(0,max):'';
@@ -30,18 +31,18 @@ export class PublicationDiscovery{
   if(!this.metadataCache)return this.searchUncached({query,force});
   const credentialHash=createHash('sha256').update(this.record.googleBooksApiKey).digest('hex');
   const key=JSON.stringify([typeof query==='string'?query.trim().toLowerCase():query,this.record.settings,credentialHash]);
-  return this.metadataCache.wrap('publication-discovery',key,()=>this.searchUncached({query,force}),{force});
+  return this.metadataCache.wrap('publication-discovery',key,()=>this.searchUncached({query,force}),{force,ttlHours:remoteMetadataTtlHours});
  }
  async searchUncached({query,force=false}){
   if(typeof query!=='string'||query.trim().length<2||query.length>100||/[\u0000-\u001f]/.test(query))throw fail(400,'invalid_publication_query');const key=normalized(query);if(key.length<2)throw fail(400,'invalid_publication_query');const cached=this.cache.get(key);if(!this.metadataCache&&!force&&cached&&cached.expiresAt>this.clock())return {...structuredClone(cached.result),cached:true};if(this.busy||this.saving)throw fail(409,'publication_search_busy');if(this.lastRequest!==null&&this.clock()-this.lastRequest<2000)throw Object.assign(fail(429,'publication_search_rate_limited'),{quota:false});this.busy=true;this.lastRequest=this.clock();
   try{
    const errors=[],sources=[],items=[];const pocket=new URL('https://pocketmags.com/search/results');pocket.searchParams.set('term',query.trim());
-   if(this.record.settings.enabledPocketmags)try{const loadPocket=async()=>({items:pocketmagsTitles(await this.request(pocket,'html'))});const rows=(this.metadataCache?await this.metadataCache.wrap('pocketmags',key,loadPocket,{force}):await loadPocket()).items;items.push(...rows);sources.push({name:'Pocketmags',status:'responded',returned:rows.length,recordType:'publication-title'});}catch(error){errors.push({source:'Pocketmags',code:error.code||'publication_provider_unavailable'});}
+   if(this.record.settings.enabledPocketmags)try{const loadPocket=async()=>({items:pocketmagsTitles(await this.request(pocket,'html'))});const rows=(this.metadataCache?await this.metadataCache.wrap('pocketmags',key,loadPocket,{force,ttlHours:remoteMetadataTtlHours}):await loadPocket()).items;items.push(...rows);sources.push({name:'Pocketmags',status:'responded',returned:rows.length,recordType:'publication-title'});}catch(error){errors.push({source:'Pocketmags',code:error.code||'publication_provider_unavailable'});}
    // The retailer is fast and provides explicit title records. The volume index is
    // a fallback, not an assertion that every historical volume is in circulation.
    if(this.record.settings.enabledGoogleBooks&&!items.some(item=>normalized(item.title)===key)){try{const result=await this.google.search({query,force});const rows=result.items.map(item=>candidate('Google Books',item.id,item.title,item.sourceUrl,{publisher:item.publisher,language:item.language,coverage:result.coverage}));items.push(...rows);sources.push({name:'Google Books',status:'responded',returned:rows.length,recordType:'magazine-volume-title'});}catch(error){errors.push({source:'Google Books',code:error.code||'publication_provider_unavailable'});}}
    const deduped=new Map(),words=key.split(' ');for(const item of items){const title=normalized(item.title);if(!words.every(word=>title.includes(word)))continue;const identity=title+'|'+normalized(item.publisher)+'|'+item.language;if(!deduped.has(identity))deduped.set(identity,item);}
-   const result={query:query.trim(),items:[...deduped.values()].slice(0,50),sources,errors,partialFailure:errors.length>0,limited:deduped.size>50,cached:false,checkedAt:new Date(this.clock()).toISOString(),coverage:'External magazine-title discovery, not your local library. No provider guarantees all magazines in circulation. Title matches do not verify editions, latest issues or download availability.'};
+   const resultLimit=200;const result={query:query.trim(),items:[...deduped.values()].slice(0,resultLimit),sources,errors,partialFailure:errors.length>0,limited:deduped.size>resultLimit,cached:false,checkedAt:new Date(this.clock()).toISOString(),coverage:'External magazine-title discovery, not your local library. No provider guarantees all magazines in circulation. Title matches do not verify editions, latest issues or download availability.'};
    this.cache.set(key,{expiresAt:this.clock()+300000,result});if(this.cache.size>100)this.cache.delete(this.cache.keys().next().value);return structuredClone(result);
   }finally{this.busy=false;}
  }

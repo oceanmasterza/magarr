@@ -6,10 +6,10 @@ const normal=v=>clean(v).normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().r
 const languageName=code=>{try{return new Intl.DisplayNames(['en'],{type:'language'}).of(code);}catch{return code;}};
 const modes=['latest','all','missing','future','none'];
 export class MagazineAdd{
- constructor({discovery,publicationIssues,magazineIdentity=null,metadata,profiles,rootFolders=null,tags=null,libraryRoot='',clock=Date.now}={}){Object.assign(this,{discovery,publicationIssues,magazineIdentity,metadata,profiles,rootFolders,tags,libraryRoot,clock});this.drafts=new Map();this.completed=new Map();}
+ constructor({discovery,publicationIssues,magazineIdentity=null,metadata,profiles,rootFolders=null,tags=null,libraryRoot='',clock=Date.now,retailDiscovery=null}={}){Object.assign(this,{discovery,publicationIssues,magazineIdentity,metadata,profiles,rootFolders,tags,libraryRoot,clock,retailDiscovery});this.drafts=new Map();this.completed=new Map();}
  async prepare({query,candidateId}={}){
   if(typeof candidateId!=='string'||candidateId.length>150)throw fail('invalid_add_candidate');
-  const identity=/^Q\d+$/.test(candidateId),found=await(identity&&this.magazineIdentity?this.magazineIdentity:this.discovery).search({query}),candidate=found.items.find(i=>i.id===candidateId);if(!candidate)throw fail('add_candidate_expired_search_again',409);
+  const identity=/^Q\d+$/.test(candidateId),found=await(identity&&this.magazineIdentity?this.magazineIdentity:this.discovery).search({query});let candidate=found.items.find(i=>i.id===candidateId);if(!candidate&&!identity&&this.retailDiscovery&&this.retailDiscovery!==this.discovery){const retail=await this.retailDiscovery.search({query});candidate=(retail.items||[]).find(i=>i.id===candidateId);}if(!candidate)throw fail('add_candidate_expired_search_again',409);
   const existing=this.metadata.list('publication').find(p=>normal(p.document.title)===normal(candidate.title)||p.document.aliases?.some(a=>normal(a)===normal(candidate.title)));
   if(existing)return {existingPublicationId:existing.id,title:existing.document.title,alreadyAdded:true};
   let details=null;const warnings=[];

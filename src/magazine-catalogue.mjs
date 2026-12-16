@@ -256,15 +256,20 @@ export class MagazineCatalogue {
     return issueFromRow(this.db.prepare('SELECT * FROM catalogue_issues WHERE id=?').get(row.id));
   }
 
-  searchTitles(query) {
+  searchTitles(query, options = {}) {
     const words = queryWords(query);
     if (!words) return [];
+    const limit = Number.isInteger(options) ? options : options?.limit;
+    const substring = !Number.isInteger(options) && options?.substring === true;
+    const cap = Number.isInteger(limit) && limit >= 1 && limit <= 1000 ? limit : 25;
     const matches = [];
     for (const row of this.db.prepare('SELECT * FROM catalogue_titles ORDER BY updated_at DESC, id ASC').all()) {
-      const found = new Set(tokens(row.title));
-      if (!words.every(word => found.has(word))) continue;
+      const parts = tokens(row.title);
+      const found = new Set(parts);
+      const ok = substring ? words.every(word => parts.join(' ').includes(word)) : words.every(word => found.has(word));
+      if (!ok) continue;
       matches.push(titleFromRow(row));
-      if (matches.length === 25) break;
+      if (matches.length === cap) break;
     }
     return matches;
   }

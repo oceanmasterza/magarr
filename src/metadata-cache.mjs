@@ -5,6 +5,7 @@ import path from 'node:path';
 const fail=(status,code)=>Object.assign(Error(code),{status,code});
 const hash=value=>createHash('sha256').update(String(value)).digest('hex');
 const defaults={ttlHours:24,negativeTtlMinutes:15,quotaCooldownMinutes:5};
+export const remoteMetadataTtlHours=24*30;
 export class MetadataCache{
  constructor({filename=':memory:',clock=Date.now}={}){this.clock=clock;this.pending=new Map();if(filename!==':memory:'){for(const target of [path.dirname(filename),filename])try{if(lstatSync(target).isSymbolicLink())throw fail(400,'linked_metadata_cache');}catch(error){if(error.code!=='ENOENT')throw error;}mkdirSync(path.dirname(filename),{recursive:true});}this.db=new DatabaseSync(filename);this.db.exec('PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS metadata_entries (provider TEXT NOT NULL,id TEXT NOT NULL,payload TEXT NOT NULL,fetched INTEGER NOT NULL,expires INTEGER,permanent INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(provider,id)); CREATE TABLE IF NOT EXISTS metadata_cooldowns (provider TEXT PRIMARY KEY,until_ms INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS metadata_config (id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL,settings TEXT NOT NULL); CREATE TABLE IF NOT EXISTS metadata_counters (name TEXT PRIMARY KEY,value INTEGER NOT NULL);');this.db.prepare('INSERT OR IGNORE INTO metadata_config VALUES(1,0,?)').run(JSON.stringify(defaults));}
  config(){const row=this.db.prepare('SELECT * FROM metadata_config WHERE id=1').get();return {revision:row.revision,settings:{...defaults,...JSON.parse(row.settings)}};}

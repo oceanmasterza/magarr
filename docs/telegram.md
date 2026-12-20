@@ -1,5 +1,7 @@
 # Telegram channel media
 
+In builds with [Plugins](plugins.md), enable Telegram in **Settings → Plugins** before signing in. Installing the runtime alone leaves the plugin off.
+
 User-facing setup: https://magarr.media/wiki/telegram.html
 
 Magarr's Telegram tab is a separate media catalogue and download queue. It does not create magazine identities or import arbitrary Telegram media into the magazine library. Existing qBittorrent and SABnzbd jobs, source files and retention settings are unaffected.

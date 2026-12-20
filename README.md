@@ -4,6 +4,8 @@
 
 # Magarr
 
+**Plugin preview** · [Set up Relay XDCC and Telegram](docs/plugins.md). These controls are in development. Check for **Settings → Plugins** in your build.
+
 Magarr is a magazine collection manager for Usenet and BitTorrent users. It monitors RSS feeds for new issues, sends releases to your download client and organizes PDF, EPUB and CBZ files in your library.
 
 Imports are verified copies. Magarr never moves or deletes the original download, removes torrents or stops seeding.

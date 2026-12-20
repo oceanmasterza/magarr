@@ -1,5 +1,10 @@
 # Magarr
 
+## Optional plugins
+
+Open **Settings → Plugins**. Enable each integration separately and choose **Configure**. Relay runs inside Magarr by default. Save an IRC network and choose **Connect to IRC**. You can also connect to an existing standalone Relay app with its local URL and API key. For Telegram, select the optional runtime in Windows Setup and sign in through Activity → Telegram. Disabling a plugin keeps its settings. See the [plugin guide](https://github.com/oceanmasterza/magarr/blob/main/docs/plugins.md).
+
+
 Magarr is a magazine collection manager for Usenet and BitTorrent users. It monitors RSS feeds, talks to indexers and download clients, and keeps a library. SABnzbd, qBittorrent, and optional Telegram channels are supported.
 
 Source and release downloads: https://github.com/oceanmasterza/magarr. Website: https://magarr.media/ (static files from site/, published over FTPS to the domains.co.za host). Signed updates are not set up.

@@ -6,13 +6,25 @@ Both plugins start off, including on the first upgrade to a build with these con
 
 ## Relay XDCC
 
-1. Install [Relay XDCC](https://github.com/oceanmasterza/relay/releases) on the computer running Magarr. Start Relay, add an IRC connection and connect to the network you intend to use. Leave the tray app running.
-2. Enable **Relay XDCC** in Magarr and choose **Configure Relay XDCC**. This opens **Activity → IRC Downloads**.
-3. Keep the local URL at `http://127.0.0.1:8788` unless you changed the port. Copy the key from Relay's LAN access screen or `%LOCALAPPDATA%\RelayXDCC\data\api-key.txt` on Windows. You do not need to enable LAN access.
-4. Choose **Save Relay settings**, then **Test Relay connection**. Look for the Relay version and your network in the selector. If the network is missing, check the connection in Relay. If authentication fails, copy the key again.
-5. For a transfer test, choose a small file you have permission to download. Confirm the network, bot, pack number, exact filename and matching catalogue issue ID before queuing it. Magarr checks the document and imports a copy. The original stays in Relay.
+Enable **Relay XDCC** under **Settings → Plugins**, then choose **Configure Relay XDCC**. Return through **Activity → IRC Downloads**. Finish or cancel active jobs before switching modes. Each mode keeps its own queue and network settings.
 
-Relay also works on its own. Turning off the plugin stops Magarr's Relay polling and imports after current work finishes. It leaves the standalone app and its queue running. Check Relay before resubmitting a transfer.
+### Integrated with Magarr
+
+New installations use Magarr's built-in Relay engine. No separate app, web port or API key is required.
+
+1. Under **Integrated IRC connection**, choose **Add a network**. Enter a name, server, TLS port, nickname and comma-separated channels. Supply credentials if required.
+2. Choose **Save network**, then **Connect to IRC** to verify registration and channel joins. **Test Relay connection** checks the engine and lists networks even when IRC is offline.
+3. Test with one small document you have permission to download. Select the network and confirm the bot, pack number, exact filename and matching catalogue issue ID. Magarr verifies the transfer and imports a copy, preserving the original.
+4. Disabling the plugin stops its engine. Re-enabling it opens its saved queue.
+
+### Connect to standalone Relay
+
+Choose this mode to use the independent [Relay app and web interface](https://github.com/oceanmasterza/relay). Existing Magarr connections with a saved Relay key retain this mode when enabled.
+
+1. Run [Relay XDCC](https://github.com/oceanmasterza/relay/releases) on the Magarr computer and configure a network in its web interface. Leave the tray app running.
+2. In Magarr, select **Connect to standalone Relay**. Enter the local URL (normally http://127.0.0.1:8788) and the key from Relay's LAN access screen. LAN access can stay off.
+3. Choose **Save Relay settings**, then **Test Relay connection**. Check the version and network list. If the test fails, verify the port and key.
+4. Disabling the plugin leaves standalone Relay and its queue running. Check Relay before resubmitting a transfer.
 
 ## Telegram channel downloads
 

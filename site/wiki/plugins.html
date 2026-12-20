@@ -29,14 +29,23 @@
     <p>This guide covers the plugin preview. If <strong>Settings → Plugins</strong> is missing, your build predates these controls. Check <a href="https://github.com/oceanmasterza/magarr/releases">Magarr releases</a> for availability.</p>
     <p>Both plugins start off, including on the first upgrade to a build with these controls. Enable either or both in <strong>Settings → Plugins</strong>. Each selection is saved immediately. <strong>Enabled</strong> allows Magarr to run the plugin. Use <strong>Configure</strong> to finish connecting it.</p>
     <h2>Relay XDCC</h2>
+    <p>Enable <strong>Relay XDCC</strong> under <strong>Settings → Plugins</strong>, then choose <strong>Configure Relay XDCC</strong>. Return through <strong>Activity → IRC Downloads</strong>. Finish or cancel active jobs before switching modes. Each mode keeps its own queue and network settings.</p>
+    <h3>Integrated with Magarr</h3>
+    <p>New installations use Magarr's built-in Relay engine. No separate app, web port or API key is required.</p>
     <ol>
-      <li>Install <a href="https://github.com/oceanmasterza/relay/releases">Relay XDCC</a> on the computer running Magarr. Start Relay, add an IRC connection and connect to the network you intend to use. Leave the tray app running.</li>
-      <li>Enable <strong>Relay XDCC</strong> in Magarr and choose <strong>Configure Relay XDCC</strong>. This opens <strong>Activity → IRC Downloads</strong>.</li>
-      <li>Keep the local URL at <code>http://127.0.0.1:8788</code> unless you changed the port. Copy the key from Relay's LAN access screen or <code>%LOCALAPPDATA%\RelayXDCC\data\api-key.txt</code> on Windows. You do not need to enable LAN access.</li>
-      <li>Choose <strong>Save Relay settings</strong>, then <strong>Test Relay connection</strong>. Look for the Relay version and your network in the selector. If the network is missing, check the connection in Relay. If authentication fails, copy the key again.</li>
-      <li>For a transfer test, choose a small file you have permission to download. Confirm the network, bot, pack number, exact filename and matching catalogue issue ID before queuing it. Magarr checks the document and imports a copy. The original stays in Relay.</li>
+      <li>Under <strong>Integrated IRC connection</strong>, choose <strong>Add a network</strong>. Enter a name, server, TLS port, nickname and comma-separated channels. Supply credentials if required.</li>
+      <li>Choose <strong>Save network</strong>, then <strong>Connect to IRC</strong> to verify registration and channel joins. <strong>Test Relay connection</strong> checks the engine and lists networks even when IRC is offline.</li>
+      <li>Test with one small document you have permission to download. Select the network and confirm the bot, pack number, exact filename and matching catalogue issue ID. Magarr verifies the transfer and imports a copy, preserving the original.</li>
+      <li>Disabling the plugin stops its engine. Re-enabling it opens its saved queue.</li>
     </ol>
-    <p>Relay also works on its own. Turning off the plugin stops Magarr's Relay polling and imports after current work finishes. It leaves the standalone app and its queue running. Check Relay before resubmitting a transfer.</p>
+    <h3>Connect to standalone Relay</h3>
+    <p>Choose this mode to use the independent <a href="https://github.com/oceanmasterza/relay">Relay app and web interface</a>. Existing Magarr connections with a saved Relay key retain this mode when enabled.</p>
+    <ol>
+      <li>Run <a href="https://github.com/oceanmasterza/relay/releases">Relay XDCC</a> on the Magarr computer and configure a network in its web interface. Leave the tray app running.</li>
+      <li>In Magarr, select <strong>Connect to standalone Relay</strong>. Enter the local URL (normally http://127.0.0.1:8788) and the key from Relay's LAN access screen. LAN access can stay off.</li>
+      <li>Choose <strong>Save Relay settings</strong>, then <strong>Test Relay connection</strong>. Check the version and network list. If the test fails, verify the port and key.</li>
+      <li>Disabling the plugin leaves standalone Relay and its queue running. Check Relay before resubmitting a transfer.</li>
+    </ol>
     <h2>Telegram channel downloads</h2>
     <ol>
       <li>Select <strong>Install Telegram runtime</strong> in Windows Setup. This installs the optional Python support. If the adapter is missing, see <a href="telegram.html">Telegram setup</a>.</li>

@@ -77,6 +77,7 @@ On **Magazines → Files**, **Refresh & Scan** lists the folder. **Identify untr
 ### Development references
 
 - [Windows public release plan](docs/windows-public-release.md)
+- [Performance and recovery](docs/performance.md)
 - [Feasibility assessment](docs/feasibility-assessment.md)
 - [MyAnonamouse results and runnable pilot](docs/mam-pilot-results.md)
 - [Metadata contract and implementation gates](docs/metadata-contract.md)

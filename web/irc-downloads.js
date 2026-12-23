@@ -119,13 +119,15 @@ export async function renderIrcDownloads(root,token,onUnauthorized=()=>{},initia
  };
  const jobs=table(['Filename','Status','Progress','Actions']),jobsEmpty=emptyState('No IRC transfers yet. Search the channel or add a transfer, and it appears here with its progress.'),queue=el('section',undefined,'irc-block');queue.append(el('h3','IRC transfers'),jobs.wrap,jobsEmpty);
  let drawing=false,timer,drawn='',mounted=false,failures=0;const choices=new Map();
- const draw=async(force=false)=>{
+ let progressCells=new Map();const draw=async(force=false)=>{
   if(drawing)return;clearTimeout(timer);
   if(document.hidden&&!force){timer=setTimeout(()=>draw(),1000);return;}
   drawing=true;
   try{
-   record={...record,...await api()};failures=0;await loadIssues();const snapshot=JSON.stringify(record.items);
-   if(snapshot!==drawn||force){drawn=snapshot;jobs.body.replaceChildren();
+   record={...record,...await api()};failures=0;await loadIssues();// Progress alone changes only the numbers, so a button that is about to be pressed stays where it is.
+   const snapshot=JSON.stringify([record.settings.enabled,issues.length,record.items.map(job=>[job.id,job.title,job.state,job.workerError,job.remoteStatus])]);
+   if(snapshot===drawn&&!force)for(const job of record.items){const cell=progressCell(job.receivedBytes,job.totalBytes);progressCells.get(job.id)?.replaceWith(cell);progressCells.set(job.id,cell);}
+   else{drawn=snapshot;progressCells=new Map();jobs.body.replaceChildren();
     for(const job of record.items){
      const row=el('tr'),name=el('td',job.title,'cell-truncate'),state=jobStates[job.state]||[job.state,''],stateCell=el('td'),actions=el('td',undefined,'cell-actions');name.title=job.title||'';stateCell.append(pill(state[0],state[1]));
      const detail=job.workerError?errorCodeMessage(job.workerError):job.state==='downloading'?job.remoteStatus:job.state==='queued'&&!record.settings.enabled?'Waits until IRC downloads are enabled.':'';if(detail)stateCell.append(el('p',detail,'help-text'));
@@ -138,7 +140,7 @@ export async function renderIrcDownloads(root,token,onUnauthorized=()=>{},initia
       const review=el('div',undefined,'irc-review');review.append(select,confirmLabel);actions.className='cell-actions irc-review-cell';actions.append(review);
       act(copy,async()=>{if(!select.value){select.focus();throw Error(issues.length?'choose the issue this file belongs to.':'there are no issues to import into yet. Add a magazine first under Magazines → Add New.');}if(!confirm.checked){confirm.focus();throw Error('tick the box to confirm that this file is that issue.');}await api('/'+job.id+'/import','POST',{issueId:select.value,confirmed:true});choices.delete(job.id);},'imported as a verified copy. The downloaded file stays where it is.');
      }
-     row.append(name,stateCell,progressCell(job.receivedBytes,job.totalBytes),actions);jobs.body.append(row);
+     const progress=progressCell(job.receivedBytes,job.totalBytes);progressCells.set(job.id,progress);row.append(name,stateCell,progress,actions);jobs.body.append(row);
     }
     jobs.wrap.hidden=!record.items.length;jobsEmpty.hidden=!!record.items.length;
    }

@@ -6,16 +6,26 @@ import {renderTelegram} from '../web/telegram.js';
 import {renderTaskCommands} from '../web/task-commands.js';
 
 class Node{
- constructor(tag){Object.assign(this,{tag,children:[],own:'',attributes:{},dataset:{},hidden:false,isConnected:true,classList:{toggle(){},add(){}}});}
+ constructor(tag){Object.assign(this,{tag,children:[],own:'',attributes:{},dataset:{},hidden:false,isConnected:true,classList:{toggle(){},add(){},remove(){}}});}
+ get parentElement(){return this.parent;}
+ prepend(...items){for(const item of items)if(typeof item==='object')item.parent=this;this.children.unshift(...items);}
+ replaceWith(node){node.parent=this.parent;this.parent.children.splice(this.parent.children.indexOf(this),1,node);}
+ remove(){const at=this.parent?.children.indexOf(this)??-1;if(at>=0)this.parent.children.splice(at,1);}
+ addEventListener(){}
+ querySelectorAll(){return [];}
  get textContent(){return this.own+this.children.map(child=>typeof child==='string'?child:child.textContent).join('');}
  set textContent(value){this.own=String(value);this.children=[];}
  append(...items){for(const item of items)if(typeof item==='object')item.parent=this;this.children.push(...items);}
- replaceChildren(...items){this.own='';this.children=items;}
+ replaceChildren(...items){this.own='';this.children=[];this.append(...items);}
  after(node){this.parent.children.splice(this.parent.children.indexOf(this)+1,0,node);}
  setAttribute(name,value){this.attributes[name]=value;}
+ get form(){let node=this;while(node&&node.tag!=='form')node=node.parent;return node||null;}
+ get firstChild(){return this.children[0];}
+ get lastChild(){return this.children.at(-1);}
  querySelector(selector){const tab=/data-tab="(.*)"/.exec(selector)?.[1];return find(this,node=>node!==this&&(tab?node.dataset?.tab===tab:node.tag===selector));}
 }
 const find=(node,match)=>typeof node==='string'?undefined:match(node)?node:node.children.map(child=>find(child,match)).find(Boolean);
+const named=(root,label)=>find(root,node=>node.attributes['aria-label']===label);
 const button=(root,label)=>find(root,node=>node.tag==='button'&&node.textContent===label);
 const json=(value,status=200)=>({ok:status<400,status,json:async()=>structuredClone(value)});
 const settle=async()=>{for(let turn=0;turn<200;turn++)await Promise.resolve();};
@@ -23,7 +33,7 @@ const elapse=async(t,ms)=>{t.mock.timers.tick(ms);await settle();};
 async function page(t,respond,run){
  t.mock.timers.enable({apis:['setTimeout']});
  const names=['document','fetch','MutationObserver'],previous=names.map(name=>Object.getOwnPropertyDescriptor(globalThis,name)),calls=[];
- globalThis.document={hidden:false,body:null,createElement:tag=>new Node(tag),createTextNode:text=>text,querySelector:()=>null};
+ globalThis.document={hidden:false,body:null,createElement:tag=>new Node(tag),createTextNode:text=>text,querySelector:()=>null,getElementById:()=>null};
  globalThis.MutationObserver=class{observe(){}disconnect(){}};
  globalThis.fetch=async url=>{const route=url.replace('/api/v1/','');calls.push(route);return respond(route);};
  const asked=route=>{const count=calls.filter(call=>call===route).length;calls.length=0;return count;};
@@ -38,18 +48,17 @@ test('IRC progress changes in place, the catalogue loads only for a review, and 
  return page(t,route=>{if(!up)throw new TypeError('Failed to fetch');return json(route==='irc-downloads'?record:route==='issues'?issues:{});},async(root,asked)=>{
   await renderIrcDownloads(root,'');
   assert.equal(asked('issues'),0);
-  const cancel=button(root,'Cancel');record.items[0].receivedBytes=2048;
+  const cancel=named(root,'Cancel A.pdf');record.items[0].receivedBytes=2048;
   await elapse(t,1000);
-  assert.match(root.textContent,/2 KiB \/ 4 KiB \(50%\)/);assert.equal(button(root,'Cancel'),cancel,'a focused button survives progress');
+  assert.match(root.textContent,/50% · 2(\.0)? KiB of 4(\.0)? KiB/);assert.equal(named(root,'Cancel A.pdf'),cancel,'a focused button survives progress');
   record.items.push({id:'b',title:'B.pdf',state:'awaiting-review'});await elapse(t,1000);
   assert.equal(asked('issues'),1);
-  const select=find(root,node=>node.attributes['aria-label']==='Matching catalogue issue');select.value='issue-2';select.onchange();
+  const select=named(root,'Issue for B.pdf');select.value='issue-2';select.onchange();
   up=false;asked();let attempts=0;for(let second=0;second<30;second++){await elapse(t,1000);attempts+=asked('irc-downloads');}
   assert.equal(attempts,4,'after 1, 2, 4, 8 and 16 seconds instead of every second');
-  assert.match(root.textContent,/Magarr is not responding/);
   up=true;record.items[0].state='completed';await elapse(t,30000);
-  assert.doesNotMatch(root.textContent,/Magarr is not responding/);
-  assert.equal(find(root,node=>node.attributes['aria-label']==='Matching catalogue issue').value,'issue-2','a chosen issue survives a redraw');
+  assert.equal(named(root,'Cancel A.pdf'),undefined);
+  assert.equal(named(root,'Issue for B.pdf').value,'issue-2','a chosen issue survives a redraw');
  });
 });
 
@@ -79,8 +88,8 @@ test('Telegram downloads refresh in place and only while they can be seen',t=>{
   await renderTelegram(root,'');asked();
   await elapse(t,9000);assert.equal(asked('telegram/jobs'),0,'the Downloads section is closed');
   button(root,'Downloads').onclick();await settle();assert.equal(asked('telegram/jobs'),1);
-  const pause=button(root,'Pause download');jobs.items[0].bytes=1048576;await elapse(t,3000);
-  assert.match(root.textContent,/1\.0 \/ 2\.0 MiB · 50%/);assert.equal(button(root,'Pause download'),pause);
+  const pause=button(root,'Pause');jobs.items[0].bytes=1048576;await elapse(t,3000);
+  assert.match(root.textContent,/50% · 1(\.0)? MiB of 2(\.0)? MiB/);assert.equal(button(root,'Pause'),pause);
   document.hidden=true;asked();await elapse(t,3000);assert.equal(asked('telegram/jobs'),0);document.hidden=false;
   up=false;let attempts=0;for(let step=0;step<20;step++){await elapse(t,3000);attempts+=asked('telegram/jobs');}
   assert.equal(attempts,4);

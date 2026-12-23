@@ -45,7 +45,7 @@ export class UiSettings {
   if(!['settings','connections'].includes(kind)||this.busy)throw Object.assign(Error('Settings unavailable'),{status:409,code:'settings_busy_or_invalid'});
   const registry=kind==='connections'?this.downloadClients:null;if(registry?.busy)throw Object.assign(Error('Client settings busy'),{status:409,code:'client_registry_busy'});if(registry)registry.busy=true;
   this.busy=true;try{
-   // Synchronous reads and writes below: see the note in connection-secrets.mjs.
+   // Synchronous reads and writes below: see writeFileAtomic in private-json.mjs.
    const before=this.readNow(kind);if(before.revision!==expectedRevision)throw Object.assign(Error('Changed'),{status:409,code:'settings_changed'});
    const secrets=readConnectionSecretsSync(this.root);let newSecrets=false;
    if(!credentials||typeof credentials!=='object'||Array.isArray(credentials))throw Object.assign(Error('Invalid credentials'),{status:400,code:'Invalid credential fields'});

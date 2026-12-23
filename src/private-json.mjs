@@ -1,4 +1,5 @@
-import {mkdir,lstat,readFile,open,rename,unlink} from 'node:fs/promises';
+import {readFile,rename} from 'node:fs/promises';
+import {closeSync,fsyncSync,lstatSync,mkdirSync,openSync,renameSync,unlinkSync,writeFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
@@ -10,13 +11,15 @@ async function replaceFile(temporary,filename,renameFile){
  catch(error){if(process.platform!=='win32'||!heldOpen.has(error.code)||attempt>=7)throw error;await new Promise(resolve=>setTimeout(resolve,20*2**attempt));}
 }
 // The bytes reach the disk before the name does, so a power cut leaves the old file or the new one, never half of one.
-export async function writeFileAtomic(filename,data,{mode=0o600,temporary=filename+'.'+randomUUID()+'.tmp',renameFile=rename}={}){
- let handle;
+// Synchronous calls for these small files: promise file calls wait for a worker thread, and slow DNS lookups can hold
+// all of those, which made a settings save wait for tens of seconds.
+export async function writeFileAtomic(filename,data,{mode=0o600,temporary=filename+'.'+randomUUID()+'.tmp',renameFile=renameSync}={}){
+ let created=false;
  try{
-  handle=await open(temporary,'wx',mode);
-  try{await handle.writeFile(data);await handle.sync();}finally{await handle.close();}
+  const handle=openSync(temporary,'wx',mode);created=true;
+  try{writeFileSync(handle,data);fsyncSync(handle);}finally{closeSync(handle);}
   await replaceFile(temporary,filename,renameFile);
- }catch(error){if(handle)await unlink(temporary).catch(()=>{});throw error;}
+ }catch(error){if(created)try{unlinkSync(temporary);}catch{/* already gone */}throw error;}
 }
 const protect=root=>promisify(execFile)(path.join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe'),['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',path.join(root,'scripts/Protect-ConnectionSecrets.ps1')],{windowsHide:true,timeout:15000});
 const folders=new Map();
@@ -26,11 +29,11 @@ const folders=new Map();
 // at the next change). Writes to one folder take turns, so each sees the stamp of the last.
 export function inPrivateFolder(root,work=()=>{},{platform=process.platform,run=protect}={}){
  const directory=path.join(root,'runtime/connection-secrets'),folder=folders.get(directory)||{last:Promise.resolve(),stamp:null};folders.set(directory,folder);
- const stamp=async()=>{const info=await lstat(directory,{bigint:true});return [info.dev,info.ino,info.birthtimeNs,info.ctimeNs].join();};
+ const stamp=()=>{const info=lstatSync(directory,{bigint:true});return [info.dev,info.ino,info.birthtimeNs,info.ctimeNs].join();};
  const result=folder.last.then(async()=>{
-  await mkdir(directory,{recursive:true,mode:0o700});if(platform!=='win32')return work(directory);
-  if(folder.stamp===null||folder.stamp!==await stamp()){folder.stamp=null;await run(root);folder.stamp=await stamp();}
-  try{return await work(directory);}finally{folder.stamp=await stamp().catch(()=>null);}
+  mkdirSync(directory,{recursive:true,mode:0o700});if(platform!=='win32')return work(directory);
+  if(folder.stamp===null||folder.stamp!==stamp()){folder.stamp=null;await run(root);folder.stamp=stamp();}
+  try{return await work(directory);}finally{try{folder.stamp=stamp();}catch{folder.stamp=null;}}
  });
  folder.last=result.catch(()=>{});return result;
 }
@@ -41,7 +44,7 @@ const optionalFiles=new Set(['import-lists','direct-downloads','direct-feeds','d
 export function privateJson(root,name,{log=console.error}={}){
  if(!/^[a-z-]+\.json$/.test(name))throw Error('Invalid private filename');
  const directory=path.join(root,'runtime/connection-secrets'),filename=path.join(directory,name);
- const check=async()=>{for(const target of [path.join(root,'runtime'),directory,filename])try{if((await lstat(target)).isSymbolicLink())throw Error('Linked private configuration');}catch(error){if(error.code!=='ENOENT')throw error;}};
+ const check=async()=>{for(const target of [path.join(root,'runtime'),directory,filename])try{if(lstatSync(target).isSymbolicLink())throw Error('Linked private configuration');}catch(error){if(error.code!=='ENOENT')throw error;}};
  return {read:async()=>{
   await check();let text;
   try{text=await readFile(filename,'utf8');}catch(error){if(error.code==='ENOENT')return undefined;throw Error('Private configuration unavailable: '+name);}

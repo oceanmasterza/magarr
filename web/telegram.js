@@ -1,3 +1,4 @@
+import {request,retryDelay} from './api-client.js';
 const types=['document','photo','video','audio','voice','animation','sticker','video_note'];
 const installCommand='powershell -ExecutionPolicy Bypass -File scripts\\Install-TelegramSupport.ps1';
 const errors={telegram_invalid_search_group:'Enter a group name and 1–50 non-empty terms, each no longer than 200 characters.',telegram_search_group_changed:'This group changed in another session. Refresh before editing it again.',telegram_unknown_search_group:'This saved group no longer exists. Refresh the page.',telegram_search_group_limit:'The maximum of 100 saved groups has been reached.',telegram_dependency_missing:'The Telegram runtime is not installed on this PC. Follow step 1 at the top of the Telegram page, then select Check again.',telegram_setup_required:'Save your Telegram API ID and hash first (step 2 at the top of the Telegram page).',telegram_login_required:'Sign in to Telegram first (step 3 at the top of the Telegram page).',telegram_busy:'Telegram is working on another request. Try again shortly.',telegram_invalid_code:'Telegram rejected that code. Check it and try again.',telegram_code_expired:'That code expired. Select “Change number or request another code” to get a new one.',telegram_invalid_password:'Telegram rejected the two-step verification password.',telegram_flood_wait:'Telegram requested a wait. Automatic work will retry after its required delay.',telegram_size_limit:'This file exceeds your configured size limit. Raise it under Settings on the Telegram page.',telegram_protected_content:'This channel restricts saving its content. Magarr will not download it.',telegram_existing_account_configuration:'An account is already configured. Account switching is not supported in this beta.',telegram_root_overlap:'Choose a separate Telegram folder outside magazine downloads, the library and application runtime.',telegram_connection_failed:'Telegram could not be reached.',telegram_request_rejected:'Telegram rejected the request. Check account access and channel identity.'};
@@ -314,18 +315,20 @@ export async function renderTelegram(root,token,onUnauthorized=()=>{}){
   const jobsPanel=element('div',undefined,'tg-section'),jobsNote=element('p',undefined,'alert warning'),jobRows=element('div');
   const openSettings=button('Open Settings',()=>openTab('Settings'));
   jobsPanel.append(jobsNote,jobRows,element('p','The latest 1,000 downloads are shown. Pausing or cancelling keeps finished files and partial downloads; Resume continues from the partial.','help-text'));
-  let jobsDrawn='';jobsVisible=()=>!jobsPanel.hidden;
+  let jobsDrawn='',progressCells=new Map();jobsVisible=()=>!jobsPanel.hidden;
+  const showProgress=(cell,job)=>{const bar=element('progress'),percent=telegramJobPercent(job);bar.max=100;bar.value=percent;bar.setAttribute('aria-label','Download progress');cell.replaceChildren(bar,element('span',percent+'% · '+mib(Math.min(Number(job.size)||0,Number(job.bytes)||0))+' of '+mib(job.size)));};
   refreshJobs=async()=>{
-   // The same answer again leaves the rows alone, so a button keeps its focus.
-   const result=await api('jobs'),current=JSON.stringify([result,status.settings.enabled]);if(current===jobsDrawn)return;jobsDrawn=current;jobRows.replaceChildren();
+   // Progress alone changes only the numbers, so a button that is about to be pressed stays where it is.
+   const result=await api('jobs'),current=JSON.stringify([result.items.map(({bytes,...job})=>job),status.settings.enabled]);
+   if(current===jobsDrawn){for(const job of result.items){const cell=progressCells.get(job.id);if(cell){showProgress(cell,job);cell.parentElement.title=telegramJobSummary(job);}}return;}
+   jobsDrawn=current;progressCells=new Map();jobRows.replaceChildren();
    const waiting=result.items.some(job=>['queued','retry'].includes(job.state))&&!status.settings.enabled;
    jobsNote.hidden=!waiting;if(waiting)jobsNote.replaceChildren('Queued downloads are waiting: “Run Telegram downloads” is switched off. ',openSettings);
    if(!result.items.length){const go=button('Open Search',()=>openTab('Search'));jobRows.append(empty('No Telegram downloads yet. Files you queue from Search appear here with their progress.',go));return;}
    const list=table(['File','Status','Progress','Details','']);
    for(const job of result.items){
-    const row=element('tr'),name=element('td',job.name,'cell-truncate'),progress=element('td',undefined,'tg-progress'),detailCell=element('td'),detail=element('div',undefined,'tg-detail'),action=element('td',undefined,'cell-actions'),bar=element('progress');detailCell.append(detail);
-    name.title=job.name;row.title=telegramJobSummary(job);bar.max=100;bar.value=telegramJobPercent(job);bar.setAttribute('aria-label','Download progress');
-    progress.append(bar,element('span',telegramJobPercent(job)+'% · '+mib(Math.min(Number(job.size)||0,Number(job.bytes)||0))+' of '+mib(job.size)));
+    const row=element('tr'),name=element('td',job.name,'cell-truncate'),progress=element('td',undefined,'tg-progress'),detailCell=element('td'),detail=element('div',undefined,'tg-detail'),action=element('td',undefined,'cell-actions');detailCell.append(detail);
+    name.title=job.name;row.title=telegramJobSummary(job);progressCells.set(job.id,progress);showProgress(progress,job);
     if(job.state==='completed'){
      const path=element('span',undefined,'path');path.title=job.destination||'';for(const part of String(job.destination||'').split(/(?<=[\\/])/))path.append(part,element('wbr'));detail.append(path);
      if(job.handoff==='queued'){const note=element('p','Waiting for your review in ','help-text');note.append(link('Activity → Queue','#queue'),'.');detail.append(note);}

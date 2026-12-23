@@ -85,9 +85,9 @@ test('Telegram filename search returns the same files in the same order as a sca
 
 async function scannedMatches(store,backlog,issues){
  const match=matcher(backlog,issues),seen=new Set(),hits=[],titles=[];let scanned=0,titleMatches=0,issueMatches=0,missingMatches=0;
- for(const {name:text,channel:id} of store.db.prepare("SELECT json_extract(document,'$.name') AS name,channel_id AS channel FROM telegram_media ORDER BY rowid").all()){
+ for(const {name:text,channel:id,mediaId,protected:restricted} of store.db.prepare("SELECT json_extract(document,'$.name') AS name,json_extract(document,'$.id') AS mediaId,json_extract(document,'$.protected') AS protected,channel_id AS channel FROM telegram_media ORDER BY rowid").all()){
   const from=store.channel(id);if(!from||!/\.(pdf|epub|cbz)$/i.test(text))continue;scanned++;
-  const hit=match(text);if(!hit)continue;titleMatches++;hit.channel=from.username;
+  const hit=match(text);if(!hit)continue;titleMatches++;hit.channel=from.username;hit.mediaId=mediaId;hit.protected=!!restricted;
   if(!hit.issueId){if(titles.length<25)titles.push(hit);continue;}
   issueMatches++;if(seen.has(hit.issueId))continue;seen.add(hit.issueId);if(hit.status==='missing')missingMatches++;hits.push(hit);
  }

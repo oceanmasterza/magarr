@@ -4,7 +4,7 @@ import {spawnSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 
-const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
+const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8').replaceAll('\r\n','\n');
 const helper=fileURLToPath(new URL('../scripts/Background-Process.ps1',import.meta.url));
 
 // [service status, start mode, last exit code, user process running] -> decision.

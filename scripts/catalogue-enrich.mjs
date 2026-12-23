@@ -215,6 +215,88 @@ export async function politeJson(url, {method = 'GET', body = null, fetcher = fe
 
 const sparql = (query, options) => politeJson(SPARQL, {method: 'POST', body: new URLSearchParams({query, format: 'json'}).toString(), ...options});
 
+const API_BATCH = 50;
+const UNITS = {Q573: 'day', Q23387: 'week', Q5151: 'month', Q577: 'year'};
+const entityId = value => (value && typeof value === 'object' && typeof value.id === 'string' && /^Q[1-9]\d*$/.test(value.id) ? value.id : null);
+
+function claimValues(entity, property) {
+  return (Array.isArray(entity?.claims?.[property]) ? entity.claims[property] : [])
+    .filter(claim => claim?.rank !== 'deprecated' && claim?.mainsnak?.snaktype === 'value')
+    .sort((a, b) => (b.rank === 'preferred' ? 1 : 0) - (a.rank === 'preferred' ? 1 : 0))
+    .map(claim => claim.mainsnak.datavalue?.value)
+    .filter(value => value != null);
+}
+
+// Entity ids whose English label a record needs: publisher, country, language and classes.
+export function entityReferences(entity) {
+  return [...new Set(['P123', 'P495', 'P407', 'P31'].flatMap(property => claimValues(entity, property).map(entityId).filter(Boolean)))];
+}
+
+// Same record shape as parseDetailBindings, read from a wbgetentities entity.
+export function recordFromEntity(entity, labels = new Map(), sitelinks = 0) {
+  const qid = typeof entity?.id === 'string' && /^Q[1-9]\d*$/.test(entity.id) ? entity.id : null;
+  const label = ['en', 'de', 'fr', 'es', 'it', 'nl'].map(code => entity?.labels?.[code]?.value).find(value => typeof value === 'string' && value.trim());
+  const title = tidyTitle(label || '');
+  if (!qid || !title || 'missing' in (entity || {})) return null;
+  const named = property => claimValues(entity, property).map(entityId).map(id => labels.get(id)).filter(Boolean);
+  const time = property => claimValues(entity, property).map(value => String(value?.time || '').replace(/^\+/, '').replace(/^(\d{4})-00/, '$1-01')).filter(Boolean).sort();
+  const started = yearMonth(time('P571')[0]);
+  const ended = yearMonth(time('P576').at(-1));
+  const interval = claimValues(entity, 'P2896')[0];
+  const website = claimValues(entity, 'P856').find(value => typeof value === 'string');
+  const logo = claimValues(entity, 'P154').find(value => typeof value === 'string');
+  const count = entity.sitelinks && typeof entity.sitelinks === 'object' ? Object.keys(entity.sitelinks).length : 0;
+  return {
+    qid,
+    title,
+    aliases: [...new Set((Array.isArray(entity.aliases?.en) ? entity.aliases.en : []).map(alias => tidyTitle(alias?.value)).filter(alias => alias && alias.length <= 80 && normalizeTitle(alias).length >= 2 && normalizeTitle(alias) !== normalizeTitle(title)))].slice(0, 12),
+    issns: [...new Set(claimValues(entity, 'P236').map(value => normalizeIssn(String(value))).filter(Boolean))],
+    issnL: normalizeIssn(String(claimValues(entity, 'P7363')[0] || '')),
+    publisher: named('P123')[0] || null,
+    country: named('P495')[0] || null,
+    language: named('P407')[0] || null,
+    frequency: interval ? frequencyFrom(String(interval.amount || '').replace(/^\+/, ''), UNITS[String(interval.unit || '').split('/').pop()]) : null,
+    startYear: started.year,
+    coverStart: started.cover,
+    coverEnd: ended.cover,
+    website: website && /^https?:\/\/[^\s]{4,300}$/i.test(website) ? website : null,
+    logo: logo ? logo.slice(0, 200) : null,
+    sitelinks: Math.max(count, Number(sitelinks) || 0),
+    classes: named('P31').slice(0, 8),
+  };
+}
+
+// Two kinds of request, both to the Wikidata API: the entities, then the English labels of
+// the things they point at. Labels are kept in the database so each is asked once.
+export async function entityRecords(db, qids, options = {}) {
+  db.exec('CREATE TABLE IF NOT EXISTS enrich_labels (qid TEXT PRIMARY KEY, label TEXT NOT NULL)');
+  const wanted = qids.filter(qid => /^Q[1-9]\d*$/.test(qid));
+  if (!wanted.length) return [];
+  const queued = new Map(db.prepare(`SELECT qid, sitelinks FROM enrich_queue WHERE qid IN (${wanted.map(() => '?').join(',')})`).all(...wanted).map(row => [row.qid, row.sitelinks]));
+  const counted = wanted.some(qid => (queued.get(qid) ?? 1000) >= 1000);
+  const payload = await politeJson(`${API}?${new URLSearchParams({action: 'wbgetentities', ids: wanted.join('|'), props: counted ? 'labels|aliases|claims|sitelinks' : 'labels|aliases|claims', languages: 'en|de|fr|es|it|nl', format: 'json'})}`, options);
+  const entities = Object.values(payload?.entities || {});
+  const labels = new Map();
+  const readLabel = db.prepare('SELECT label FROM enrich_labels WHERE qid=?');
+  const missing = [];
+  for (const id of new Set(entities.flatMap(entityReferences))) {
+    const row = readLabel.get(id);
+    if (row) { if (row.label) labels.set(id, row.label); } else missing.push(id);
+  }
+  for (let index = 0; index < missing.length; index += 50) {
+    await sleep(200);
+    const chunk = missing.slice(index, index + 50);
+    const found = await politeJson(`${API}?${new URLSearchParams({action: 'wbgetentities', ids: chunk.join('|'), props: 'labels', languages: 'en', format: 'json'})}`, options);
+    const save = db.prepare('INSERT OR REPLACE INTO enrich_labels(qid, label) VALUES(?, ?)');
+    for (const id of chunk) {
+      const label = typeof found?.entities?.[id]?.labels?.en?.value === 'string' ? found.entities[id].labels.en.value.trim().slice(0, 300) : '';
+      save.run(id, label);
+      if (label) labels.set(id, label);
+    }
+  }
+  return entities.map(entity => recordFromEntity(entity, labels, (queued.get(entity?.id) ?? 0) >= 1000 ? 0 : queued.get(entity?.id))).filter(Boolean);
+}
+
 function ensureQueue(db) {
   db.exec('CREATE TABLE IF NOT EXISTS enrich_queue (qid TEXT PRIMARY KEY, sitelinks INTEGER NOT NULL DEFAULT 0, done INTEGER NOT NULL DEFAULT 0, reason TEXT)');
   db.exec('CREATE INDEX IF NOT EXISTS enrich_queue_pending ON enrich_queue(done, sitelinks DESC)');
@@ -224,11 +306,11 @@ async function drain(db, {deadline, log, options}) {
   const counts = {added: 0, updated: 0, skipped: 0, batches: 0};
   for (;;) {
     if (Date.now() > deadline) break;
-    const qids = db.prepare('SELECT qid FROM enrich_queue WHERE done=0 ORDER BY sitelinks DESC, qid LIMIT ?').all(BATCH).map(row => row.qid);
+    const qids = db.prepare('SELECT qid FROM enrich_queue WHERE done=0 ORDER BY sitelinks DESC, qid LIMIT ?').all(API_BATCH).map(row => row.qid);
     if (!qids.length) break;
-    let payload;
-    try { payload = await sparql(detailQuery(qids), {deadline, ...options}); } catch (error) { log(`stopped: ${error.code || error.message}`); break; }
-    const records = new Map(parseDetailBindings(payload).map(record => [record.qid, record]));
+    let found;
+    try { found = await entityRecords(db, qids, {deadline, ...options}); } catch (error) { log(`stopped: ${error.code || error.message}`); break; }
+    const records = new Map(found.map(record => [record.qid, record]));
     const now = new Date().toISOString();
     // A new title is inserted by the ingest in its own transaction; the batch below then fills it.
     const added = new Set();
@@ -243,8 +325,8 @@ async function drain(db, {deadline, log, options}) {
       saveCheckpoint(db, 'wikidata-enrich', {status: 'running', cursor: {pending: db.prepare('SELECT COUNT(*) AS n FROM enrich_queue WHERE done=0').get().n}, accepted: counts.added + counts.updated, skipped: counts.skipped, errors: 0, note: null}, now);
     });
     counts.batches += 1;
-    if (counts.batches % 10 === 0) log(JSON.stringify(counts));
-    await sleep(1000);
+    if (counts.batches % 20 === 0) log(JSON.stringify(counts));
+    await sleep(300);
   }
   return counts;
 }
@@ -271,6 +353,21 @@ export async function enrich(db, {minutes = 8, minSitelinks = 1, log = console.l
   return {...counts, pending};
 }
 
+const COUNTRY_LANGUAGE = {DE: 'de', FR: 'fr', IT: 'it', ES: 'es', NL: 'nl', ZA: 'af', IN: 'hi'};
+
+export function exactLabelQuery(entries) {
+  const values = new Set();
+  for (const entry of entries.slice(0, 150)) {
+    const names = new Set([entry.title, entry.title.replace(/\s*\(.*\)$/, ''), entry.title.replace(/ & /g, ' and '), entry.title.replace(/ et /g, ' & '), entry.title.replace(/ Magazine$/i, ''), `${entry.title} Magazine`]);
+    for (const name of names) {
+      const text = name.replace(/[\\"\n\r]/g, ' ').trim();
+      if (!text) continue;
+      for (const language of new Set(['en', COUNTRY_LANGUAGE[entry.country] || 'en'])) values.add(`"${text}"@${language}`);
+    }
+  }
+  return `SELECT DISTINCT ?item WHERE { VALUES ?label { ${[...values].join(' ')} } ?item rdfs:label|skos:altLabel ?label . ?item wdt:P31/wdt:P279* wd:Q1002697 . }`;
+}
+
 function knownKeys(db) {
   const keys = new Set();
   for (const row of db.prepare('SELECT title, aliases_json FROM ingest_titles').iterate()) {
@@ -286,21 +383,38 @@ export async function misses(db, {root, minutes = 3, log = console.log, options 
   const fixture = JSON.parse(await readFile(path.join(root, 'test', 'fixtures', 'mainstream-coverage.json'), 'utf8'));
   const keys = knownKeys(db);
   const wanted = fixture.titles.filter(entry => !keys.has(looseKey(entry.title)));
+  // A title that is still missing is asked again: an earlier answer may have been filtered too hard.
+  db.exec("DELETE FROM enrich_queue WHERE qid LIKE 'asked:%'");
   log(`${wanted.length} coverage titles missing`);
   let asked = 0;
+  // First one query for periodicals whose label or alias is exactly the wanted title, in English
+  // and in the language of the title's country. Free-text search below often ranks them too low.
+  if (wanted.length && Date.now() < deadline) {
+    try {
+      const found = await sparql(exactLabelQuery(wanted), {deadline, ...options});
+      const queue = db.prepare("INSERT INTO enrich_queue(qid, sitelinks) VALUES(?, 1000) ON CONFLICT(qid) DO UPDATE SET sitelinks=1000, done=0 WHERE reason IS NOT 'added' AND reason IS NOT 'updated'");
+      let exact = 0;
+      transact(db, () => { for (const row of found?.results?.bindings || []) { const qid = /(Q[1-9]\d*)$/.exec(row.item?.value || '')?.[1]; if (qid) { queue.run(qid); exact += 1; } } });
+      log(`exact labels: ${exact} items`);
+      await sleep(500);
+    } catch (error) { log(`exact labels failed: ${error.code || error.message}`); }
+  }
   for (const entry of wanted) {
     if (Date.now() > deadline) break;
     if (db.prepare("SELECT 1 FROM enrich_queue WHERE reason=?").get(`asked:${looseKey(entry.title)}`)) continue;
     let found;
     try { found = await politeJson(`${API}?${new URLSearchParams({action: 'wbsearchentities', search: entry.title.replace(/\s*\(.*\)$/, ''), language: 'en', uselang: 'en', type: 'item', limit: '6', format: 'json'})}`, {deadline, ...options}); } catch (error) { log(`stopped: ${error.code || error.message}`); break; }
-    const insert = db.prepare('INSERT OR IGNORE INTO enrich_queue(qid, sitelinks) VALUES(?, 1000)');
     transact(db, () => {
-      for (const hit of found?.search || []) if (/^Q[1-9]\d*$/.test(hit.id) && PERIODICAL.test(hit.description || '')) insert.run(hit.id);
+      for (const hit of found?.search || []) {
+        // Whether it is a periodical is decided from its classes when the entity is read.
+        if (/^Q[1-9]\d*$/.test(hit.id) && (PERIODICAL.test(hit.description || '') || looseKey(hit.label || '') === looseKey(entry.title))) db.prepare('INSERT INTO enrich_queue(qid, sitelinks) VALUES(?, 1000) ON CONFLICT(qid) DO UPDATE SET sitelinks=1000, done=0 WHERE reason IS NOT \'added\' AND reason IS NOT \'updated\'').run(hit.id);
+      }
       db.prepare('INSERT OR IGNORE INTO enrich_queue(qid, sitelinks, done, reason) VALUES(?, 0, 1, ?)').run(`asked:${looseKey(entry.title)}`, `asked:${looseKey(entry.title)}`);
     });
     asked += 1;
-    await sleep(600);
+    await sleep(300);
   }
+  log(`asked ${asked}`);
   const counts = await drain(db, {deadline: Math.max(deadline, Date.now() + 60000), log, options});
   return {asked, ...counts};
 }
@@ -318,6 +432,8 @@ export function junkReason(row, identifiers) {
   const classes = (identifiers.classes || [identifiers.wikidataClass || '']).join('|').toLowerCase();
   const magazine = /magazine|comic|zine/.test(classes);
   if ((Number(identifiers.sitelinks) || 0) >= 8) return null;
+  // Library serial records with catalogue-style titles (lists, statistics, parallel titles) are not magazines.
+  if (row.source === 'internet-archive' && (/ = | : .* : |\blist of\b|\bcomparison\b|\bdata\b|\bstatistics?\b|\breport\b|\bproceedings\b/i.test(row.title) || row.title.split(' ').length > 9)) return 'not-a-title';
   if (magazine) return ACADEMIC_START.test(norm) && !identifiers.classes ? 'academic-journal' : null;
   if (/academic journal|scientific journal|law review|open-access journal/.test(classes) || ACADEMIC.test(norm)) return 'academic-journal';
   if (/newspaper/.test(classes) || NEWSPAPER.test(norm)) return 'newspaper';
@@ -352,6 +468,8 @@ export function clean(db, now = new Date().toISOString()) {
         .sort((a, b) => completeness(b) - completeness(a) || (a.cover_end ? 1 : 0) - (b.cover_end ? 1 : 0) || a.id.localeCompare(b.id));
       const keeper = rows[0];
       for (const other of rows.slice(1)) {
+        // A row matched to scanned issues was kept apart on purpose (same name, different years).
+        if (json(other.identifiers_json, {}).archive) continue;
         if (!absorbable(keeper, other)) continue;
         const identifiers = json(keeper.identifiers_json, {});
         const theirs = json(other.identifiers_json, {});

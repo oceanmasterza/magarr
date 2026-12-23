@@ -152,3 +152,11 @@ test('a new or outdated installation uses the Magarr server, and a saved choice 
   const kept=await load({enabled:false,endpoint:'https://covers.example',revision:2});assert.equal(kept.endpoint,'https://covers.example');assert.equal(kept.enabled,false);
  }finally{await rm(root,{recursive:true,force:true});}
 });
+test('a misspelt search lists close matches above titles a shop only calls related',async()=>{
+ const close=[{id:'g',title:"Gardeners' World",match:'fuzzy'}],related=[{id:'p',title:'Aquila',source:'Pocketmags',relevance:'related'}];
+ const shop={search:async()=>({items:related})},server={available:()=>true,searchTitles:async()=>({items:close})},database={search:()=>({available:true,items:close})};
+ for(const from of [{metadataServer:server,titleDatabase:null},{titleDatabase:database}]){
+  const found=await new AddTitleSearch({...from,publicationDiscovery:shop}).search({query:'gardners world'});
+  assert.deepEqual(found.items.map(item=>item.title),["Gardeners' World",'Aquila']);
+ }
+});

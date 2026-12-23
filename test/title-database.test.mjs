@@ -35,6 +35,7 @@ function seed(db) {
   add('Q10', 'Bon Appétit', {publisher: 'Condé Nast'});
   add('Q11', 'Journal of Applied Physics');
   add('Q12', 'PCWorld', {aliases: ['PC World'], publisher: 'IDG'});
+  add('Q13', 'Science & Vie', {publisher: 'Reworld Media', country: 'France'});
 }
 
 function shipped(db, options) {
@@ -67,6 +68,7 @@ test('search ranks exact, alias, prefix, word, then one-edit matches, current ti
   assert.equal(database.search('spiegel').items[0].publisher, 'Spiegel-Verlag');
   assert.equal(titles('bon appetit')[0], 'Bon Appétit|exact|');
   assert.equal(titles('PC World')[0], 'PCWorld|exact|');
+  assert.equal(titles('Science et Vie')[0], 'Science & Vie|exact|');
   assert.equal(titles('1364-2642')[0], 'T3|exact|');
   assert.equal(titles('10591028')[0], 'Wired|exact|');
   assert.equal(titles('natoinal geographic')[0], 'National Geographic|fuzzy|');
@@ -107,7 +109,7 @@ test('a missing or foreign file reports unavailable and a built file opens read-
     seed(ingest);
     const file = path.join(folder, 'title-database.sqlite');
     const built = buildTitleDatabase(ingest, file);
-    assert.equal(built.titles, 12);
+    assert.equal(built.titles, 13);
     assert.ok(!existsSync(`${file}.building`));
     const database = new TitleDatabase(file);
     assert.equal(database.search('t3').items[0].title, 'T3');
@@ -131,9 +133,20 @@ test('search stays fast on twenty thousand synthetic titles', () => {
     const title = `${first[index % 20]} ${second[Math.floor(index / 20) % 20]} ${['Magazine', 'Plus', 'International', 'Extra', 'Edition'][Math.floor(index / 400) % 5]} ${index}`;
     insert.run(`wd:Q${index + 100}`, title, title.toLowerCase(), title.toLowerCase(), index % 3 === 0 ? JSON.stringify([`${first[index % 20][0]}${second[Math.floor(index / 20) % 20][0]}${index}`]) : null, index % 2 ? 'Synthetic Press' : null, index % 2 ? issnFor(index + 1) : null, 'United Kingdom', 1950 + (index % 70), index % 7 === 0 ? '2024-01' : null, `Q${index + 100}`, JSON.stringify({sitelinks: index % 40}));
   }
+  for (let index = 0; index < 300; index += 1) insert.run(`wd:Q9${index + 100000}`, `Orchid Grower ${index}`, `orchid grower ${index}`, `orchid grower ${index}`, null, null, null, 'United Kingdom', 1990, null, `Q9${index + 100000}`, '{}');
   ingest.exec('COMMIT');
   const built = buildTitleDatabase(ingest, ':memory:');
   const database = new TitleDatabase(built.db);
+  // A broad word returns up to 500 titles, best first, and says when there are more.
+  const broad = database.search('modern', {limit: 500});
+  assert.deepEqual([broad.items.length, broad.limited, new Set(broad.items.map(item => item.id)).size], [500, true, 500]);
+  assert.ok(broad.items.every(item => /modern/i.test(item.title)));
+  assert.equal(database.search('modern', {limit: 9999}).items.length, 500);
+  assert.deepEqual([database.search('orchid', {limit: 500}).items.length, database.search('orchid', {limit: 500}).limited], [300, false]);
+  assert.deepEqual([database.search('orchid', {limit: 200}).items.length, database.search('orchid', {limit: 200}).limited], [200, true]);
+  assert.deepEqual([database.search('grower orchid', {limit: 500}).items.length, database.search('grower orchid', {limit: 500}).limited], [300, false]);
+  const wide = timeQueries(text => database.search(text, {limit: 500}), [{kind: 'word', text: 'modern'}, {kind: 'word', text: 'weekly'}, {kind: 'prefix', text: 'm'}, {kind: 'word', text: 'magazine'}], 5);
+  assert.ok(wide.overall.p95 < 100, `500-row p95 ${wide.overall.p95} ms`);
   const queries = sampleQueries(built.db, 300);
   assert.ok(queries.length >= 200);
   assert.deepEqual([...new Set(queries.map(query => query.kind))].sort(), ['alias', 'exact', 'fuzzy', 'issn', 'prefix', 'word']);

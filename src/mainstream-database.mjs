@@ -606,6 +606,7 @@ import {pathToFileURL as fileUrl} from 'node:url';
 
 export const TITLE_DATABASE_VERSION = 1;
 export const TITLE_DATABASE_FILE = 'data/title-database.sqlite';
+export const TITLE_RESULT_LIMIT = 500;
 export const TITLE_MATCHES = ['exact', 'alias', 'prefix', 'word', 'alias-word', 'fuzzy'];
 const SLOTS = 16;
 
@@ -650,7 +651,10 @@ const yearOf = value => { const year = Number(String(value || '').slice(0, 4)); 
 
 export function titleScore(row, identifiers = parseRecord(row.identifiers_json)) {
   const links = Math.min(Number(identifiers.sitelinks) || 0, 60);
-  return links * 3 + (row.issn ? 4 : 0) + (row.publisher ? 3 : 0) + (row.country ? 1 : 0) + (row.language ? 1 : 0) + (row.frequency ? 1 : 0) + (row.start_year ? 1 : 0) + (identifiers.website ? 1 : 0) + (row.aliases_json ? 1 : 0);
+  // A scanned run is weaker evidence of a mainstream title than Wikipedia coverage, so it counts for less.
+  const archive = identifiers.archive && typeof identifiers.archive === 'object' ? identifiers.archive : null;
+  const scanned = archive ? Math.min(Math.floor((Number(archive.issues) || 0) / 8), 12) + (archive.collection ? 3 : 0) : 0;
+  return links * 3 + scanned + (row.issn ? 4 : 0) + (row.publisher ? 3 : 0) + (row.country ? 1 : 0) + (row.language ? 1 : 0) + (row.frequency ? 1 : 0) + (row.start_year ? 1 : 0) + (identifiers.website ? 1 : 0) + (row.aliases_json ? 1 : 0);
 }
 
 // A publisher feed records its latest issue as the end of the range, so only an end year
@@ -696,7 +700,7 @@ export function buildTitleDatabase(ingest, filename, {tier = 'full', coverage = 
     id += 1;
     const aliases = parseList(row.aliases_json).map(collapse).filter(alias => alias && alias.length <= 120 && foldTitle(alias) && foldTitle(alias) !== foldTitle(title)).slice(0, SLOTS - 1);
     insertTitle.run(id, row.id, title, aliases.length ? JSON.stringify(aliases) : null, row.publisher || null, row.issn || null, row.issn_l || null, row.language || null, row.country || null, row.frequency || null,
-      Number.isInteger(row.start_year) ? row.start_year : null, endedYear(row, builtAt), typeof identifiers.website === 'string' ? identifiers.website : null, score);
+      Number.isInteger(row.start_year) ? row.start_year : yearOf(identifiers.archive?.firstYear), endedYear(row, builtAt), typeof identifiers.website === 'string' ? identifiers.website : null, score);
     const seen = new Set();
     [title, ...aliases].forEach((name, slot) => {
       for (const form of nameForms(name)) { if (seen.has(form)) continue; seen.add(form); insertName.run(form, id, slot ? 1 : 0); }
@@ -716,8 +720,14 @@ export function buildTitleDatabase(ingest, filename, {tier = 'full', coverage = 
   if (temporary === ':memory:') return {db, titles: id, junk, words: words.size};
   db.exec('VACUUM');
   db.close();
-  rmSync(filename, {force: true});
-  renameSync(temporary, filename);
+  // The file being replaced may be open in a running server: wait for it, and leave the new
+  // build beside it under its temporary name if it never frees.
+  for (let attempt = 0; ; attempt += 1) {
+    try { renameSync(temporary, filename); break; } catch (error) {
+      if (attempt >= 40 || !['EBUSY', 'EPERM', 'EACCES'].includes(error.code)) throw Object.assign(error, {built: temporary});
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);
+    }
+  }
   return {titles: id, junk, words: words.size};
 }
 
@@ -769,9 +779,9 @@ export class TitleDatabase {
       if (version !== String(TITLE_DATABASE_VERSION)) throw new Error('unsupported title database');
       this.statements = {
         issn: this.db.prepare('SELECT title_id FROM issns WHERE issn=? ORDER BY title_id LIMIT 20'),
-        exact: this.db.prepare('SELECT title_id, kind FROM names WHERE norm=? ORDER BY title_id LIMIT 60'),
-        prefix: this.db.prepare('SELECT title_id, kind FROM names WHERE norm>=? AND norm<? ORDER BY title_id LIMIT 80'),
-        word: this.db.prepare('SELECT rowid FROM name_fts WHERE name_fts MATCH ? LIMIT 160'),
+        exact: this.db.prepare('SELECT title_id, kind FROM names WHERE norm=? ORDER BY title_id LIMIT ?'),
+        prefix: this.db.prepare('SELECT title_id, MIN(kind) AS kind FROM names WHERE norm>=? AND norm<? GROUP BY title_id ORDER BY title_id LIMIT ?'),
+        word: this.db.prepare('SELECT rowid FROM name_fts WHERE name_fts MATCH ? LIMIT ?'),
         head: this.db.prepare('SELECT word, n FROM words WHERE word>=? AND word<? AND length(word) BETWEEN ? AND ?'),
         tail: this.db.prepare('SELECT word, n FROM words WHERE rev>=? AND rev<? AND length(word) BETWEEN ? AND ?'),
         known: this.db.prepare('SELECT 1 FROM words WHERE word=?'),
@@ -815,19 +825,25 @@ export class TitleDatabase {
     if (!this.open()) return {items: [], available: false};
     const folded = foldTitle(query);
     if (!folded) return {items: [], available: true};
-    const cap = Number.isInteger(limit) && limit >= 1 ? Math.min(limit, 200) : 50;
+    const cap = Number.isInteger(limit) && limit >= 1 ? Math.min(limit, TITLE_RESULT_LIMIT) : 50;
+    // Each lookup reads one row more than it may return, so a full read means more matches exist.
+    const rows = cap + 1;
+    const wordRows = rows * 3;
+    let more = false;
+    const read = (found, size) => { if (found.length >= size) more = true; return found; };
     const statements = this.statements;
     const best = new Map();
     const add = (id, match) => { const current = best.get(id); if (current === undefined || match < current) best.set(id, match); };
     const compact = query.toUpperCase().replace(/[^0-9X]/g, '');
     if (/^\d{7}[\dX]$/.test(compact) && /^[\dxX\s-]+$/.test(query.trim())) for (const row of statements.issn.all(`${compact.slice(0, 4)}-${compact.slice(4)}`)) add(row.title_id, 0);
-    const forms = new Set([folded, looseTitle(query), folded.replace(/ /g, '')]);
+    // "science et vie" also finds "Science & Vie": the conjunction is dropped on both sides.
+    const forms = new Set([folded, looseTitle(query), folded.replace(/ /g, ''), folded.replace(/(?<=.) (?:and|et|und|y|e) (?=.)/g, ' ')]);
     forms.delete('');
-    for (const form of forms) for (const row of statements.exact.all(form)) add(row.title_id, row.kind ? 1 : 0);
-    for (const row of statements.prefix.all(folded, `${folded}\u{10FFFF}`)) add(row.title_id, row.kind ? 4 : 2);
+    for (const form of forms) for (const row of read(statements.exact.all(form, rows), rows)) add(row.title_id, row.kind ? 1 : 0);
+    for (const row of read(statements.prefix.all(folded, `${folded}\u{10FFFF}`, rows), rows)) add(row.title_id, row.kind ? 4 : 2);
     const words = folded.split(' ');
     const scan = (expression, fuzzy) => {
-      for (const row of statements.word.all(expression)) {
+      for (const row of read(statements.word.all(expression, wordRows), wordRows)) {
         const slot = row.rowid % SLOTS;
         add((row.rowid - slot) / SLOTS, fuzzy ? 5 : slot ? 4 : 3);
       }
@@ -867,6 +883,6 @@ export class TitleDatabase {
         match: TITLE_MATCHES[match],
       };
     });
-    return {items, available: true, limited: ranked.length > cap};
+    return {items, available: true, limited: more || ranked.length > cap};
   }
 }

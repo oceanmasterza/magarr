@@ -14,7 +14,9 @@ import {DatabaseSync} from 'node:sqlite';
 import {buildTitleDatabase, looseTitle, TitleDatabase, TITLE_DATABASE_FILE} from '../src/mainstream-database.mjs';
 
 export function measureCoverage(database, fixture) {
-  const same = (item, title) => [item.title, ...item.aliases].some(name => looseTitle(name) === looseTitle(title));
+  // "Down Beat" answers "DownBeat" and "Science & Vie" answers "Science et Vie".
+  const key = name => looseTitle(name).replace(/ (?:and|et|und|y|e) /g, ' ').replace(/ /g, '');
+  const same = (item, title) => [item.title, ...item.aliases].some(name => key(name) === key(title));
   const result = {titles: fixture.titles.length, byTitle: 0, first: 0, issnListed: 0, byIssn: 0, shortNames: fixture.shortNames.length, byShortName: 0, missedTitles: [], missedIssn: [], missedShortNames: [], notFirst: []};
   for (const entry of fixture.titles) {
     const items = database.search(entry.title, {limit: 5}).items;

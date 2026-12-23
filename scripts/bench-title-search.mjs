@@ -1,6 +1,6 @@
 // Times Add New title search against the shipped title database.
 //
-//   node scripts/bench-title-search.mjs [--db data/title-database.sqlite] [--queries 600] [--legacy <catalogue-ingest.sqlite>]
+//   node scripts/bench-title-search.mjs [--db data/title-database.sqlite] [--queries 600] [--limit 50] [--legacy <catalogue-ingest.sqlite>]
 //
 // Queries are drawn from the database itself with a fixed seed: exact titles, prefixes as typed,
 // one word from inside a title, short aliases, ISSNs, and titles with one letter wrong.
@@ -88,7 +88,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   database.search('national geographic');
   const coldOpenMs = Math.round((performance.now() - coldStarted) * 100) / 100;
   const queries = sampleQueries(database.db, Number(argument('queries', 600)));
-  const report = {file, bytes: statSync(file).size, titles: database.info().titles, coldOpenMs, unit: 'ms', ...timeQueries(text => database.search(text, {limit: 50}), queries)};
+  const report = {file, bytes: statSync(file).size, titles: database.info().titles, coldOpenMs, unit: 'ms', limit: Number(argument('limit', 50)), ...timeQueries(text => database.search(text, {limit: Number(argument('limit', 50))}), queries)};
   const legacy = argument('legacy', '');
   if (legacy) {
     const {TitleDatabaseSearch} = await import('../src/local-catalogue-search.mjs');

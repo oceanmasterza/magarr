@@ -19,7 +19,7 @@ const mergeKey = title => { const name = normalizeTitle(title); return name.repl
 const relatedLimit = 10;
 const periodicalWord = /\b(?:magazine|journal|review|weekly|monthly|quarterly|gazette|bulletin|digest|news|newsletter|times|annual)\b/i;
 // Lower is better: exact title, title starts with the query, a whole word of the title,
-// part of a word, an alias only, then titles the provider only called related.
+// part of a word, an alias only, a close spelling, then titles the provider only called related.
 export function relevanceTier(item, query) {
   const wanted = normalizeTitle(query), title = normalizeTitle(item.title);
   if (title === wanted || mergeKey(item.title) === mergeKey(query)) return 0;
@@ -28,6 +28,7 @@ export function relevanceTier(item, query) {
   if (wanted.split(' ').every(word => tokens.has(word) || tokens.has(word + 's') || tokens.has(word + 'es'))) return 2;
   if (titleMatchesQuery(item.title, query)) return 3;
   if (titleMatchesQuery(item.title, query, item.aliases)) return 4;
+  if (item.relevance === 'close') return 4.5;
   return item.relevance === 'related' ? 5 : 6;
 }
 const cardFields = ['description', 'coverUrl', 'country', 'frequency', 'issn'];
@@ -67,6 +68,8 @@ function candidate(source, id, title, extra = {}) {
   if (Number.isInteger(extra.releaseCount) && extra.releaseCount > 0) item.releaseCount = extra.releaseCount;
   // The provider matched the query on something other than the title text (topic or issue name).
   if (extra.relevance === 'related') item.relevance = 'related';
+  // The title database matched a word one letter away from the query ("gardners world").
+  if (extra.match === 'fuzzy') item.relevance = 'close';
   // Card details, present only where the source supplies them.
   for (const key of cardFields) { const value = key === 'coverUrl' ? httpsUrl(extra[key]) : clean(extra[key] || '', key === 'description' ? 400 : 100); if (value) item[key] = value; }
   for (const key of ['firstYear', 'lastYear']) if (Number.isSafeInteger(extra[key]) && extra[key] > 1500 && extra[key] < 2200) item[key] = extra[key];
@@ -194,6 +197,7 @@ export class AddTitleSearch {
       const found = this.titleDatabase.search(query, {limit: addTitleResultLimit});
       if (found?.available === false) return {items: [], source: {name, status: 'skipped', returned: 0, reason: 'not-installed'}};
       const items = (found?.items || []).map(row => candidate(name, stableId('db', row.id), row.title, {
+        match: row.match,
         aliases: row.aliases,
         publisher: row.publisher,
         language: row.language,

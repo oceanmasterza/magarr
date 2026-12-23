@@ -30,3 +30,19 @@ test('real rows sort naturally, paginate and hide selected columns across pages 
 test('named filters persist while free text and row data never enter local storage',()=>harness(({storage,values})=>{const filters=[{id:'missing',label:'Missing',predicate:row=>row.cells[1].textContent==='Missing'}],t=table(),controller=enhancePersistentTable(t,{viewId:'library.files',storage,filters});controller.controls.preset.value='missing';controller.controls.preset.onchange();assert.equal(t.tBodies[0].rows.length,15);controller.controls.search.value='https://private.invalid/?token=secret';controller.controls.search.oninput();assert.equal(t.tBodies[0].rows.length,0);assert.equal([...values.values()].join('').includes('secret'),false);const restored=enhancePersistentTable(table(),{viewId:'library.files',storage,filters});assert.equal(restored.controls.search.value,'');assert.equal(restored.preferences().filterId,'missing');assert.equal(restored.redraw().total,15);restored.controls.reset.onclick();assert.equal(restored.preferences().filterId,'all');assert.equal(restored.redraw().total,30);}));
 test('controls retain actionable row nodes and repeated enhancement cannot duplicate handlers',()=>harness(({storage})=>{const t=table(),original=t.tBodies[0].rows[0];let clicked=0;original.cells[2].onclick=()=>{clicked++;};const first=enhancePersistentTable(t,{viewId:'search.results',storage}),again=enhancePersistentTable(t,{viewId:'search.results',storage});assert.equal(first,again);first.controls.search.value='Missing';first.controls.search.oninput();assert.equal(t.tBodies[0].rows[0],original);t.tBodies[0].rows[0].cells[2].onclick();assert.equal(clicked,1);for(const toggle of first.controls.toggles){toggle.checked=false;toggle.onchange();}assert.equal(first.preferences().hiddenColumns.length,2);assert.ok(t.tHead.rows[0].cells.some(cell=>!cell.hidden));}));
 test('malformed stored preferences recover safely; storage errors retain functional controls',()=>harness(()=>{const t=table(),controller=enhancePersistentTable(t,{viewId:'calendar.agenda',storage:{getItem:()=>'{bad',setItem:()=>{throw Error('storage disabled');}}});controller.controls.size.value='10';controller.controls.size.onchange();assert.equal(t.tBodies[0].rows.length,10);assert.match(controller.controls.bar.textContent,/could not be saved/);assert.throws(()=>enhancePersistentTable(table(),{viewId:'https://private/token'}),/Invalid/);}));
+test('records build each row once, on the first page that shows it, and match the same table built from rows',()=>harness(({storage})=>{
+ const source=table(),rows=[...source.tBodies[0].rows],empty=table();empty.tBodies[0].replaceChildren();const built=[];
+ const records=rows.map((row,index)=>({create:()=>{built.push(index);return row;},values:index%2?undefined:row.cells.map(cell=>cell.textContent)}));
+ const controller=enhancePersistentTable(empty,{viewId:'records.table',storage,defaultPageSize:10,records});
+ const shown=()=>empty.tBodies[0].rows.map(row=>row.cells[0].textContent);
+ assert.deepEqual(shown(),['1','2','3','4','5','6','7','8','9','10']);assert.equal(built.length,10);
+ controller.controls.toggles[1].checked=false;controller.controls.toggles[1].onchange();
+ controller.controls.next.onclick();
+ assert.deepEqual([empty.tBodies[0].rows[0].cells[0].hidden,empty.tBodies[0].rows[0].cells[1].hidden],[undefined,true],'a hidden column stays hidden on rows built later');
+ controller.controls.previous.onclick();assert.equal(empty.tBodies[0].rows[0],rows[0]);
+ for(const button of [0,0])empty.tHead.rows[0].cells[button].children[0].onclick();
+ assert.deepEqual(shown().slice(0,3),['30','29','28']);
+ controller.controls.search.value='downloaded';controller.controls.search.oninput();
+ assert.deepEqual(shown().slice(0,3),['30','28','26']);
+ assert.equal(new Set(built).size,built.length);
+}));

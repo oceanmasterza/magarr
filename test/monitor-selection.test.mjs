@@ -19,3 +19,6 @@ test('latest monitor advances while stale inherited children and explicit opt-ou
  store.configure({issueId:'4',enabled:false,query:'Example 4'},metadata,profiles);store.reconcilePublications(metadata,profiles);assert.equal(store.isEnabled(store.get('4')),false);
  }finally{store.close();}
 });
+test('a forecast issue can be monitored beside verified ones; unverified records still cannot',()=>{const data=[issue('1','2026-01','user-verified'),issue('2','2026-02','forecast'),issue('3','2026-03','local-unverified')],parent=mode=>({editionId:'en',mode,baselineIds:[],issueKinds:['regular']});
+ assert.deepEqual(selectMonitoredIssues(parent('all'),data),['1','2']);assert.deepEqual(selectMonitoredIssues(parent('missing'),data,[{issueId:'1',state:'imported'}]),['2']);assert.deepEqual(selectMonitoredIssues(parent('latest'),data),['2']);
+ assert.deepEqual(selectMonitoredIssues(parent('all'),[data[0],data[2]]),['1']);assert.deepEqual(selectMonitoredIssues(parent('latest'),[data[0],data[2]]),['1']);});

@@ -13,7 +13,7 @@ async function pause(baseUrl,cookie,hash){const headers={Referer:baseUrl,Cookie:
 async function resume(baseUrl,cookie,hash){const headers={Referer:baseUrl,Cookie:cookie};for(const route of ['torrents/start','torrents/resume']){const response=await fetch(new URL(baseUrl+'/api/v2/'+route),{method:'POST',headers,body:new URLSearchParams({hashes:hash}),redirect:'error'});await response.body?.cancel();if(response.ok||response.status===200)return route;}}
 async function waitFor(read,ready,label){let last;for(let i=0;i<40;i++){last=await read();if(last&&ready(last))return last;await new Promise(resolve=>setTimeout(resolve,500));}throw new Error(label+': '+(last?last.state+' progress '+last.progress:'missing'));}
 
-test('live qBittorrent v2 WebUI places, polls, limits, maps, and removes one magazine torrent',{skip:enabled?false:'Set MAGARR_QBIT_LIVE=1 to run against a local qBittorrent'},async()=>{
+test('live qBittorrent v2 WebUI places, polls, limits, maps, and keeps one magazine torrent',{skip:enabled?false:'Set MAGARR_QBIT_LIVE=1 to run against a local qBittorrent'},async()=>{
  const baseUrl=process.env.MAGARR_QBIT_URL||'http://127.0.0.1:8091',username=process.env.MAGARR_QBIT_USER||'admin',password=process.env.MAGARR_QBIT_PASSWORD;
  assert.equal(typeof password,'string');
  const hostMagazines='/tmp/magarr-host-magazines',library=path.join('/tmp','magarr-live-library');
@@ -34,7 +34,7 @@ test('live qBittorrent v2 WebUI places, polls, limits, maps, and removes one mag
  const paused=await waitFor(()=>client.get(torrent.hash),row=>describeTorrent(row.state).paused,'paused');
  assert.equal(describeTorrent(paused.state).paused,true);
  await resume(baseUrl,client.cookie,torrent.hash);
- const limited=new QbitClient({baseUrl,username,password,seedRatio:0,removeCompleted:true,directory:'/downloads/magarr',remoteMappings:[{remote:'/downloads/magarr',local:hostMagazines}]});
+ const limited=new QbitClient({baseUrl,username,password,seedRatio:0,directory:'/downloads/magarr',remoteMappings:[{remote:'/downloads/magarr',local:hostMagazines}]});
  await limited.enforceSeedPolicy(torrent.hash);
  const finished=await waitFor(()=>limited.get(torrent.hash),row=>describeTorrent(row.state).paused&&describeTorrent(row.state).seeding&&seedingGoalsMet(row),'seed goal');
  assert.equal(finished.ratio_limit,0);
@@ -42,9 +42,7 @@ test('live qBittorrent v2 WebUI places, polls, limits, maps, and removes one mag
  const decoyForm=new FormData();decoyForm.set('torrents',new Blob([decoy.file],{type:'application/x-bittorrent'}),'movie.torrent');decoyForm.set('category','movies');decoyForm.set('savepath','/downloads/movies');decoyForm.set('paused','false');
  const added=await fetch(new URL(baseUrl+'/api/v2/torrents/add'),{method:'POST',headers:{Referer:baseUrl,Cookie:client.cookie},body:decoyForm,redirect:'error'});
  assert.equal(added.ok,true);await added.body?.cancel();
- await limited.removeAfterImport(torrent.hash,finished);
- await waitFor(async()=>await limited.get(torrent.hash)??{state:'gone',progress:1,amount_left:0},row=>row.state==='gone','removed');
- await assert.rejects(readFile(path.join(hostMagazines,torrent.name)));
+ assert.equal(typeof limited.removeAfterImport,'undefined');assert.ok(await limited.get(torrent.hash));assert.equal(await readFile(path.join(hostMagazines,torrent.name),'utf8'),text);
  assert.equal(await readFile(libraryFile,'utf8'),text);
  const remaining=await limited.request('torrents/info');
  assert.equal(remaining.some(row=>row.hash===torrent.hash),false);

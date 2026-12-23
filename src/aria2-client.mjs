@@ -1,8 +1,7 @@
-import path from 'node:path';
-import {rm} from 'node:fs/promises';
 import {mapSourcePath} from './path-mapping.mjs';
 import {readBoundedResponse} from './bounded-response.mjs';
-import {aria2SeedOptions,decideAria2Removal,describeAria2,directoryMatches,normalizeAria2Policy} from './aria2-policy.mjs';
+import {magnetInfo} from './torrent.mjs';
+import {aria2SeedOptions,describeAria2,directoryMatches,normalizeAria2Policy} from './aria2-policy.mjs';
 
 const hashOk=value=>typeof value==='string'&&/^[a-f0-9]{40}$/i.test(value);
 const gidOk=value=>typeof value==='string'&&/^[a-f0-9]{16}$/i.test(value);
@@ -23,8 +22,8 @@ function versionAtLeast(version){
   return major>1||major===1&&minor>=35;
 }
 function magnetHash(uri){
-  const match=String(uri||'').match(/(?:^|[?&])xt=urn:btih:([a-f0-9]{40})(?:&|$)/i);
-  return match?match[1].toLowerCase():'';
+  // Hex or base32 infohash; aria2 reports the hex form in its status.
+  return magnetInfo(String(uri||''))?.infoHash||'';
 }
 function httpUrl(uri){
   let url;
@@ -37,7 +36,7 @@ function sameOptions(actual,expected){
   return keys.every(key=>String(actual?.[key]??'')===String(expected?.[key]??''));
 }
 function fileName(directory,filePath){
-  const file=String(filePath??'').replace(/\\/g,'/'),dir=norm(directory);
+  const file=String(filePath??'').replace(/\\/g,'/'),dir=norm(directory).replace(/\\/g,'/');
   if(!dir||!file.startsWith(dir+'/'))throw new Error('Unsafe Aria2 file path');
   const relative=file.slice(dir.length+1);
   if(!relative||relative.split('/').some(part=>!part||part==='.'||part==='..'))throw new Error('Unsafe Aria2 file path');
@@ -53,15 +52,15 @@ function missingDownload(error){return /not found/i.test(String(error?.aria2Mess
 export class Aria2Client {
   constructor({baseUrl='http://127.0.0.1:6800/jsonrpc',apiKey='',...policy}={},fetcher=fetch){
     const seed=normalizeAria2Policy(policy);
-    this.baseUrl=baseUrl.replace(/\/$/,'');this.rpcUrl=rpcUrl(this.baseUrl);this.apiKey=apiKey;this.fetcher=fetcher;this.versionOk=false;this.rpcId=0;this._adding=null;this._policy=null;this._removal=null;this.gids=new Map();
+    this.baseUrl=baseUrl.replace(/\/$/,'');this.rpcUrl=rpcUrl(this.baseUrl);this.apiKey=apiKey;this.fetcher=fetcher;this.versionOk=false;this.rpcId=0;this._adding=null;this._policy=null;this.gids=new Map();
     Object.assign(this,seed);
   }
+  completedRoot(){return this.directory?this.mapSavePath(this.directory):'';}
   mapSavePath(savePath,fallback=[]){
     const own=Array.isArray(this.remoteMappings)?this.remoteMappings:[];
     const extra=Array.isArray(fallback)?fallback.filter(item=>!own.some(mapping=>mapping.remote===item.remote)):[];
     return mapSourcePath(savePath,[...own,...extra]);
   }
-  removalDecision(first,second){const download=second&&typeof second==='object'?second:first;if(typeof first==='string'&&download&&(download.hash||download.gid)){const key=first.toLowerCase(),id=String(download.hash||download.gid).toLowerCase();if(id!==key)return 'refuse';}return decideAria2Removal(this,download);}
   seedOptions(){return aria2SeedOptions(this);}
   assertCall(method,params){
     if(!Array.isArray(params))throw new Error('Aria2 operation forbidden by retention policy');
@@ -86,10 +85,6 @@ export class Aria2Client {
       if(params.length!==2||!gidOk(params[0])||params[0].toLowerCase()!==this._policy?.gid||!sameOptions(params[1],expected)||Object.keys(params[1]||{}).some(key=>!['seed-ratio','seed-time'].includes(key)))throw new Error('Aria2 seed policy must match this client');
       return;
     }
-    if(method==='aria2.remove'||method==='aria2.forceRemove'||method==='aria2.removeDownloadResult'){
-      if(params.length!==1||!gidOk(params[0])||params[0].toLowerCase()!==this._removal?.gid)throw new Error('Aria2 removal forbidden until one imported magazine download meets its seed goal');
-      return;
-    }
     if(!readMethods.has(method))throw new Error('Aria2 operation forbidden by retention policy');
   }
   assertVersion(result){
@@ -101,9 +96,10 @@ export class Aria2Client {
     const secret=this.apiKey?[`token:${this.apiKey}`]:[];
     const response=await this.fetcher(this.rpcUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:`magarr-${++this.rpcId}`,method,params:[...secret,...params]}),redirect:'error',signal:AbortSignal.timeout(30000)});
     if(response.status===401)throw new Error('Aria2 authentication failed');
-    if(!response.ok)throw new Error(`Aria2 ${method} HTTP ${response.status}`);
+    // aria2 answers a JSON-RPC error (wrong secret, unknown GID) with HTTP 400 or 404 and the error in the body.
+    const failed=!response.ok;if(failed&&!response.body)throw new Error(`Aria2 ${method} HTTP ${response.status}`);
     const text=response.body?(await readBoundedResponse(response,16*1024*1024)).toString('utf8'):'';
-    let payload;try{payload=JSON.parse(text);}catch{throw new Error('Invalid Aria2 response');}
+    let payload;try{payload=JSON.parse(text);}catch{throw new Error(failed?`Aria2 ${method} HTTP ${response.status}`:'Invalid Aria2 response');}
     if(payload?.error){
       const raw=String(payload.error.message||'');
       const message=(this.apiKey?raw.replaceAll(this.apiKey,''):raw).slice(0,300);
@@ -111,6 +107,7 @@ export class Aria2Client {
       const error=new Error(`Aria2 ${method} rejected`);
       error.aria2Message=message;throw error;
     }
+    if(failed)throw new Error(`Aria2 ${method} HTTP ${response.status}`);
     if(!payload||!Object.hasOwn(payload,'result'))throw new Error('Invalid Aria2 response');
     return payload.result;
   }
@@ -198,7 +195,7 @@ export class Aria2Client {
     const ratio=optionNumber(option?.['seed-ratio']);
     const time=optionNumber(option?.['seed-time']);
     const expectedTime=Object.hasOwn(expected,'seed-time')?Number(expected['seed-time']):null;
-    return !!download&&directoryMatches(this,download)&&ratio===Number(expected['seed-ratio'])&&time===expectedTime;
+    return !!download&&(!this.directory||directoryMatches(this,download))&&ratio===Number(expected['seed-ratio'])&&time===expectedTime;
   }
   async applySeedPolicy(download){
     const previous=this._policy;this._policy={gid:download.gid};
@@ -216,14 +213,14 @@ export class Aria2Client {
       throw new Error('Aria2 seed policy verification failed');
     }finally{this._policy=previous;}
   }
-  async remember(gid,hash){
+  async remember(gid,hash,directory){
     let created=null;
     for(let attempt=0;attempt<8;attempt++){
       created=hash?await this.get(hash):await this.getByGid(gid);
-      if(created?.gid===gid.toLowerCase()&&directoryMatches(this,created))break;
+      if(created?.gid===gid.toLowerCase()&&directoryMatches({directory},created))break;
       await new Promise(resolve=>setTimeout(resolve,200));
     }
-    if(!created||created.gid!==gid.toLowerCase()||!directoryMatches(this,created))throw new Error('Aria2 did not acknowledge submission');
+    if(!created||created.gid!==gid.toLowerCase()||!directoryMatches({directory},created))throw new Error('Aria2 did not acknowledge submission');
     if(hash&&created.hash!==hash.toLowerCase())throw new Error('Aria2 did not acknowledge submission');
     return created;
   }
@@ -239,10 +236,11 @@ export class Aria2Client {
     catch(error){if(!/already registered/i.test(error.aria2Message||''))throw error;const raced=await this.get(id);if(raced&&directoryMatches({directory:destination},raced))return {existing:true};throw error;}
     finally{this._adding=previous;}
     if(!gidOk(gid))throw new Error('Aria2 did not acknowledge submission');
-    const created=await this.remember(gid,id);
+    const created=await this.remember(gid,id,destination);
     await this.applySeedPolicy(created);
     return {existing:false,gid:gid.toLowerCase()};
   }
+  submitMagnet(magnet,options={}){if(!magnetHash(magnet))throw new Error('Invalid magnet link');return this.addUri(magnet,options);}
   async addUri(uri,{hash,savePath}={}){
     const link=httpUrl(uri)|| (magnetHash(uri)?String(uri):'');
     if(!link)throw new Error('Aria2 URI must be an HTTP(S) URL or a magnet link');
@@ -257,51 +255,18 @@ export class Aria2Client {
     try{gid=await this.request('aria2.addUri',[[link],{dir:destination,...this.seedOptions()}]);}
     finally{this._adding=previous;}
     if(!gidOk(gid))throw new Error('Aria2 did not acknowledge submission');
-    const created=await this.remember(gid,btih);
+    const created=await this.remember(gid,btih,destination);
     await this.applySeedPolicy(created);
     return {existing:false,gid:gid.toLowerCase()};
   }
   async enforceSeedPolicy(hash){
     const download=hashOk(hash)?await this.get(hash):await this.getByGid(hash);
     if(!download)throw new Error('Aria2 download is missing');
-    if(!directoryMatches(this,download))throw new Error('Aria2 directory verification failed');
+    if(this.directory&&!directoryMatches(this,download))throw new Error('Aria2 directory verification failed');
     return this.applySeedPolicy(download);
   }
   async preserveForever(hash){
     if(this.seedRatio!==null||this.seedTimeMinutes!==null)throw new Error('Client seed policy is not unlimited');
     return this.enforceSeedPolicy(hash);
-  }
-  async forget(download){
-    const gid=download.gid,status=download.status;
-    if(status==='active'||status==='waiting'||status==='paused'){
-      try{await this.request('aria2.remove',[gid]);}
-      catch(error){if(!/not found|cannot be paused|active download not found/i.test(error.aria2Message||''))throw error;await this.request('aria2.forceRemove',[gid]);}
-    }
-    try{await this.request('aria2.removeDownloadResult',[gid]);}
-    catch(error){if(!missingDownload(error))throw error;}
-  }
-  async deleteFiles(download){
-    const mapped=this.mapSavePath(download.save_path);
-    const root=path.resolve(mapped);
-    const names=[...new Set(download.files.map(file=>file.name))];
-    if(!names.length)throw new Error('Torrent removal is not allowed');
-    for(const name of names){
-      const parts=name.split('/');
-      if(parts.some(part=>!part||part==='.'||part==='..'))throw new Error('Torrent removal is not allowed');
-      const target=path.resolve(root,...parts);
-      if(target!==root&&!target.startsWith(root+path.sep))throw new Error('Torrent removal is not allowed');
-      await rm(target).catch(error=>{if(error.code!=='ENOENT')throw error;});
-    }
-  }
-  async removeAfterImport(id,download){
-    const key=String(id||'').toLowerCase();
-    const identity=String(download?.hash||download?.gid||'').toLowerCase();
-    if(!(hashOk(key)||gidOk(key))||identity!==key||decideAria2Removal(this,download)!=='remove')throw new Error('Torrent removal is not allowed');
-    const current=download.hash?await this.get(download.hash):await this.getByGid(download.gid);
-    const option=current?await this.optionFor(current.gid):null;
-    if(!current||current.gid!==download.gid||!option||!this.limitsMatch(current,option)||decideAria2Removal(this,current)!=='remove')throw new Error('Torrent removal is not allowed');
-    const previous=this._removal;this._removal={gid:current.gid};
-    try{await this.deleteFiles(current);await this.forget(current);}
-    finally{this._removal=previous;if(current.hash)this.gids.delete(current.hash);}
   }
 }

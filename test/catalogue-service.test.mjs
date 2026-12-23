@@ -162,6 +162,34 @@ test('a library title without an ISSN stays in the local catalogue', async () =>
   catalogueService.close();
 });
 
+test('an unchanged library writes nothing on later ticks and one bad title does not lose the others', async () => {
+  let publications = [['pub-1', 'Golf Monthly'], ['pub-2', 'x'.repeat(1001)], ['pub-3', 'Bird Weekly']];
+  const catalogueService = service({
+    clock: () => 1_000_000,
+    metadata: {
+      list: kind => kind === 'publication' ? publications.map(([id, title]) => ({id, document: {title}})) : kind === 'edition' ? publications.map(([id], n) => ({id: 'ed-' + n, document: {publicationId: id, issn: n === 2 ? ISSN : null}})) : [],
+    },
+  });
+  try {
+    const writes = () => Number(catalogueService.db.prepare('SELECT total_changes() AS n').get().n);
+    catalogueService.seedLibrary();
+    assert.deepEqual(catalogueService.db.prepare('SELECT id, issn FROM catalogue_titles ORDER BY id').all().map(row => ({...row})), [{id: 'library:pub-1', issn: null}, {id: 'library:pub-3', issn: ISSN}]);
+    assert.deepEqual(catalogueService.refreshRows().map(row => [row.id, row.trackCurrent, row.currentCheckedAt]), [['library:pub-1', true, null], ['library:pub-3', true, null]]);
+    catalogueService.touch('library:pub-1', {currentCheckedAt: 5});
+    const before = writes();
+    catalogueService.seedLibrary();
+    assert.equal(writes(), before);
+    assert.equal(catalogueService.refreshRows()[0].currentCheckedAt, 5);
+    publications = [...publications, ['pub-4', 'New Title']];
+    catalogueService.seedLibrary();
+    assert.ok(writes() > before);
+    assert.equal(catalogueService.catalogue.searchTitles('new title')[0].id, 'library:pub-4');
+    assert.equal(catalogueService.db.isTransaction, false);
+  } finally {
+    catalogueService.close();
+  }
+});
+
 test('a rate-limited retailer check is left due', async () => {
   const catalogueService = service({
     publicationIssues: {preview: async () => { throw Object.assign(new Error('limited'), {status: 429}); }},
@@ -176,7 +204,7 @@ test('a rate-limited retailer check is left due', async () => {
   catalogueService.close();
 });
 
-test('discovery HTTP search uses the catalogue gate', async () => {
+test('explicit discovery HTTP search queries the provider even for a known title', async () => {
   const catalogueService = service();
   catalogueService.catalogue.upsertTitle({id: 'golf', title: 'Golf Monthly', issn: ISSN, tier: 'historic', source: 'test'});
   let calls = 0;
@@ -187,9 +215,9 @@ test('discovery HTTP search uses the catalogue gate', async () => {
     const response = await fetch(`http://127.0.0.1:${server.address().port}/api/v1/discovery/search`, {method: 'POST', headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'}, body: JSON.stringify({query: 'golf'})});
     assert.equal(response.status, 200);
     const body = await response.json();
-    assert.equal(body.route, 'catalogue');
-    assert.equal(body.items[0].title, 'Golf Monthly');
-    assert.equal(calls, 0);
+    assert.equal(body.route, 'manual');
+    assert.deepEqual(body.items, []);
+    assert.equal(calls, 1);
   } finally {
     await new Promise(resolve => server.close(resolve));
     catalogueService.close();

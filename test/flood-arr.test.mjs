@@ -1,9 +1,10 @@
+import hostPath from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,readFile,rm} from 'node:fs/promises';
 import path from 'node:path';
 import {FloodClient} from '../src/flood-client.mjs';
-import {decideFloodRemoval,describeFlood,floodGoalsMet,normalizeFloodPolicy} from '../src/flood-policy.mjs';
+import {describeFlood,floodGoalsMet,normalizeFloodPolicy} from '../src/flood-policy.mjs';
 import {torrentProgress,DownloadProgress} from '../src/download-progress.mjs';
 import {ClientRegistry} from '../src/client-registry.mjs';
 import {TorrentWorker} from '../src/worker.mjs';
@@ -56,20 +57,14 @@ test('seed goals use Flood tags, and unlimited seeding does not expire',()=>{
   assert.equal(floodGoalsMet({...seeding,magarrMinutes:1,secondsSeeding:59}),false);
   assert.equal(floodGoalsMet({...seeding,magarrMinutes:1,secondsSeeding:60}),true);
   assert.equal(floodGoalsMet({...seeding,tagsSupported:false,seedRatio:0,seedTimeMinutes:null,magarrRatio:null}),true);
-  assert.equal(decideFloodRemoval({removeCompleted:false,directory:'/downloads/magarr'},seeding),'retain');
-  assert.equal(decideFloodRemoval({removeCompleted:true,directory:'/downloads/magarr'},{...seeding,magarrRatio:0,save_path:'/downloads/movies'}),'refuse');
-  assert.equal(decideFloodRemoval({removeCompleted:true,directory:'/downloads/magarr'},{...seeding,label:'movies',magarrRatio:0}),'refuse');
-  assert.equal(decideFloodRemoval({removeCompleted:true,directory:'/downloads/magarr'},{...seeding,activity:'queued',magarrRatio:0}),'wait');
-  assert.equal(decideFloodRemoval({removeCompleted:true,directory:'/downloads/magarr'},{...seeding,magarrRatio:0}),'remove');
-  assert.equal(decideFloodRemoval({removeCompleted:true,directory:'/downloads/magarr'},{...seeding,tagsSupported:false,label:'',seedRatio:0,save_path:'/downloads/movies'}),'refuse');
-  assert.throws(()=>normalizeFloodPolicy({removeCompleted:true}),/seed_goal_required/);
+  assert.equal(normalizeFloodPolicy({removeCompleted:true,seedRatio:1}).removeCompleted,false);
   assert.throws(()=>normalizeFloodPolicy({directory:'relative/path'}));
 });
 
 test('Flood API sets the magazine tag and directory, and deletion stays gated',async()=>{
   const remote=daemon();
   const client=new FloodClient({baseUrl:'http://127.0.0.1:3000',username:'magarr',password:'secret-password',directory:'/downloads/magarr',remoteMappings:[{remote:'/downloads/magarr',local:'/tmp/host-magazines'}]},remote.fetcher);
-  assert.equal(client.mapSavePath('/downloads/magarr/issue.pdf'),'/tmp/host-magazines/issue.pdf');
+  assert.equal(client.mapSavePath('/downloads/magarr/issue.pdf'),hostPath.resolve('/tmp/host-magazines','issue.pdf'));
   const connected=await client.request('client/connection-test');
   assert.equal(connected.isConnected,true);assert.equal(client.backend,'qBittorrent');assert.equal(client.tagsSupported,true);
   await client.submit(Buffer.from('fixture-torrent'),{hash,savePath:'/should-not-win'});
@@ -82,24 +77,20 @@ test('Flood API sets the magazine tag and directory, and deletion stays gated',a
   assert.equal(current.activity,'seeding');assert.equal(current.progress,1);assert.equal(current.label,'magarr');assert.equal(current.magarrRatio,null);assert.equal(current.save_path,'/downloads/magarr');assert.equal(current.backend,'qBittorrent');
   await assert.rejects(client.request('torrents/delete',{method:'POST',body:{hashes:[hash.toUpperCase()],deleteData:true}}),/forbidden/);
   await assert.rejects(client.request('torrents/stop',{method:'POST',body:{hashes:[hash.toUpperCase()]}}),/forbidden/);
-  await assert.rejects(client.removeAfterImport(hash,current),/not allowed/);
+  assert.equal(typeof client.removeAfterImport,'undefined');assert.equal(typeof client.removalDecision,'undefined');
   assert.equal(remote.calls.some(call=>call.route==='torrents/delete'),false);
   const limitedRemote=daemon({initial:[torrent(hash)]});
-  const limited=new FloodClient({baseUrl:'http://127.0.0.1:3000/api',username:'magarr',password:'secret-password',seedRatio:0,removeCompleted:true,directory:'/downloads/magarr'},limitedRemote.fetcher);
+  const limited=new FloodClient({baseUrl:'http://127.0.0.1:3000/api',username:'magarr',password:'secret-password',seedRatio:0,directory:'/downloads/magarr'},limitedRemote.fetcher);
   await limited.enforceSeedPolicy(hash);
   const finished=await limited.get(hash);
-  assert.equal(finished.magarrRatio,0);assert.equal(finished.label,'magarr');assert.equal(limited.removalDecision(hash,finished),'remove');
+  assert.equal(finished.magarrRatio,0);assert.equal(finished.label,'magarr');
   limitedRemote.torrents.set(decoy,torrent(decoy,{name:'movie.txt',directory:'/downloads/movies',tags:['movies']}));
   const other=await limited.get(decoy);
-  assert.equal(other.label,'');assert.equal(limited.removalDecision(decoy,other),'refuse');
-  await assert.rejects(limited.removeAfterImport(decoy,other),/not allowed/);
+  assert.equal(other.label,'');
   await assert.rejects(limited.enforceSeedPolicy(decoy),/tag verification failed/);
   const sameDir=torrent('c'.repeat(40),{name:'other.pdf',tags:['movies'],directory:'/downloads/magarr'});
   limitedRemote.torrents.set(sameDir.hash.toLowerCase(),sameDir);
-  await assert.rejects(limited.removeAfterImport(sameDir.hash.toLowerCase(),await limited.get(sameDir.hash)),/not allowed/);
-  await limited.removeAfterImport(hash,finished);
-  assert.equal(await limited.get(hash),null);assert.equal((await limited.get(decoy)).save_path,'/downloads/movies');
-  assert.deepEqual(limitedRemote.calls.filter(call=>call.route==='torrents/delete').map(call=>call.body),[{hashes:[hash.toUpperCase()],deleteData:true}]);
+  assert.notEqual(await limited.get(hash),null);assert.equal((await limited.get(decoy)).save_path,'/downloads/movies');
 });
 
 test('a backend without tags isolates by directory and does not send a tag',async()=>{
@@ -110,34 +101,32 @@ test('a backend without tags isolates by directory and does not send a tag',asyn
   assert.equal(Object.hasOwn(add.body,'tags'),false);
   assert.equal(remote.calls.some(call=>call.route==='torrents/tags'),false);
   const current=await client.get(hash);
-  assert.equal(current.tagsSupported,false);assert.equal(current.seedRatio,0);assert.equal(client.removalDecision(hash,current),'remove');
+  assert.equal(typeof client.removeAfterImport,'undefined');assert.equal(typeof client.removalDecision,'undefined');
+  assert.equal(current.tagsSupported,false);assert.equal(current.seedRatio,0);
   remote.torrents.set(decoy,torrent(decoy,{directory:'/downloads/movies',tags:[]}));
-  await assert.rejects(client.removeAfterImport(decoy,await client.get(decoy)),/not allowed/);
   const sibling='c'.repeat(40);
   remote.torrents.set(sibling,torrent(sibling,{name:'other.pdf',directory:'/downloads/magarr',tags:[]}));
   const other=await client.get(sibling);
-  assert.equal(client.removalDecision(sibling,other),'remove');
-  await client.removeAfterImport(hash,current);
-  assert.equal(await client.get(hash),null);assert.equal((await client.get(sibling)).hash,sibling);
+  assert.notEqual(await client.get(hash),null);assert.equal((await client.get(sibling)).hash,sibling);
 });
 
 test('registry stores Flood separately from qBittorrent and pins the selected torrent client',async()=>{
   const calls=[];const registry=new ClientRegistry({jobs:{all:()=>[]},legacy:{qbittorrent:{baseUrl:'http://127.0.0.1:8080'}},factories:{qbittorrent:config=>({kind:'qbittorrent',...config,request:async route=>calls.push(route)}),flood:config=>({kind:'flood',...config,request:async route=>calls.push(route)}),sabnzbd:config=>config}});
-  const item={id:'client-fl',name:'Magazine Flood',type:'flood',enabled:true,priority:1,tagIds:[],baseUrl:'http://127.0.0.1:3000',username:'magarr',password:'secret-password',directory:'/downloads/magarr',seedRatio:0,seedTimeMinutes:null,removeCompleted:true,remoteMappings:[{remote:'/downloads/magarr',local:'/tmp/host-magazines'}]};
+  const item={id:'client-fl',name:'Magazine Flood',type:'flood',enabled:true,priority:1,tagIds:[],baseUrl:'http://127.0.0.1:3000',username:'magarr',password:'secret-password',directory:'/downloads/magarr',seedRatio:0,seedTimeMinutes:null,removeCompleted:false,remoteMappings:[{remote:'/downloads/magarr',local:'/tmp/host-magazines'}]};
   await registry.save({expectedRevision:0,items:[item]});
   const status=registry.status().items.find(entry=>entry.id==='client-fl');
-  assert.equal(status.tag,'magarr');assert.equal(status.category,undefined);assert.equal(status.directory,'/downloads/magarr');assert.equal(status.seedRatio,0);assert.equal(status.removeCompleted,true);assert.equal(JSON.stringify(status).includes('secret-password'),false);
+  assert.equal(status.tag,'magarr');assert.equal(status.category,undefined);assert.equal(status.directory,'/downloads/magarr');assert.equal(status.seedRatio,0);assert.equal(status.removeCompleted,false);assert.equal(JSON.stringify(status).includes('secret-password'),false);
   assert.equal(registry.select({protocol:'torrent'}).id,'client-fl');
   assert.equal(registry.forJob({protocol:'torrent'}).kind,'qbittorrent');
   const job=registry.pin({id:hash,protocol:'torrent',state:'submitting'});
   assert.equal(job.downloadClientId,'client-fl');assert.equal(registry.forJob(job).directory,'/downloads/magarr');
   await registry.test('client-fl');assert.deepEqual(calls,['client/connection-test']);
-  await assert.rejects(registry.save({expectedRevision:1,items:[{...item,password:'',seedRatio:null,removeCompleted:true}]}),/seed_goal_required/);
+  await assert.rejects(registry.save({expectedRevision:1,items:[{...item,password:'',seedRatio:1,removeCompleted:true}]}),/torrent_retention_required/);
   await assert.rejects(registry.save({expectedRevision:1,items:[{...item,password:'',apiKey:'secret'}]}),/invalid_client_credentials/);
   await assert.rejects(registry.save({expectedRevision:1,items:[{...item,password:'',cookie:'jwt'}]}),/invalid_client_credentials/);
 });
 
-test('completed Flood import removes one magazine torrent after the seed goal and reports the client',async()=>{
+test('completed Flood import keeps one magazine torrent after the seed goal and reports the client',async()=>{
   await mkdir('runtime/test',{recursive:true});const root=await mkdtemp(path.resolve('runtime/test/flood-import-')),bytes='%PDF-1.4\nfl';
   await writeFile(path.join(root,'issue.pdf'),bytes);
   const remote=daemon({initial:[torrent(hash,{directory:root,size:Buffer.byteLength(bytes),completed:Buffer.byteLength(bytes),tags:['magarr','magarr:ratio=0'],hostFile:path.join(root,'issue.pdf')})]});
@@ -145,9 +134,9 @@ test('completed Flood import removes one magazine torrent after the seed goal an
   const jobs=new JobStore(':memory:');try{jobs.save({id:hash,issueId:'137',protocol:'torrent',state:'downloading',libraryRoot:path.join(root,'library')},'Prepared');
     const metadata={get:kind=>kind==='issue'?{id:'137',document:{editionId:'en',coverDate:'2024-01',coverLabel:'January 2024'}}:kind==='edition'?{document:{publicationId:'magpi',label:'English'}}:{document:{title:'MagPi'}}};
     await new TorrentWorker({jobs,qbit:client,metadata,inspect:async()=>({pages:1})}).tick();
-    const job=jobs.get(hash);assert.equal(job.state,'imported');assert.equal(job.torrentRemoved,true);assert.equal(await readFile(job.import.destination,'utf8'),bytes);
-    await assert.rejects(readFile(path.join(root,'issue.pdf')));
-    assert.equal(remote.calls.some(call=>call.route==='torrents/delete'&&call.body.deleteData===true&&call.body.hashes.length===1),true);
+    const job=jobs.get(hash);assert.equal(job.state,'imported');assert.notEqual(job.torrentRemoved,true);assert.equal(await readFile(job.import.destination,'utf8'),bytes);
+    assert.equal(await readFile(path.join(root,'issue.pdf'),'utf8'),bytes);
+    assert.equal(remote.calls.some(call=>call.route==='torrents/delete'&&call.body.deleteData===true&&call.body.hashes.length===1),false);
     const progress=new DownloadProgress({jobs:{all:()=>[{id:hash,protocol:'torrent',state:'downloading',downloadClientId:'client-fl'}]},downloadClients:new ClientRegistry({jobs:{all:()=>[{id:hash,protocol:'torrent',state:'downloading',downloadClientId:'client-fl'}]},record:{revision:1,items:[{id:'client-fl',name:'Flood',kind:'flood',baseUrl:'http://127.0.0.1:3000',enabled:true,priority:1,tags:[]}],legacyOverrides:[]},factories:{flood:()=>client}}),clock:()=>1});
     await progress.refresh({jobs:progress.jobs.all()});
     assert.equal(progress.snapshot.items[0].client,'Flood');

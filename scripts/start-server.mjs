@@ -1,3 +1,6 @@
+import {CoverRecognition} from '../src/cover-recognition.mjs';
+import {createPlugins} from '../src/plugins.mjs';
+import {RelayDownloads} from '../src/relay-downloads.mjs';
 import {importReserveMiB} from '../src/media-management.mjs';
 import {PackAcquisition} from '../src/pack-acquisition.mjs';
 import {ClientRegistry} from '../src/client-registry.mjs';
@@ -13,7 +16,7 @@ import {MagazineAdd} from '../src/magazine-add.mjs';
 import {MagazineAddWorkflow} from '../src/magazine-add-workflow.mjs';
 import {createCachedMetadataFetch} from '../src/cached-metadata-fetch.mjs';
 import {MetadataCache,remoteMetadataTtlHours} from '../src/metadata-cache.mjs';
-import {AddTitleSearch} from '../src/add-title-search.mjs';
+import {AddTitleSearch} from '../src/add-title-search.mjs';import {TitleDatabase} from '../src/mainstream-database.mjs';
 import {editionCompletion} from '../src/metadata-completion.mjs';
 import {MagazineIdentity} from '../src/magazine-identity.mjs';
 import {MagazineMetadata} from '../src/magazine-metadata.mjs';
@@ -45,7 +48,7 @@ import {UiSettings} from '../src/ui-settings.mjs';
 import {UpdateChecker} from '../src/updates.mjs';
 import {PasswordAuth} from '../src/password-auth.mjs';
 import {Covers} from '../src/covers.mjs';
-import {loadConnections} from '../src/connections.mjs';
+import {loadConnections,liveConnections,legacyClientConfigs} from '../src/connections.mjs';
 import {ConnectionCheck} from '../src/connection-check.mjs';
 import {TelegramStore} from '../src/telegram-store.mjs';
 import {TelegramBridge} from '../src/telegram-bridge.mjs';
@@ -79,35 +82,43 @@ import {DownloadStationClient} from '../src/download-station-client.mjs';
 import {NzbVortexClient} from '../src/nzbvortex-client.mjs';
 import {ManualImporter} from '../src/manual-import.mjs';
 import {SabAcquisition} from '../src/sab-acquisition.mjs';
-import {acquireInstanceLock} from '../src/instance-lock.mjs';
+import {acquireInstanceLockOrExit} from '../src/instance-lock.mjs';
 import {PublisherRefresh} from '../src/publisher-refresh.mjs';
 import {fileURLToPath} from 'node:url';
 import {execFile,spawn} from 'node:child_process';
 import {existsSync} from 'node:fs';
 import {scheduleProcessRestart} from '../src/process-restart.mjs';
+import {watchProcess,closeServer,stopAll,openStore} from '../src/lifecycle.mjs';
 import {promisify} from 'node:util';
 const applicationRoot=fileURLToPath(new URL('../',import.meta.url));
 process.chdir(applicationRoot);
+watchProcess({root:applicationRoot});
+// Files, compression and DNS lookups share this many threads. With the default of four, a few slow lookups hold up every save.
+// It has to be set before the first of them starts.
+process.env.UV_THREADPOOL_SIZE??='16';
 await mkdir('runtime',{recursive:true});
-const releaseInstance=acquireInstanceLock('runtime/instance.sqlite');
+// One owner per runtime folder. A second copy (service or signed-in user) logs who owns it and exits with 76.
+const releaseInstance=acquireInstanceLockOrExit('runtime/instance.sqlite',{owner:{mode:process.env.MAGARR_SERVICE==='1'?'service':'user'}});
 process.on('exit',releaseInstance);
 try{await applyPendingRestore(applicationRoot);}catch(error){if(error.code!=='restore_rolled_back')throw error;console.error('Restore rolled back; previous runtime retained.');}
+// Windows needs about half a second for each permission check. They run beside the rest of the start;
+// `protection` is awaited before the session store opens and before anything listens.
+const filename='runtime/api-token';let token;
+try{token=(await readFile(filename,'utf8')).trim();}catch(error){if(error.code!=='ENOENT')throw error;token=randomBytes(32).toString('hex');await writeFile(filename,token,{flag:'wx',mode:0o600});}
+try{await writeFile('runtime/sessions.sqlite','',{flag:'wx',mode:0o600});}catch(error){if(error.code!=='EEXIST')throw error;}
+const protect=(script,...options)=>promisify(execFile)(path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe'),['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',path.join(applicationRoot,'scripts',script),...options],{windowsHide:true,timeout:30000});
+const protection=process.platform==='win32'?Promise.all([protect('Protect-ApiToken.ps1','-Ensure'),protect('Protect-SessionStore.ps1')]):Promise.resolve();
+protection.catch(()=>{});// reported where it is awaited
 const settings=await loadRuntimeConfig(applicationRoot);
 const importSpaceMiB=importReserveMiB(settings);
 const outboundProxy=await OutboundProxy.fromRoot(applicationRoot);outboundProxy.apply();
 settings.rarInspector=await findRarInspector(settings.rarInspector);
 const supportedFormats=['pdf','epub','cbz',...(settings.rarInspector?['cbr']:[])];
-const connections=await loadConnections(applicationRoot);
+// Live holder: Settings saves call connections.apply(), and every service below reads it per call.
+const connections=liveConnections(await loadConnections(applicationRoot));
 
-const filename='runtime/api-token';let token;
-try{token=(await readFile(filename,'utf8')).trim();}catch(error){if(error.code!=='ENOENT')throw error;token=randomBytes(32).toString('hex');await writeFile(filename,token,{flag:'wx',mode:0o600});}
-// Refuse to expose the API until Windows has verified the token's local ACL.
-if(process.platform==='win32')await promisify(execFile)(path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe'),['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',path.join(applicationRoot,'scripts','Protect-ApiToken.ps1'),'-Ensure'],{windowsHide:true,timeout:15000});
-try{await writeFile('runtime/sessions.sqlite','',{flag:'wx',mode:0o600});}catch(error){if(error.code!=='EEXIST')throw error;}
-if(process.platform==='win32')await promisify(execFile)(path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe'),['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',path.join(applicationRoot,'scripts','Protect-SessionStore.ps1')],{windowsHide:true,timeout:15000});
-const sessions=new SessionStore('runtime/sessions.sqlite');
 const tokenStore=ApiToken.forRoot(applicationRoot,token);
-const metadata=new MetadataStore('runtime/metadata.sqlite'),jobs=new JobStore('runtime/magarr.sqlite');
+const metadata=openStore('runtime/metadata.sqlite',file=>new MetadataStore(file)),jobs=openStore('runtime/magarr.sqlite',file=>new JobStore(file));
 const rootFolders=await RootFolders.fromRoot(applicationRoot,{metadata,jobs,libraryRoot:settings.libraryRoot,downloadRoot:settings.downloadRoot,forbiddenRoots:['src','web','scripts','test','config','data','output','dotnet','.git'].map(d=>path.join(applicationRoot,d))});
 const opds=await OpdsLibrary.fromRoot(applicationRoot,{rootFolders,metadata,jobs,libraryRoot:settings.libraryRoot});
 const metadataCache=new MetadataCache({filename:path.join(applicationRoot,'runtime/metadata-cache.sqlite')});
@@ -122,13 +133,15 @@ const catalogueService=await CatalogueService.fromRoot(applicationRoot,{metadata
 const libraryScan=new LibraryScan({rootFolders,jobs,metadata,catalogue:catalogueService.catalogue,libraryRoot:settings.libraryRoot,pdfinfo:settings.pdfinfo,rarInspector:settings.rarInspector,libraryWatch:settings.libraryWatch});
 const systemLog=new SystemLog(jobs.db,settings);
 const connect=await Connect.fromRoot(applicationRoot,jobs.db,{metadata,tags:new TagStore(metadata),instanceName:uiHostSettings(settings).instanceName});
-const profiles=new ProfileStore('runtime/profiles.sqlite');
+const profiles=openStore('runtime/profiles.sqlite',file=>new ProfileStore(file));
 const delayProfiles=new DelayProfiles(jobs.db,profiles,Date.now,{metadata,tags:new TagStore(metadata)});
 const client={indexers:async protocol=>new ProwlarrClient(await connections.prowlarr()).indexers(protocol),search:async(...args)=>new ProwlarrClient(await connections.prowlarr()).search(...args),fetchTorrent:async(...args)=>new ProwlarrClient(await connections.prowlarr()).fetchTorrent(...args)};
-const usenetClient={search:query=>connections.newznab().search(query)};
+const usenetClient={search:(query,options)=>connections.newznab().search(query,options)};
 const sourcePolicy=new SourcePolicy({db:jobs.db,metadata,tags:new TagStore(metadata)});
 const search=new SearchService({indexerSettings:sourcePolicy,supportedFormats,delayPolicy:delayProfiles,sourcePolicy:settings,jobs,metadata,profiles,client,usenetClient,indexerId:connections.indexerId,category:connections.category,statistics:new SearchStatistics(jobs.db),blocklist:new Blocklist(jobs.db)});
-const legacyClients={};if(connections.configured.includes('qbittorrent')){const q=connections.qbit();legacyClients.qbittorrent={baseUrl:q.baseUrl,username:q.username,password:q.password,cookie:q.cookie,directory:q.directory,seedRatio:q.seedRatio,seedTimeMinutes:q.seedTimeMinutes,removeCompleted:q.removeCompleted,remoteMappings:q.remoteMappings};}if(connections.configured.includes('sabnzbd'))legacyClients.sabnzbd=await connections.sab();
+// The default Prowlarr indexer and category follow the saved connection without a restart.
+Object.defineProperties(search,{indexerId:{get:()=>connections.indexerId,configurable:true},category:{get:()=>connections.category,configurable:true}});
+const legacyClients=await legacyClientConfigs(connections);
 const downloadClients=await ClientRegistry.fromRoot(applicationRoot,{jobs,legacy:legacyClients,factories:{qbittorrent:config=>new QbitClient(config),transmission:config=>new TransmissionClient(config),deluge:config=>new DelugeClient(config),rtorrent:config=>new RtorrentClient(config),aria2:config=>new Aria2Client(config),flood:config=>new FloodClient(config),sabnzbd:config=>new SabClient(config),nzbget:config=>new NzbgetClient(config),'usenet-blackhole':config=>new UsenetBlackholeClient(config),'download-station':config=>new DownloadStationClient(config),nzbvortex:config=>new NzbVortexClient(config)}});
 const routedQbit=createTorrentRouter({registry:downloadClients,jobs}),publicationTags=issueId=>{const issue=metadata.get('issue',issueId),edition=issue&&metadata.get('edition',issue.document.editionId);return new TagStore(metadata).get().items.filter(tag=>tag.publicationIds.includes(edition?.document.publicationId)).map(tag=>tag.id);};
 const torrentAcquisition=new AcquisitionService({downloadClients,publicationTags,rootFolders,search,jobs,client,qbit:routedQbit,root:applicationRoot,downloadRoot:settings.downloadRoot,libraryRoot:settings.libraryRoot});
@@ -136,39 +149,49 @@ const sabSubmit={ensurePilotCategory:async dir=>new SabClient(await connections.
 const sabAcquisition=new SabAcquisition({downloadClients,publicationTags,rootFolders,failedPolicy:settings,search,jobs,client:{getNzb:async(release,source)=>source==='prowlarr'?new ProwlarrClient(await connections.prowlarr()).getNzb(release):connections.newznab().getNzb(release)},sab:sabSubmit,root:applicationRoot,libraryRoot:settings.libraryRoot});
 let acquisitionBusy=false;
 const acquisition={submit:async (id,options)=>{if(acquisitionBusy)throw Object.assign(new Error('submission_busy'),{status:409,code:'submission_busy'});acquisitionBusy=true;try{return await(search.results.get(id)?.protocol==='usenet'?sabAcquisition.submit(id,options):torrentAcquisition.submit(id,options));}finally{acquisitionBusy=false;}}};
-const monitors=new MonitorStore('runtime/monitors.sqlite');
+const monitors=openStore('runtime/monitors.sqlite',file=>new MonitorStore(file));
 const importLists=await ImportLists.fromRoot(applicationRoot,metadata,monitors.db);
 const publisherRefresh=new PublisherRefresh({metadata,monitors,jobs,fetchImpl:cachedMetadataFetch});
 const monitorWorker=new MonitorWorker({failedPolicy:settings,store:monitors,metadata,profiles,jobs,search,acquisition,publisherRefresh});
 const rss=new RssSync({failedPolicy:settings,monitors,metadata,profiles,jobs,search,acquisition});
 const manualImporter=new ManualImporter({rootFolders,metadata,jobs,downloadRoot:settings.downloadRoot,libraryRoot:settings.libraryRoot,pdfinfo:settings.pdfinfo,rarInspector:settings.rarInspector,minimumFreeSpaceMiB:importSpaceMiB,metadataSidecars:settings.metadataSidecars,namingTemplate:settings.namingTemplate,sourceMappings:settings.sourceMappings,extraFiles:settings.extraFiles});
 const directDownloads=await DirectDownloads.fromRoot({root:applicationRoot,jobs,metadata,importer:manualImporter,inspect:file=>inspectDocument(file,settings.pdfinfo,settings.rarInspector),downloadRoot:settings.downloadRoot});
+const coverRecognition=await CoverRecognition.fromRoot({root:applicationRoot,metadata,manualImporter,pdfinfo:settings.pdfinfo});
 const ircDownloads=await IrcDownloads.fromRoot({root:applicationRoot,jobs,metadata,importer:manualImporter,inspect:file=>inspectDocument(file,settings.pdfinfo,settings.rarInspector),downloadRoot:settings.downloadRoot});
+const relayDownloads=await RelayDownloads.fromRoot({root:applicationRoot,jobs,metadata,importer:manualImporter,inspect:file=>inspectDocument(file,settings.pdfinfo,settings.rarInspector),downloadRoot:settings.downloadRoot});
+manualImporter.registerSourceRoot(path.join(applicationRoot,'relay-downloads'));
 const directFeeds=await DirectFeeds.fromRoot(applicationRoot,directDownloads);
 const connectionCheck=new ConnectionCheck({connections});
-const telegramStore=new TelegramStore('runtime/telegram.sqlite',{defaultRoot:path.join(applicationRoot,'telegram-downloads'),forbiddenRoots:[settings.downloadRoot,settings.libraryRoot,...['runtime','downloads','src','web','scripts','test','data','config','docs','licenses','schemas','assessment','output','dotnet','.git'].map(dir=>path.join(applicationRoot,dir))]});
-const telegram=new TelegramService({store:telegramStore,bridge:new TelegramBridge(applicationRoot)});
+const telegramStore=openStore('runtime/telegram.sqlite',file=>new TelegramStore(file,{magazinesOnly:true,defaultRoot:path.join(applicationRoot,'telegram-downloads'),forbiddenRoots:[settings.downloadRoot,settings.libraryRoot,...['runtime','downloads','src','web','scripts','test','data','config','docs','licenses','schemas','assessment','output','dotnet','.git'].map(dir=>path.join(applicationRoot,dir))]}));
+const telegram=new TelegramService({store:telegramStore,bridge:new TelegramBridge(applicationRoot),onDownloaded:file=>manualImporter.queueDownloaded({...file,protocol:'telegram'})});
+manualImporter.registerSourceRoot(()=>telegramStore.settings().downloadRoot);
 const updates=await UpdateChecker.fromRoot(new URL('../',import.meta.url));
 const passwordAuth=await PasswordAuth.fromRoot(applicationRoot);
+// Refuse to go on until Windows has verified who can read the token and the session store.
+await protection;
+const sessions=openStore('runtime/sessions.sqlite',file=>new SessionStore(file));
 sessions.bindToken(passwordAuth.sessionKey(token));
 const uiSettings=new UiSettings(applicationRoot),backupScheduler=new BackupScheduler({uiSettings});
-uiSettings.downloadClients=downloadClients;
+uiSettings.downloadClients=downloadClients;uiSettings.connections=connections;
 const covers=new Covers({root:applicationRoot,metadata,jobs,magazineMetadata,metadataCache,pdfinfo:settings.pdfinfo,rarInspector:settings.rarInspector});
 const tags=new TagStore(metadata);
-const addTitleSearch=new AddTitleSearch({catalogue:catalogueService.catalogue,readMainstream:()=>readFile(path.join(applicationRoot,'site/catalogue/mainstream-v1.json'),'utf8'),metadata,publicationDiscovery,magazineIdentity,discoveryProviders,search,telegram,metadataCache});
+const plugins=await createPlugins(applicationRoot,{relay:relayDownloads,telegram});
+// The title database shipped with the app answers title searches in about a millisecond; without it the ingest file beside the catalogue is scanned.
+const shippedTitles=TitleDatabase.shipped(applicationRoot);
+const addTitleSearch=new AddTitleSearch({titleDatabase:shippedTitles.available()?shippedTitles:undefined,catalogue:catalogueService.catalogue,readMainstream:()=>readFile(path.join(applicationRoot,'site/catalogue/mainstream-v1.json'),'utf8'),metadata,publicationDiscovery,magazineIdentity,discoveryProviders,search,telegram,metadataCache});
+Object.defineProperty(addTitleSearch,'telegram',{get:()=>plugins.enabled('telegram')?telegram:null});
 const magazineAdd=new MagazineAdd({tags,discovery:addTitleSearch,retailDiscovery:publicationDiscovery,publicationIssues,magazineIdentity,metadata,profiles,rootFolders,libraryRoot:settings.libraryRoot});
 const magazineAddWorkflow=await MagazineAddWorkflow.fromRoot(applicationRoot,{tags,covers,drafts:magazineAdd,metadata,monitors,profiles,jobs,magazineMetadata,rootFolders});
-await magazineAddWorkflow.resume();
-importLists.discovery=new ImportListDiscovery({drafts:magazineAdd,workflow:magazineAddWorkflow,profiles,rootFolders});
+importLists.titles=catalogueService;importLists.discovery=new ImportListDiscovery({drafts:magazineAdd,workflow:magazineAddWorkflow,profiles,rootFolders});
 const downloadProgress=new DownloadProgress({downloadClients,jobs,qbit:routedQbit,sab:{request:async(...args)=>new SabClient(await connections.sab()).request(...args)}});
 const taskCommands=new TaskCommands({db:jobs.db});
 const acquisitionHistory=new AcquisitionHistory({jobs,metadata});
 const libraryReorganize=new LibraryReorganize({jobs,metadata,rootFolders,namingTemplate:settings.namingTemplate,minimumFreeSpaceMiB:importSpaceMiB});
 rootFolders.libraryReorganize=libraryReorganize;
 const packs=new PackAcquisition({search,jobs,client,downloadClients,qbit:routedQbit,metadata,rootFolders,downloadRoot:settings.downloadRoot,libraryRoot:settings.libraryRoot,inspect:file=>inspectDocument(file,settings.pdfinfo,settings.rarInspector),sourceMappings:settings.sourceMappings,minimumFreeSpaceMiB:importSpaceMiB,namingTemplate:settings.namingTemplate,metadataSidecars:settings.metadataSidecars,extraFiles:settings.extraFiles});
-const apiOptions={packs,downloadClients,sourcePolicy,libraryReorganize,acquisitionHistory,taskCommands,downloadProgress,rootFolders,magazineAdd,magazineAddWorkflow,metadata,jobs,profiles,search,acquisition,monitors,manualImporter,publisherRefresh,connectionCheck,telegram,connect,rss,importLists,systemLog,libraryScan,delayProfiles,outboundProxy,metadataReconciliation,discoveryProviders,catalogueService,publicationDiscovery,addTitleSearch,publicationIssues,magazineIdentity,magazineMetadata,metadataCache,directDownloads,directFeeds,ircDownloads,opds,updates,passwordAuth,shutdown:stop,restart,sessions,settings,uiSettings,covers,token,tokenStore};
+const apiOptions={plugins,coverRecognition,packs,downloadClients,sourcePolicy,libraryReorganize,acquisitionHistory,taskCommands,downloadProgress,rootFolders,magazineAdd,magazineAddWorkflow,metadata,jobs,profiles,search,acquisition,monitors,manualImporter,publisherRefresh,connectionCheck,telegram,connect,rss,importLists,systemLog,libraryScan,delayProfiles,outboundProxy,metadataReconciliation,discoveryProviders,catalogueService,publicationDiscovery,addTitleSearch,publicationIssues,magazineIdentity,magazineMetadata,metadataCache,directDownloads,directFeeds,ircDownloads,relayDownloads,opds,updates,passwordAuth,shutdown:stop,restart,sessions,settings,uiSettings,covers,token,tokenStore};
 const server=createApi(apiOptions),secureServer=settings.sslEnabled?createApi({...apiOptions,tlsOptions:await loadTlsOptions(settings)}):null;
-const worker=new TorrentWorker({jobs,metadata,qbit:routedQbit,pdfinfo:settings.pdfinfo,rarInspector:settings.rarInspector,minimumFreeSpaceMiB:importSpaceMiB,metadataSidecars:settings.metadataSidecars,namingTemplate:settings.namingTemplate,sourceMappings:settings.sourceMappings,extraFiles:settings.extraFiles});
+const worker=new TorrentWorker({jobs,metadata,monitors,qbit:routedQbit,pdfinfo:settings.pdfinfo,rarInspector:settings.rarInspector,minimumFreeSpaceMiB:importSpaceMiB,metadataSidecars:settings.metadataSidecars,namingTemplate:settings.namingTemplate,sourceMappings:settings.sourceMappings,extraFiles:settings.extraFiles});
 const sab={queue:async()=>new SabClient(await connections.sab()).queue(),history:async()=>new SabClient(await connections.sab()).history()};
 const sabWorker=new SabWorker({downloadClients,jobs,metadata,sab,root:applicationRoot,pdfinfo:settings.pdfinfo,rarInspector:settings.rarInspector,minimumFreeSpaceMiB:importSpaceMiB,metadataSidecars:settings.metadataSidecars,namingTemplate:settings.namingTemplate,sourceMappings:settings.sourceMappings,extraFiles:settings.extraFiles,blocklist:search.blocklist,monitors,failedPolicy:settings});
 taskCommands.instrument(packs,'tick',{id:'pack-reconciliation',name:'Reconcile reviewed torrent packs',intervalSeconds:30,resultStatus:r=>r?.checked?'succeeded':'skipped'});
@@ -184,22 +207,43 @@ taskCommands.instrument(rss,'tick',{id:'rss-sync',name:'RSS synchronization',int
 if(!Number.isInteger(port)||port<1024||port>65535)throw new Error('Invalid MAGARR_PORT');
 if(secureServer)await new Promise((resolve,reject)=>{secureServer.once('error',reject);secureServer.listen(settings.sslPort,settings.bindAddress,resolve);});
 server.listen(port,settings.bindAddress,async()=>{
- await markRestoreHealthy(applicationRoot);
+ await markRestoreHealthy(applicationRoot).catch(()=>console.error('The restore could not be marked as finished; the next start returns to the previous data.'));
+ if(closing)return;
  console.log(`Magarr API listening at http://127.0.0.1:${port}; local token file: runtime/api-token`);
- systemLog.record('info','startup');
- directDownloads.start();directFeeds.start();ircDownloads.start();magazineMetadata.start();catalogueService.start();
- telegram.start();
- updates.start();
- backupScheduler.start();
- packs.start();connect.start();rss.start();importLists.start();
+ // One feature that cannot start must not keep the others from starting.
+ for(const [name,start] of [['system log',()=>systemLog.record('info','startup')],['direct downloads',()=>directDownloads.start()],['direct feeds',()=>directFeeds.start()],['IRC downloads',()=>ircDownloads.start()],['plugins',()=>plugins.start()],['issue metadata',()=>magazineMetadata.start()],['catalogue',()=>catalogueService.start()],
+  ['updates',()=>updates.start()],['backups',()=>backupScheduler.start()],['torrent packs',()=>packs.start()],['notifications',()=>connect.start()],['RSS',()=>rss.start()],['import lists',()=>importLists.start()]])
+  try{start();}catch(error){console.error('Could not start '+name+' ('+(error?.code||error?.name||'error')+').');}
+ // An interrupted addition may wait for a library folder on a share that is not up yet, so it does not hold up the start.
+ magazineAddWorkflow.resume().catch(()=>console.error('Interrupted magazine additions could not be resumed.'));
  monitorWorker.start().catch(()=>console.error('Monitor initialization failed.'));
  worker.start().catch(()=>console.error('Torrent worker initialization failed; inspect local jobs.'));
  sabWorker.start().catch(()=>console.error('SAB worker initialization failed.'));
 });
 let closing=false,restartAfterStop=false;
-function stop(){if(closing)return;closing=true;systemLog.record('info','shutdown');const close=s=>new Promise(resolve=>{s.close(resolve);s.closeIdleConnections();});Promise.all([close(server),...(secureServer?[close(secureServer)]:[])]).then(async()=>{catalogueService.stop();await magazineMetadata.stop();await magazineMetadata.close();await ircDownloads.stop();await directFeeds.stop();await directDownloads.stop();await packs.stop();await libraryScan.stop();await importLists.stop();await rss.stop();await connect.stop();await backupScheduler.stop();await updates.stop();await telegram.stop();await monitorWorker.stop();await worker.stop();await sabWorker.stop();await taskCommands.drain();catalogueService.close();magazineAddWorkflow.close();await metadataCache.close();sessions.close();telegramStore.close();monitors.close();metadata.close();jobs.close();profiles.close();releaseInstance();if(!restartAfterStop)return;try{const plan=scheduleProcessRestart({applicationRoot,spawnImpl:spawn,supervised:process.platform!=='win32'&&existsSync('/.dockerenv')});if(plan.code)process.exitCode=plan.code;}catch{console.error('Magarr restart did not start a new process.');}});}
+// The Windows service waits 110 seconds and systemd 90. The whole stop stays well inside that, whatever hangs:
+// work that did not finish is picked up at the next start exactly as after a crash.
+async function stop(){
+ if(closing)return;closing=true;
+ try{systemLog.record('info','shutdown');}catch{}
+ await Promise.all([closeServer(server),closeServer(secureServer)]);
+ const late=await stopAll([['catalogue',()=>catalogueService.stop()],...Object.entries({'issue metadata':magazineMetadata,Relay:relayDownloads,'IRC downloads':ircDownloads,'direct feeds':directFeeds,'direct downloads':directDownloads,'torrent packs':packs,'library scan':libraryScan,'import lists':importLists,RSS:rss,notifications:connect,backups:backupScheduler,updates,Telegram:telegram,'monitored searches':monitorWorker,'torrent downloads':worker,'Usenet downloads':sabWorker}).map(([name,part])=>[name,()=>part.stop()])]);
+ if(!late.length)late.push(...await stopAll([['running tasks',()=>taskCommands.drain()]],{deadlineMs:10000}));
+ // Stopping twice would wait again for work that is already known to hang. SQLite recovers an open database at the next start.
+ if(!late.length)await stopAll([['issue metadata',()=>magazineMetadata.close()],...[catalogueService,magazineAddWorkflow,metadataCache,sessions,telegramStore,monitors,metadata,jobs,profiles].map(store=>['database',()=>store.close()])],{deadlineMs:5000});
+ else console.error('Did not finish before the shutdown deadline: '+late.join(', ')+'.');
+ leave(late.length>0);
+}
+function leave(now){
+ try{releaseInstance();}catch{}
+ let code=0;if(restartAfterStop)try{code=scheduleProcessRestart({applicationRoot,spawnImpl:spawn,supervised:process.platform!=='win32'&&existsSync('/.dockerenv')}).code||0;}catch{console.error('Magarr restart did not start a new process.');}
+ if(now)process.exit(code);
+ // A connection that some library still holds open must not keep an otherwise finished process alive.
+ process.exitCode=code;setTimeout(()=>process.exit(),2000).unref();
+}
 function restart(){if(closing)return;restartAfterStop=true;stop();}
-process.on('SIGINT',stop);process.on('SIGTERM',stop);
+// A second signal means: now. Every database survives that, as it survives a power cut.
+const signalled=()=>{if(closing)leave(true);else stop();};process.on('SIGINT',signalled);process.on('SIGTERM',signalled);
 
 
 

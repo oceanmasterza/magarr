@@ -33,7 +33,7 @@ async function prepare(url,password){
 }
 async function waitFor(read,ready,label){let last;for(let i=0;i<60;i++){last=await read();if(last&&ready(last))return last;await new Promise(resolve=>setTimeout(resolve,500));}throw new Error(label+': '+(last?last.clientState+' progress '+last.progress+' label '+last.label:'missing'));}
 
-test('live Deluge Web UI places, polls, limits, maps, and removes one magazine torrent',{skip:enabled?false:'Set MAGARR_DELUGE_LIVE=1 to run against a local Deluge'},async()=>{
+test('live Deluge Web UI places, polls, limits, maps, and keeps one magazine torrent',{skip:enabled?false:'Set MAGARR_DELUGE_LIVE=1 to run against a local Deluge'},async()=>{
   const baseUrl=process.env.MAGARR_DELUGE_URL||'http://127.0.0.1:8112',password=process.env.MAGARR_DELUGE_PASSWORD;
   assert.equal(typeof password,'string');
   const url=jsonUrl(baseUrl);
@@ -58,7 +58,7 @@ test('live Deluge Web UI places, polls, limits, maps, and removes one magazine t
   await rpc(url,session,'core.pause_torrent',[torrent.hash]);
   const paused=await waitFor(()=>client.get(torrent.hash),row=>row.paused&&row.seeding,'paused');
   await rpc(url,session,'core.resume_torrent',[torrent.hash]);
-  const limited=new DelugeClient({baseUrl,password,seedRatio:0,removeCompleted:true,directory:remoteDir,remoteMappings:[{remote:remoteDir,local:hostMagazines}]});
+  const limited=new DelugeClient({baseUrl,password,seedRatio:0,directory:remoteDir,remoteMappings:[{remote:remoteDir,local:hostMagazines}]});
   await limited.enforceSeedPolicy(torrent.hash);
   const finished=await waitFor(()=>limited.get(torrent.hash),row=>row.seeding&&delugeGoalsMet(row),'seed goal');
   assert.equal(finished.stop_at_ratio,true);assert.equal(finished.stop_ratio,0);assert.equal(finished.remove_at_ratio,false);
@@ -73,9 +73,7 @@ test('live Deluge Web UI places, polls, limits, maps, and removes one magazine t
   }
   const decoyRow=await waitFor(async()=>{const status=await rpc(url,session,'core.get_torrent_status',[decoy.hash,['hash','label','save_path']]);return status?{...status,clientState:status.label,progress:1,label:status.label}:null;},row=>row.label==='movies','decoy');
   assert.equal(decoyRow.label==='magarr',false);
-  await limited.removeAfterImport(torrent.hash,finished);
-  await waitFor(async()=>await limited.get(torrent.hash)??{clientState:'gone',progress:1,amount_left:0,activity:'seeding',seeding:true},row=>row.clientState==='gone','removed');
-  await assert.rejects(readFile(path.join(hostMagazines,torrent.name)));
+  assert.equal(typeof limited.removeAfterImport,'undefined');assert.ok(await limited.get(torrent.hash));assert.equal(await readFile(path.join(hostMagazines,torrent.name),'utf8'),text);
   assert.equal(await readFile(libraryFile,'utf8'),text);
   const remaining=await rpc(url,session,'core.get_torrent_status',[decoy.hash,['hash','label']]);
   assert.equal(remaining.label,'movies');

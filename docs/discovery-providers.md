@@ -10,6 +10,44 @@ The bridge bounds search queries, time, cumulative message bytes, retained resul
 
 Optional Anna's Archive and LibGen manual catalogue search adapters are implemented. Each requires an explicit HTTPS mirror origin in web settings and is disabled by default. Anna's Archive uses its table search layout; LibGen supports the tablelibgen layout with 9-column full and 5-column compact rows. Results provide source record links and remain unverified. Both adapters use public DNS pinning, 20-second request deadlines, a 2 MiB response bound, no credentials, no HTML rendering and explicit challenge/login/layout errors. They do not bypass anti-bot controls, resolve document download links or perform unattended acquisition. Mirror layouts were derived from primary Shelfmark source and tested using synthetic fixtures; no live mirror compatibility or magazine coverage claim is made. XDCC.eu was reviewed as a pack-search website; no supported public API was established.
 
+## Title search across sources
+
+Searching for a title to add asks every enabled source in one pass, side by side. The result lists each source with its status (responded, failed, timed out, or skipped) and how many titles it returned. A slow or failed source does not empty the others.
+
+- Always asked: the mainstream catalogue, locally cached catalogue titles and your library, Wikidata, retailer title metadata, and your configured indexers.
+- The mainstream catalogue is the hosted title catalogue at `https://magarr.media/catalogue/v1/search`. It holds magazine title metadata only, no files. An installed copy sends the search text there; when the hosted catalogue does not answer, the catalogue file shipped with Magarr is searched instead.
+- Google Books needs your own API key, saved in Settings / Metadata. Without one it is listed as not configured (`api-key-required`). The other title sources need no key of their own; indexers use the connection already saved for them.
+- Internet Archive is on by default and can be turned off in the discovery settings.
+- Anna's Archive, LibGen and Openbooks are off by default. Each is asked only after it is enabled; the two mirrors also need an HTTPS mirror origin. Until then they show as skipped.
+- Telegram is shown as skipped: it searches only its own indexed channels. ISSN Portal is shown as skipped: it has no title search.
+
+Results stay unverified. Nothing is downloaded by a title search.
+
+## Title database
+
+Add New can answer from a local, read-only title database instead of waiting for the hosted catalogue. The file is `data/title-database.sqlite`; `TitleDatabase` in `src/mainstream-database.mjs` opens it read-only and immutable, prepares its statements once, and returns the same item shape as the older ingest-database search. When the file is absent the search reports `available: false` and Add New keeps using the hosted catalogue and the live providers.
+
+The file is built from the ingest database, which stays on the build machine:
+
+1. `node scripts/catalogue-ingest.mjs` collects titles (resumable, as before).
+2. `node scripts/catalogue-enrich.mjs enrich --minutes 60` asks Wikidata for every item that is a magazine or a subclass of magazine, most-linked first, and stores alternative labels, ISSN, ISSN-L, publisher, country, language, publication interval, inception and dissolution dates, official website, logo file name and the sitelink count. `misses` looks up titles from the coverage list that are still absent. Both send one request at a time with a generic client name, wait on 429 and 5xx, commit one batch per transaction, and resume from the queue kept in the database.
+3. `node scripts/catalogue-enrich.mjs clean` merges rows with the same normalised title that add no conflicting fact, gives a shared ISSN to the more complete row and records the reason on the other, marks academic journals, newspapers and websites as junk, and records the source of each field under `identifiers_json.provenance`.
+4. `node scripts/build-title-database.mjs` writes the shipped file with every non-junk title (the full tier, about 9 MB); `--tier mainstream` writes a smaller file limited to current titles with an ISSN or publisher.
+5. `node scripts/check-title-database.mjs` runs the integrity checks on both files and exits 1 on any failure.
+6. `node scripts/catalogue-coverage.mjs --misses` measures the list in `test/fixtures/mainstream-coverage.json`; `node scripts/bench-title-search.mjs` prints cold-open time and p50/p95/max.
+
+To update an installed copy, rebuild the file and ship it with the next release. Nothing in the app writes to it.
+
+Title ids are assigned in rank order: titles still published first, then the most linked and most complete. Exact and prefix lookups use a folded-name table, word lookups use FTS5 with one to three letter prefix indexes, ISSNs have their own table, and a one-edit correction is tried only when nothing matched a whole title or alias. Results are ordered exact title, exact alias, title prefix, word in title, alias prefix or word, correction.
+
+Measured on the build machine on 2026-12-23: the ingest database holds 44,954 titles (817 marked junk); the mainstream tier is 13,749 titles in 3.4 MB and the full tier 44,137 titles in 9.1 MB. On 600 sampled queries the mainstream file answered with p50 0.14 ms, p95 0.87 ms, max 3.2 ms and a 2.9 ms cold open; the full file with p95 1.3 ms and max 8.6 ms. The older per-search scan of the ingest database measured p50 156 ms and p95 529 ms. The coverage list found 523 of 600 titles (87.2%), 28 of 30 ISSNs and 33 of 50 short names. Only 584 titles have been through the Wikidata detail pass; 53,498 queued items are still to fetch, so alias, frequency and website coverage is low until that run is continued.
+
+## Indexer search
+
+Each indexer is asked for up to three pages of 100 results. Paging stops when a page is short or repeats earlier rows. A source that may hold more is marked as limited. An issue search also sends extra queries built from the publication title and cover date, because a release named by month is not found by a search for the issue number. Up to 3,000 releases are evaluated and the best 500 are shown.
+
+A release with no language tag is not read as the wanted language; it stays for review. The code has an `assumeUntaggedLanguage` option that would read such a release as the wanted language. It is off, and there is no setting that turns it on.
+
 ## Read-only benchmark
 
 `tmp/discovery-provider-benchmark.json` records three successful Internet Archive searches on 3 December 2026: The MagPi returned 280 broad matches, BBC History Magazine 39 and PC Gamer 196; each returned 25 records for inspection. These include wrong languages and unrelated records. Verified issue matches: zero. Downloads: zero. Counts measure discovery response availability, not magazine acquisition precision.

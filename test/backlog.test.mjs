@@ -19,3 +19,7 @@ test('imported label without checksum is not evidence of a verified library copy
 test('unverified source candidates do not become confirmed missing issues',()=>{
  const [row]=buildBacklog({issues:[{id:'candidate',document:{status:'local-unverified',coverLabel:'December'}}],editions:[],publications:[],jobs:[],monitors:[]});assert.equal(row.status,'metadata-review');
 });
+test('a monitored forecast issue is wanted, and is never reported as verified',()=>{
+ const issues=[{id:'f',document:{editionId:'en',coverLabel:'March 2026',status:'forecast'}},{id:'u',document:{editionId:'en',coverLabel:'February 2026',status:'user-verified'}},{id:'l',document:{editionId:'en',coverLabel:'January 2026',status:'local-unverified'}}];
+ const rows=buildBacklog({issues,editions:[{id:'en',document:{publicationId:'p',label:'English'}}],publications:[{id:'p',document:{title:'Magazine'}}],jobs:[],monitors:issues.map(i=>({issueId:i.id,enabled:true})),publicationMonitors:[]});
+ assert.deepEqual(rows.map(row=>[row.issueId,row.status,row.monitored,row.metadataStatus]),[['f','missing',true,'forecast'],['u','missing',true,'user-verified'],['l','metadata-review',true,'local-unverified']]);});

@@ -33,10 +33,10 @@ test('all-tracker search preserves source IDs and reports partial provider failu
 
 test('batched indexer warnings count malformed and wrong-source rows before filtering without counting result truncation',async()=>{
  const service=new SearchService({metadata,profiles,client:{indexers:async()=>[{id:1,category:7010},{id:2,category:7000},{id:3,category:7020}],search:async(query,ids)=>{if(ids[0]===3)throw Error('unavailable');if(ids[0]===2)return [null,{title:'x'.repeat(2001),indexerId:2},{...release,indexerId:999},{...release,indexerId:2}];return Array.from({length:100},()=>({...release,indexerId:1}));}}});
- const result=await service.search({query:'MagPi',indexerId:'all'});assert.equal(result.invalidResults,3);assert.equal(result.limited,true);assert.equal(result.partialFailure,true);assert.equal(result.items.length,100);assert.equal(result.items.filter(item=>item.indexerId===2).length,1);
+ const result=await service.search({query:'MagPi',indexerId:'all'});assert.equal(result.invalidResults,3);assert.equal(result.limited,true);assert.equal(result.partialFailure,true);assert.equal(result.items.length,101);assert.equal(result.items.filter(item=>item.indexerId===2).length,1);
 });
 test('a full malformed batch still reports provider result truncation despite returning no releases',async()=>{
- const service=new SearchService({metadata,profiles,client:{indexers:async()=>[{id:1,category:7010}],search:async()=>Array(101).fill(null)}});const result=await service.search({query:'MagPi',indexerId:'all'});assert.equal(result.invalidResults,100);assert.equal(result.limited,true);assert.deepEqual(result.items,[]);
+ const service=new SearchService({metadata,profiles,client:{indexers:async()=>[{id:1,category:7010}],search:async()=>Array(101).fill(null)}});const result=await service.search({query:'MagPi',indexerId:'all'});assert.equal(result.invalidResults,101);assert.equal(result.limited,true);assert.deepEqual(result.items,[]);
 });
 test('large tracker inventories are batched with at most two requests in flight',async()=>{
  let active=0,maximum=0;const searched=[];

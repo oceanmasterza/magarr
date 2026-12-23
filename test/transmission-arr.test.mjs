@@ -1,9 +1,10 @@
+import hostPath from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {TransmissionClient} from '../src/transmission-client.mjs';
-import {decideTransmissionRemoval,describeTransmission,normalizeTransmissionPolicy,transmissionGoalsMet} from '../src/transmission-policy.mjs';
+import {describeTransmission,normalizeTransmissionPolicy,transmissionGoalsMet} from '../src/transmission-policy.mjs';
 import {torrentProgress,DownloadProgress} from '../src/download-progress.mjs';
 import {ClientRegistry} from '../src/client-registry.mjs';
 import {TorrentWorker} from '../src/worker.mjs';
@@ -56,19 +57,14 @@ test('seed goals use Transmission ratio mode or seconds seeding and ignore unlim
   assert.equal(transmissionGoalsMet({seedRatioMode:2,seedRatioLimit:0,uploadRatio:0,seedTimeMinutes:1,secondsSeeding:60}),true);
   assert.equal(transmissionGoalsMet({seedRatioMode:2,seedRatioLimit:0,uploadRatio:0,seedTimeMinutes:1,secondsSeeding:59}),false);
   const seeding={progress:1,amount_left:0,activity:'seeding',seeding:true,labels:['magarr'],seedRatioMode:1,seedRatioLimit:1,uploadRatio:1,seedTimeMinutes:null,secondsSeeding:0};
-  assert.equal(decideTransmissionRemoval({removeCompleted:false},seeding),'retain');
-  assert.equal(decideTransmissionRemoval({removeCompleted:true},{...seeding,labels:['movies']}),'refuse');
-  assert.equal(decideTransmissionRemoval({removeCompleted:true},{...seeding,seedRatioMode:2}),'wait');
-  assert.equal(decideTransmissionRemoval({removeCompleted:true},{...seeding,activity:'downloading',seeding:false,progress:.2,amount_left:4}),'wait');
-  assert.equal(decideTransmissionRemoval({removeCompleted:true},seeding),'remove');
-  assert.throws(()=>normalizeTransmissionPolicy({removeCompleted:true}),/seed_goal_required/);
+  assert.equal(normalizeTransmissionPolicy({removeCompleted:true,seedRatio:1}).removeCompleted,false);
   assert.throws(()=>normalizeTransmissionPolicy({directory:'relative/path'}));
 });
 
 test('Transmission RPC sets the magarr label and download directory, and deletion stays gated',async()=>{
   const remote=daemon();
   const client=new TransmissionClient({baseUrl:'http://127.0.0.1:9091',username:'magarr',password:'secret-password',directory:'/downloads/magarr',remoteMappings:[{remote:'/downloads/magarr',local:'/tmp/host-magazines'}]},remote.fetcher);
-  assert.equal(client.mapSavePath('/downloads/magarr/issue.pdf'),'/tmp/host-magazines/issue.pdf');
+  assert.equal(client.mapSavePath('/downloads/magarr/issue.pdf'),hostPath.resolve('/tmp/host-magazines','issue.pdf'));
   assert.equal(client.rpcUrl,'http://127.0.0.1:9091/transmission/rpc');
   await client.submit(Buffer.from('fixture'),{hash,savePath:'/should-not-win'});
   const add=remote.calls.find(call=>call.method==='torrent-add');
@@ -79,41 +75,37 @@ test('Transmission RPC sets the magarr label and download directory, and deletio
   const current=await client.get(hash);
   assert.equal(current.activity,'seeding');assert.equal(current.progress,1);assert.equal(current.save_path,'/downloads/magarr');
   await assert.rejects(client.request('torrent-remove',{ids:[hash],'delete-local-data':true}),/forbidden/);
-  await assert.rejects(client.removeAfterImport(hash,current),/not allowed/);
+  assert.equal(typeof client.removeAfterImport,'undefined');assert.equal(typeof client.removalDecision,'undefined');
   assert.equal(remote.calls.some(call=>call.method==='torrent-remove'),false);
   const limitedRemote=daemon([[...remote.torrents.values()][0]]);
-  const limited=new TransmissionClient({baseUrl:'http://127.0.0.1:9091/transmission/rpc',username:'magarr',password:'secret-password',seedRatio:0,removeCompleted:true,directory:'/downloads/magarr'},limitedRemote.fetcher);
+  const limited=new TransmissionClient({baseUrl:'http://127.0.0.1:9091/transmission/rpc',username:'magarr',password:'secret-password',seedRatio:0,directory:'/downloads/magarr'},limitedRemote.fetcher);
   await limited.enforceSeedPolicy(hash);
   const finished=await limited.get(hash);
-  assert.equal(finished.seedRatioMode,1);assert.equal(finished.seedRatioLimit,0);assert.equal(limited.removalDecision(finished),'remove');
+  assert.equal(finished.seedRatioMode,1);assert.equal(finished.seedRatioLimit,0);
   limitedRemote.torrents.set(decoy,{hashString:decoy,status:6,error:0,percentDone:1,leftUntilDone:0,totalSize:4,sizeWhenDone:4,downloadDir:'/downloads/movies',labels:['movies'],files:[],uploadRatio:1,secondsSeeding:100,seedRatioLimit:0,seedRatioMode:1,seedIdleMode:2,rateDownload:0,eta:-1});
   const other=await limited.get(decoy);
-  await assert.rejects(limited.removeAfterImport(decoy,other),/not allowed/);
-  await limited.removeAfterImport(hash,finished);
-  const removal=limitedRemote.calls.filter(call=>call.method==='torrent-remove');
-  assert.equal(removal.length,1);assert.deepEqual(removal[0].arguments.ids,[hash]);assert.equal(removal[0].arguments['delete-local-data'],true);
-  assert.equal(await limited.get(hash),null);assert.equal((await limited.get(decoy)).labels[0],'movies');
+  assert.notEqual(await limited.get(hash),null);assert.equal((await limited.get(decoy)).labels[0],'movies');
   const old=new TransmissionClient({baseUrl:'http://127.0.0.1:9091'},async()=>json({result:'success',arguments:{version:'3.00','rpc-version':16}}));
   await assert.rejects(old.request('session-get'),/4\.0/);
 });
 
 test('registry stores Transmission separately from qBittorrent and pins the selected torrent client',async()=>{
   const calls=[];const registry=new ClientRegistry({jobs:{all:()=>[]},legacy:{qbittorrent:{baseUrl:'http://127.0.0.1:8080'}},factories:{qbittorrent:config=>({kind:'qbittorrent',...config,request:async route=>calls.push(route)}),transmission:config=>({kind:'transmission',...config,request:async route=>calls.push(route)}),sabnzbd:config=>config}});
-  const item={id:'client-tr',name:'Magazine Transmission',type:'transmission',enabled:true,priority:1,tagIds:[],baseUrl:'http://127.0.0.1:9091/transmission/rpc',username:'user',password:'secret-password',directory:'/downloads/magarr',seedRatio:0,seedTimeMinutes:null,removeCompleted:true,remoteMappings:[{remote:'/downloads/magarr',local:'/tmp/host-magazines'}]};
+  const item={id:'client-tr',name:'Magazine Transmission',type:'transmission',enabled:true,priority:1,tagIds:[],baseUrl:'http://127.0.0.1:9091/transmission/rpc',username:'user',password:'secret-password',directory:'/downloads/magarr',seedRatio:0,seedTimeMinutes:null,removeCompleted:false,remoteMappings:[{remote:'/downloads/magarr',local:'/tmp/host-magazines'}]};
   await registry.save({expectedRevision:0,items:[item]});
   const status=registry.status().items.find(entry=>entry.id==='client-tr');
-  assert.equal(status.label,'magarr');assert.equal(status.seedRatio,0);assert.equal(status.removeCompleted,true);assert.equal(JSON.stringify(status).includes('secret-password'),false);
+  assert.equal(status.label,'magarr');assert.equal(status.seedRatio,0);assert.equal(status.removeCompleted,false);assert.equal(JSON.stringify(status).includes('secret-password'),false);
   assert.equal(registry.select({protocol:'torrent'}).id,'client-tr');
   assert.equal(registry.forJob({protocol:'torrent'}).kind,'qbittorrent');
   const job=registry.pin({id:hash,protocol:'torrent',state:'submitting'});
   assert.equal(job.downloadClientId,'client-tr');assert.equal(registry.forJob(job).directory,'/downloads/magarr');
   await registry.test('client-tr');assert.deepEqual(calls,['session-get']);
-  await assert.rejects(registry.save({expectedRevision:1,items:[{...item,password:'',seedRatio:null,removeCompleted:true}]}),/seed_goal_required/);
+  await assert.rejects(registry.save({expectedRevision:1,items:[{...item,password:'',seedRatio:1,removeCompleted:true}]}),/torrent_retention_required/);
   await assert.rejects(registry.save({expectedRevision:1,items:[{...item,password:'',cookie:'SID=secret'}]}),/invalid_client_credentials/);
-  await assert.rejects(registry.save({expectedRevision:1,items:[{id:'sab',name:'SAB',type:'sabnzbd',enabled:true,priority:1,tagIds:[],baseUrl:'http://127.0.0.1:8081',apiKey:'key',removeCompleted:true,seedRatio:1}]}),/invalid_client/);
+  await assert.rejects(registry.save({expectedRevision:1,items:[{id:'sab',name:'SAB',type:'sabnzbd',enabled:true,priority:1,tagIds:[],baseUrl:'http://127.0.0.1:8081',apiKey:'key',seedRatio:1}]}),/invalid_client/);
 });
 
-test('completed Transmission import removes the labeled download after the seed goal and reports the client',async()=>{
+test('completed Transmission import keeps the labeled download after the seed goal and reports the client',async()=>{
   await mkdir('runtime/test',{recursive:true});const root=await mkdtemp(path.resolve('runtime/test/transmission-import-')),host=path.join(root,'host'),bytes='%PDF-1.4\ntr';
   await mkdir(host);await writeFile(path.join(host,'issue.pdf'),bytes);
   const row={hashString:hash,status:6,error:0,percentDone:1,leftUntilDone:0,totalSize:Buffer.byteLength(bytes),sizeWhenDone:Buffer.byteLength(bytes),downloadDir:'/downloads/magarr',labels:['magarr'],files:[{name:'issue.pdf',length:Buffer.byteLength(bytes),bytesCompleted:Buffer.byteLength(bytes)}],uploadRatio:0,secondsSeeding:0,seedRatioLimit:0,seedRatioMode:1,seedIdleMode:2,rateDownload:0,eta:-1,name:'issue.pdf'};
@@ -123,8 +115,8 @@ test('completed Transmission import removes the labeled download after the seed 
   const jobs=new JobStore(':memory:');try{jobs.save({id:hash,issueId:'137',protocol:'torrent',state:'downloading',libraryRoot:path.join(root,'library')},'Prepared');
     const metadata={get:kind=>kind==='issue'?{id:'137',document:{editionId:'en',coverDate:'2024-01',coverLabel:'January 2024'}}:kind==='edition'?{document:{publicationId:'magpi',label:'English'}}:{document:{title:'MagPi'}}};
     await new TorrentWorker({jobs,qbit:client,metadata,inspect:async()=>({pages:1})}).tick();
-    const job=jobs.get(hash);assert.equal(job.state,'imported');assert.equal(job.torrentRemoved,true);assert.equal(await readFile(job.import.destination,'utf8'),bytes);
-    assert.equal(remote.calls.some(call=>call.method==='torrent-remove'&&call.arguments.ids[0]===hash&&call.arguments['delete-local-data']===true),true);
+    const job=jobs.get(hash);assert.equal(job.state,'imported');assert.notEqual(job.torrentRemoved,true);assert.equal(await readFile(job.import.destination,'utf8'),bytes);
+    assert.equal(remote.calls.some(call=>call.method==='torrent-remove'&&call.arguments.ids[0]===hash&&call.arguments['delete-local-data']===true),false);
     const progress=new DownloadProgress({jobs:{all:()=>[{id:hash,protocol:'torrent',state:'downloading',downloadClientId:'client-tr'}]},downloadClients:new ClientRegistry({jobs:{all:()=>[{id:hash,protocol:'torrent',state:'downloading',downloadClientId:'client-tr'}]},record:{revision:1,items:[{id:'client-tr',name:'Transmission',kind:'transmission',baseUrl:'http://127.0.0.1:9091/transmission/rpc',enabled:true,priority:1,tags:[]}],legacyOverrides:[]},factories:{transmission:()=>client}}),clock:()=>1});
     await progress.refresh({jobs:progress.jobs.all()});
     assert.equal(progress.snapshot.items[0].client,'Transmission');

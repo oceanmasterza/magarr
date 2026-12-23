@@ -1,5 +1,9 @@
 Magarr arr feed parser bridge
 
+Relay XDCC 0.1.5 engine (MPL-2.0)
+https://github.com/oceanmasterza/relay/tree/44a39c5583c5a358de3cd24013831c2d02880da7
+The integrated plugin ships the Relay engine, including its Lurker adaptations, as source under src/relay. See src/relay/LICENSE and src/relay/THIRD-PARTY-NOTICES.md. The standalone web server and launcher are separate. irc-framework and its dependencies retain their notices in node_modules.
+
 Includes unmodified Sonarr RSS/Newznab parser source files and related types, plus Sonarr.Common.
 Upstream: https://github.com/Sonarr/Sonarr/tree/03f822c78293981e6e1459fbce59d11476b2107f
 License text: licenses/Sonarr-GPL-3.0.txt

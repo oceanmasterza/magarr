@@ -1,5 +1,6 @@
 import path from 'node:path';
-import {lstat,realpath,statfs} from 'node:fs/promises';
+import {lstat,realpath} from 'node:fs/promises';
+import {folderSpace} from './folder-space.mjs';
 import {privateJson} from './private-json.mjs';
 const fail=(status,code)=>Object.assign(Error(code),{status,code});
 const same=(a,b)=>process.platform==='win32'?a.toLowerCase()===b.toLowerCase():a===b;
@@ -9,7 +10,7 @@ export class RootFolders{
  static async fromRoot(root,options){const storage=privateJson(root,'root-folders.json');const stored=await storage.read(),record=seedLibraryRoot(stored,options.libraryRoot);if(!stored?.librarySeeded)await storage.write(record);return new RootFolders({...options,forbiddenRoots:[...['runtime','src','web','scripts','config','data','test','docs','licenses','assessment','output','dotnet','telegram-downloads'].map(name=>path.join(root,name)),...(options.forbiddenRoots||[])],record,persist:value=>storage.write(value)});}
  list(){return this.record.items.map(item=>({...item}));}
  selection(id){const listed=this.list(),item=id&&id!=='configured-library'?listed.find(root=>root.id===id):listed.find(root=>same(root.path,this.libraryRoot))||(listed.length===1?listed[0]:undefined);if(!item)throw fail(400,'invalid_root_folder');return {...item};}
- async status(){return {revision:this.record.revision,items:await Promise.all(this.list().map(async item=>{try{const info=await statfs(item.path);return {...item,available:true,freeSpace:info.bavail*info.bsize,totalSpace:info.blocks*info.bsize};}catch{return {...item,available:false,freeSpace:null,totalSpace:null};}})),assignments:structuredClone(this.record.assignments)};}
+ async status(){return {revision:this.record.revision,items:await Promise.all(this.list().map(async item=>{const space=await folderSpace(item.path);return {...item,available:!!space,freeSpace:space?.free??null,totalSpace:space?.total??null};})),assignments:structuredClone(this.record.assignments)};}
  async checked(directory){if(typeof directory!=='string'||directory.length>1000||!path.isAbsolute(directory)||same(path.parse(directory).root,path.resolve(directory)))throw fail(400,'invalid_root_folder_path');const resolved=path.resolve(directory);for(let current=resolved;;current=path.dirname(current)){const info=await lstat(current).catch(()=>null);if(!info||info.isSymbolicLink())throw fail(400,'root_folder_missing_or_linked');if(current===resolved&&!info.isDirectory())throw fail(400,'root_folder_not_directory');if(path.dirname(current)===current)break;}const actual=await realpath(resolved),protectedPaths=await Promise.all([this.downloadRoot,...this.forbiddenRoots].map(async p=>await realpath(p).catch(()=>p)));if(protectedPaths.some(p=>within(p,actual)||within(actual,p)))throw fail(400,'root_folder_overlaps_protected_path');return actual;}
  guard(expectedRevision){if(this.busy)throw fail(409,'root_folders_busy');if(expectedRevision!==this.record.revision)throw fail(409,'revision_conflict');}
  pathInUse(folder){const resolved=path.resolve(folder);return (this.jobs?.all?.()||[]).some(job=>job.libraryRoot&&same(path.resolve(job.libraryRoot),resolved)||(job.retainedLibraryCopies||[]).some(file=>within(resolved,path.resolve(file))))||!!this.libraryReorganize?.rootReferences(folder).length;}

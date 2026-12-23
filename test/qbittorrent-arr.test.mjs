@@ -1,7 +1,8 @@
+import hostPath from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {QbitClient} from '../src/clients.mjs';
-import {describeTorrent,decideRemoval,normalizeSeedPolicy,seedingGoalsMet,torrentStateLabel} from '../src/qbittorrent-policy.mjs';
+import {describeTorrent,normalizeSeedPolicy,seedingGoalsMet,torrentStateLabel} from '../src/qbittorrent-policy.mjs';
 import {torrentProgress} from '../src/download-progress.mjs';
 import {ClientRegistry} from '../src/client-registry.mjs';
 
@@ -30,13 +31,7 @@ test('seed goals are met by ratio or seed time and never by unlimited limits',()
  assert.equal(seedingGoalsMet({ratio_limit:2,seeding_time_limit:10,ratio:0.5,seeding_time:600}),true);
  assert.equal(seedingGoalsMet({ratio_limit:2,seeding_time_limit:10,ratio:0.5,seeding_time:599}),false);
  assert.equal(seedingGoalsMet({ratio_limit:0,seeding_time_limit:-1,ratio:0,seeding_time:0}),true);
- assert.equal(decideRemoval({removeCompleted:false},done),'retain');
- assert.equal(decideRemoval({removeCompleted:true},{...done,category:'radarr'}),'refuse');
- assert.equal(decideRemoval({removeCompleted:true},{...done,tags:'movies'}),'refuse');
- assert.equal(decideRemoval({removeCompleted:true},{...done,ratio_limit:-1}),'wait');
- assert.equal(decideRemoval({removeCompleted:true},{...done,state:'downloading',progress:.4,amount_left:10}),'wait');
- assert.equal(decideRemoval({removeCompleted:true},done),'remove');
- assert.throws(()=>normalizeSeedPolicy({removeCompleted:true}),/seed_goal_required/);
+ assert.equal(normalizeSeedPolicy({removeCompleted:true,seedRatio:1}).removeCompleted,false);
  assert.throws(()=>normalizeSeedPolicy({directory:'relative/path'}));
 });
 
@@ -47,7 +42,7 @@ test('configured client sends magarr placement and its own seed policy, and dele
   if(String(url).includes('/torrents/categories'))return new Response('{}');
   return new Response('Ok.');
  });
- assert.equal(client.mapSavePath('/downloads/magarr/issue.pdf',[{remote:'/other',local:'/nope'}]),'/tmp/host-magazines/issue.pdf');
+ assert.equal(client.mapSavePath('/downloads/magarr/issue.pdf',[{remote:'/other',local:'/nope'}]),hostPath.resolve('/tmp/host-magazines','issue.pdf'));
  await assert.rejects(client.submit(Buffer.from('fixture'),{hash,savePath:'/tmp',category:'movies'}));
  await client.submit(Buffer.from('fixture'),{hash,savePath:'/should-not-win'});
  const form=calls.at(-1).body;
@@ -55,21 +50,19 @@ test('configured client sends magarr placement and its own seed policy, and dele
  assert.equal(form.get('ratioLimit'),'1.5');assert.equal(form.get('seedingTimeLimit'),'30');assert.equal(form.get('paused'),'false');
  await assert.rejects(client.request('torrents/setShareLimits',{hashes:hash,ratioLimit:'-1',seedingTimeLimit:'-1',inactiveSeedingTimeLimit:'-1'},'POST'));
  await assert.rejects(client.request('torrents/delete',{hashes:'all',deleteFiles:'true'},'POST'),/forbidden/);
- await assert.rejects(client.removeAfterImport(hash,{...done,ratio_limit:-1}));
+ assert.equal(typeof client.removeAfterImport,'undefined');assert.equal(typeof client.removalDecision,'undefined');
  assert.equal(calls.some(call=>String(call.url).includes('/delete')),false);
  await client.enforceSeedPolicy(hash);
- await client.removeAfterImport(hash,{...done,hash,ratio:1.5,ratio_limit:1.5,seeding_time_limit:30});
- const removal=calls.at(-1);assert.match(removal.url,/\/torrents\/delete$/);assert.match(removal.body.toString(),new RegExp('hashes='+hash));assert.match(removal.body.toString(),/deleteFiles=true/);
 });
 
 test('download client registry stores qBittorrent seed policy without secrets and rejects a removal option that has no goal',async()=>{
  const registry=new ClientRegistry({jobs:{all:()=>[]},factories:{qbittorrent:config=>config,sabnzbd:config=>config}});
- const item={id:'client-a',name:'Magazine qBit',type:'qbittorrent',enabled:true,priority:1,tagIds:[],baseUrl:'http://127.0.0.1:8091',username:'user',password:'secret-password',directory:'/downloads/magarr',seedRatio:0,seedTimeMinutes:null,removeCompleted:true,remoteMappings:[{remote:'/downloads/magarr',local:'/tmp/host-magazines'}]};
+ const item={id:'client-a',name:'Magazine qBit',type:'qbittorrent',enabled:true,priority:1,tagIds:[],baseUrl:'http://127.0.0.1:8091',username:'user',password:'secret-password',directory:'/downloads/magarr',seedRatio:0,seedTimeMinutes:null,removeCompleted:false,remoteMappings:[{remote:'/downloads/magarr',local:'/tmp/host-magazines'}]};
  await registry.save({expectedRevision:0,items:[item]});
  const status=registry.status().items[0];
- assert.equal(status.category,'magarr');assert.deepEqual(status.torrentTags,['magarr']);assert.equal(status.seedRatio,0);assert.equal(status.removeCompleted,true);
+ assert.equal(status.category,'magarr');assert.deepEqual(status.torrentTags,['magarr']);assert.equal(status.seedRatio,0);assert.equal(status.removeCompleted,false);
  assert.equal(JSON.stringify(status).includes('secret-password'),false);
  assert.equal(registry.forJob({protocol:'torrent',downloadClientId:'client-a'}).directory,'/downloads/magarr');
- await assert.rejects(registry.save({expectedRevision:1,items:[{...item,password:'',seedRatio:null,removeCompleted:true}]}),/seed_goal_required/);
- await assert.rejects(registry.save({expectedRevision:1,items:[{id:'sab',name:'SAB',type:'sabnzbd',enabled:true,priority:1,tagIds:[],baseUrl:'http://127.0.0.1:8081',apiKey:'key',removeCompleted:true,seedRatio:1}]}),/invalid_client/);
+ await assert.rejects(registry.save({expectedRevision:1,items:[{...item,password:'',seedRatio:1,removeCompleted:true}]}),/torrent_retention_required/);
+ await assert.rejects(registry.save({expectedRevision:1,items:[{id:'sab',name:'SAB',type:'sabnzbd',enabled:true,priority:1,tagIds:[],baseUrl:'http://127.0.0.1:8081',apiKey:'key',seedRatio:1}]}),/invalid_client/);
 });

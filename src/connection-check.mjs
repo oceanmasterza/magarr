@@ -3,8 +3,9 @@ import {readBoundedResponse} from './bounded-response.mjs';
 import {trackerReadiness} from './tracker-readiness.mjs';
 export class ConnectionCheck {
  constructor({connections,fetchImpl=fetch,clock=Date.now}){Object.assign(this,{connections,fetchImpl,clock});this.running=null;this.last=null;}
- check(){if(this.running)return this.running;if(this.last&&this.clock()-this.last.checkedAt<30000)return Promise.resolve(this.last);
-  this.running=this.run().finally(()=>{this.running=null;});return this.running;
+ // A saved connection changes connections.revision, so the next check tests the new settings.
+ check(){const revision=this.connections.revision;if(this.revision===revision){if(this.running)return this.running;if(this.last&&this.clock()-this.last.checkedAt<30000)return Promise.resolve(this.last);}
+  this.revision=revision;const running=this.running=this.run().finally(()=>{if(this.running===running)this.running=null;else if(this.revision!==revision)this.last=null;});return running;
  }
  async run(){
   const probes=[

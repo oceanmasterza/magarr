@@ -99,6 +99,7 @@ test('manual import page asks the matcher for both issue dropdowns', () => {
   const source = readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
   const manual = source.slice(source.indexOf("view==='manual'"), source.indexOf("view==='cutoff'"));
   assert.match(manual, /fillImportIssueSelect\(select,input\.value,catalogue/);
-  assert.match(source, /fillImportIssueSelect\(select,file\.relativePath,catalogue/);
+  const bulk = readFileSync(new URL('../web/bulk-import.js', import.meta.url), 'utf8');
+  assert.match(bulk, /recognizeImport\(file\.relativePath,catalogue\)/);
   assert.equal(manual.includes("issue.id+' · '+issue.document.coverLabel"), false);
 });

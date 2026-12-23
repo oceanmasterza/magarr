@@ -6,19 +6,24 @@ import {sourceFile,inspectPdf,verifiedCopy,sha256} from './importer.mjs';
 import {previewPath} from './matcher.mjs';
 import {mapSourcePath} from './path-mapping.mjs';
 import {checkPayloadPolicy} from './payload-policy.mjs';
+import {describeTorrent} from './qbittorrent-policy.mjs';
+const stallAfter=6*3600000;
 export class TorrentWorker {
-  constructor({jobs,qbit,metadata,pdfinfo,rarInspector=null,minimumFreeSpaceMiB=1024,metadataSidecars=false,namingTemplate=null,sourceMappings=[],clock=Date.now,copy=verifiedCopy,inspect=file=>inspectDocument(file,pdfinfo,rarInspector),extraFiles=null}){Object.assign(this,{rarInspector,metadataSidecars,minimumFreeSpaceMiB,jobs,qbit,metadata,pdfinfo,namingTemplate,sourceMappings,clock,copy,inspect,extraFiles});this.running=null;this.timer=null;}
+  constructor({jobs,qbit,metadata,pdfinfo,rarInspector=null,minimumFreeSpaceMiB=1024,metadataSidecars=false,namingTemplate=null,sourceMappings=[],clock=Date.now,copy=verifiedCopy,inspect=file=>inspectDocument(file,pdfinfo,rarInspector),extraFiles=null,monitors=null}){Object.assign(this,{monitors,rarInspector,metadataSidecars,minimumFreeSpaceMiB,jobs,qbit,metadata,pdfinfo,namingTemplate,sourceMappings,clock,copy,inspect,extraFiles});this.running=null;this.timer=null;}
   tick(){if(this.running)return this.running;this.running=this.run().finally(()=>{this.running=null;});return this.running;}
   async run(){
-    for(const job of this.jobs.all().filter(j=>j.protocol==='torrent'&&(['submitting','downloading','importing'].includes(j.state)||j.state==='imported'&&j.pendingTorrentRemoval&&!j.torrentRemoved))){
+    for(const job of this.jobs.all().filter(j=>j.protocol==='torrent'&&(['prepared','submitting','downloading','importing'].includes(j.state)||j.state==='imported'&&j.pendingTorrentRemoval&&!j.torrentRemoved))){
       if(job.nextAttemptAt>this.clock())continue;
+      // The list is a snapshot: skip a job the user failed or retried while earlier jobs were processed.
+      if(typeof this.jobs.get==='function'){const fresh=this.jobs.get(job.id);if(!fresh||fresh.state!==job.state)continue;}
       if(job.state==='imported'&&job.pendingTorrentRemoval){await this.settleSeedRemoval(job);continue;}
+      if(job.state==='prepared'){await this.settlePrepared(job);continue;}
       try{
         const current=await this.qbit.get(job.id);
         if(!current)throw new Error('client-job-missing');
         if(typeof this.qbit.enforceSeedPolicy==='function')await this.qbit.enforceSeedPolicy(job.id);else await this.qbit.preserveForever(job.id);
         if(['error','missingFiles','unknown'].includes(current.state))throw new Error('client-needs-attention');
-        if(current.progress!==1||current.amount_left!==0){if(job.state==='submitting'){job.state='downloading';this.jobs.save(job,'Submission reconciled without duplicate grab');}continue;}
+        if(current.progress!==1||current.amount_left!==0){this.trackTransfer(job,current);continue;}
         const files=await this.qbit.files(job.id);
         if(files.length!==1||!supportedDocument(files[0].name)||files[0].progress!==1)throw new Error('payload-requires-review');
         const source=await sourceFile(typeof this.qbit.mapSavePath==='function'?this.qbit.mapSavePath(current.save_path,this.sourceMappings,job.id):mapSourcePath(current.save_path,this.sourceMappings),files[0].name);
@@ -38,48 +43,64 @@ export class TorrentWorker {
         job.state='importing';this.jobs.save(job,'Verified-copy import intent');
         job.import=await this.copy({minimumFreeSpaceMiB:this.minimumFreeSpaceMiB,source,destination:job.importDestination,libraryRoot:job.libraryRoot,inspect:this.inspect});
         job.sidecars=await writeMetadataSidecars({enabled:this.metadataSidecars,libraryRoot:job.libraryRoot,publication:{...publication.document,id:publication.id},edition:edition.document,issue:{...issue.document,id:issue.id},imported:job.import});if(this.extraFiles?.enabled)job.extraFiles=await importExtraFiles({policy:this.extraFiles,sourcePath:job.import.source,destinationPath:job.import.destination});job.state='imported';job.attempts=0;delete job.nextAttemptAt;delete job.workerError;
-        this.jobs.save(job,await this.finishImportedTorrent(job,current));
+        this.jobs.save(job,this.finishImportedTorrent(job));
       }catch(error){
+        // The user marked it failed while the client was being asked: keep that decision.
+        if(this.jobs.get?.(job.id)?.state==='failed')continue;
         if(job.state==='awaiting-review')job.state='downloading';
         if(job.state==='imported')job.state='importing';
         job.attempts=(job.attempts||0)+1;
         const safe=['insufficient-library-space','client-job-missing','client-needs-attention','payload-requires-review','catalogue-record-missing','source-size-mismatch','payload-outside-profile'];
-        job.workerError=safe.includes(error.message)?error.message:'client-or-import-error';
+        job.workerError=safe.includes(error.message)?error.message:/^Destination collision/.test(error.message)?'destination-conflict':/^(File is not a PDF|Encrypted PDF|PDF page count|Document archive)/.test(error.message)?'document-unreadable':'client-or-import-error';
         job.nextAttemptAt=this.clock()+Math.min(300000,15000*2**Math.min(job.attempts,5));
+        // A magnet whose add call timed out and that the client still does not know after every retry was
+        // never accepted. Nothing exists to reconcile, so it fails cleanly and the issue is searched again.
+        if(job.attempts>=5&&job.state==='submitting'&&job.workerError==='client-job-missing'&&job.metadata?.magnet===true){
+          job.failedFrom='submitting';job.state='failed';job.failure={message:'The download client never accepted the magnet',at:new Date(this.clock()).toISOString()};delete job.nextAttemptAt;
+          this.jobs.save(job,'Magnet never reached the download client; download failed and the issue can be searched again');
+          try{const monitor=job.issueId&&this.monitors?.get?.(job.issueId);if(monitor&&this.monitors.isEnabled?.(monitor))this.monitors.save({...monitor,nextSearchAt:this.clock(),status:'search-queued',failures:0,revision:(monitor.revision||0)+1});}catch{}
+          continue;
+        }
         if(job.attempts>=5||job.workerError==='payload-outside-profile'){job.resumeState=job.state;job.state='attention';}
         this.jobs.save(job,`Worker attempt ${job.attempts}: ${job.workerError}; all source data retained`);
       }
     }
   }
-  async finishImportedTorrent(job,current){
-    if(typeof this.qbit.removalDecision!=='function')return 'Document inspected; SHA-256 verified; torrent and originals retained';
-    try{
-      const fresh=await this.qbit.get(job.id)||current;
-      const decision=this.qbit.removalDecision(job.id,fresh);
-      if(decision==='remove'){await this.qbit.removeAfterImport(job.id,fresh);job.torrentRemoved=true;job.pendingTorrentRemoval=false;return 'Document inspected; SHA-256 verified; torrent and download data removed after seeding goals';}
-      if(decision==='wait'){job.pendingTorrentRemoval=true;return 'Document inspected; SHA-256 verified; torrent kept until seeding goals are met';}
-      job.pendingTorrentRemoval=false;return 'Document inspected; SHA-256 verified; torrent and originals retained';
-    }catch{job.pendingTorrentRemoval=true;job.removalAttempts=1;job.nextAttemptAt=this.clock()+15000;return 'Document inspected; SHA-256 verified; torrent removal will be retried';}
-  }
-  async settleSeedRemoval(job){
-    // A persisted cleanup request from an older deployment is not authorization
-    // to contact a client or remove a source on a copy-only installation.
-    if(typeof this.qbit.removalDecision!=='function'||typeof this.qbit.removeAfterImport!=='function'){
-      job.pendingTorrentRemoval=false;
-      delete job.removalAttempts;
-      delete job.nextAttemptAt;
-      this.jobs.save(job,'Legacy cleanup cancelled; torrent and originals retained');
-      return;
+  // An unfinished transfer the client answered for. Earlier errors were outages that are over, so they
+  // stop counting towards giving up; a transfer that receives nothing for hours is shown as stalled.
+  trackTransfer(job,current){
+    if(this.jobs.get?.(job.id)?.state==='failed')return;
+    let changed=false,event;const stalled=job.workerError==='download-stalled',now=this.clock(),left=current.amount_left,mark=job.transfer;
+    if(job.state==='submitting'){job.state='downloading';changed=true;event='Submission reconciled without duplicate grab';}
+    if(job.attempts||job.workerError&&!stalled){job.attempts=0;delete job.workerError;delete job.nextAttemptAt;changed=true;event??='Download client answered again; transfer continues';}
+    // Fetching a magnet's metadata counts as waiting for data: without peers it would sit there for good.
+    const activity=current.activity??describeTorrent(current.state).activity;
+    if(activity==='paused'||activity==='queued'&&!/metaDL$/i.test(String(current.state))){if(mark||stalled){delete job.transfer;if(stalled)delete job.workerError;changed=true;}}
+    else if(Number.isFinite(left)){
+      if(!mark||mark.left!==left&&(stalled||now-mark.at>=600000)){job.transfer={left,at:now};if(stalled){delete job.workerError;event??='Download is receiving data again';}changed=true;}
+      else if(mark.left===left&&!stalled&&now-mark.at>=stallAfter){job.workerError='download-stalled';changed=true;event??='Download stalled: no data for 6 hours; torrent and files retained in the client';}
     }
-    try{
-      const current=await this.qbit.get(job.id);
-      if(!current){job.pendingTorrentRemoval=false;this.jobs.save(job,'Imported torrent is no longer in the download client; library copy kept');return;}
-      if(typeof this.qbit.enforceSeedPolicy==='function')await this.qbit.enforceSeedPolicy(job.id);
-      const fresh=await this.qbit.get(job.id);
-      const decision=this.qbit.removalDecision(job.id,fresh);
-      if(decision==='remove'){await this.qbit.removeAfterImport(job.id,fresh);job.pendingTorrentRemoval=false;job.torrentRemoved=true;this.jobs.save(job,'Seeding goals met; torrent and download data removed; library copy kept');}
-      else if(decision!=='wait'){job.pendingTorrentRemoval=false;this.jobs.save(job,'Torrent remains in the download client; library copy kept');}
-    }catch{job.removalAttempts=(job.removalAttempts||0)+1;job.nextAttemptAt=this.clock()+Math.min(300000,15000*2**Math.min(job.removalAttempts,5));this.jobs.save(job,'Seed-goal removal will be retried; library copy kept');}
+    if(changed)this.jobs.save(job,event);
+  }
+  // A grab saves 'prepared' and 'submitting' back to back before the client is called, so a job still
+  // 'prepared' was cut off by a crash before anything was sent. It is looked up, never added again:
+  // found in the client it continues, otherwise it fails cleanly and the issue is searched again.
+  async settlePrepared(job){
+    const created=Date.parse(job.createdAt);if(Number.isFinite(created)&&this.clock()-created<120000)return;
+    let current;try{current=await this.qbit.get(job.id);}catch{return;}
+    if(this.jobs.get?.(job.id)?.state==='failed')return;
+    if(current){job.state='downloading';this.jobs.save(job,'Prepared download found in the client; no second add');return;}
+    job.failedFrom='prepared';job.state='failed';job.failure={message:'Magarr stopped before the download reached the client',at:new Date(this.clock()).toISOString()};delete job.nextAttemptAt;
+    this.jobs.save(job,'Prepared download never reached the client; download failed and the issue can be searched again');
+    try{const monitor=job.issueId&&this.monitors?.get?.(job.issueId);if(monitor&&this.monitors.isEnabled?.(monitor))this.monitors.save({...monitor,nextSearchAt:this.clock(),status:'search-queued',failures:0,revision:(monitor.revision||0)+1});}catch{}
+  }
+  // An import is a separate verified copy. The worker never removes a torrent or its files and never
+  // stops seeding, whatever cleanup capability the client adapter exposes.
+  finishImportedTorrent(job){job.pendingTorrentRemoval=false;return 'Document inspected; SHA-256 verified; torrent and originals retained';}
+  async settleSeedRemoval(job){
+    // A cleanup request persisted by an older deployment is cancelled, never carried out.
+    job.pendingTorrentRemoval=false;delete job.removalAttempts;delete job.nextAttemptAt;
+    this.jobs.save(job,'Legacy cleanup cancelled; torrent and originals retained');
   }
   start(){if(this.timer)return;this.timer=setInterval(()=>this.tick().catch(()=>{}),15000);this.timer.unref();return this.tick();}
   async stop(){clearInterval(this.timer);this.timer=null;if(this.running)await this.running;}

@@ -1,8 +1,16 @@
+// Builds the hosted title search store, and the title feed that installed apps load.
+//   node scripts/load-mainstream-catalogue.mjs [--ingest <catalogue-ingest.sqlite>] [--out <folder>] [--seed-only] [--no-mysql]
+// --ingest     also publish the titles collected by scripts/catalogue-ingest.mjs (read only)
+// --out        write there instead of site/catalogue
+// --seed-only  do not read the live publisher pages
+// --no-mysql   do not read deploy.local.json or load the hosted MySQL database
 import {mkdir, readFile, rm, writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
+import {DatabaseSync} from 'node:sqlite';
+import {parseArgs} from 'node:util';
 import {NationalGeographicArchive} from '../src/national-geographic-archive.mjs';
 import {EconomistNewsstandArchive} from '../src/economist-newsstand-archive.mjs';
 import {EconomistFujisanArchive, FUJISAN_ECONOMIST_URL} from '../src/economist-fujisan-archive.mjs';
@@ -16,6 +24,7 @@ import {
   applySupplements,
   archiveIssueRows,
   editionFor,
+  mergeIngestTitles,
   mergeIssues,
   missingMysqlKeys,
   openDatabase,
@@ -24,11 +33,15 @@ import {
   replaceAll,
   rowsFromCatalogue,
   safeStatus,
+  titleFeed,
 } from '../src/mainstream-database.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const cataloguePath = path.join(root, 'site', 'catalogue', 'mainstream-v1.json');
-const directory = path.join(root, 'site', 'catalogue', 'v1');
+const {values: options} = parseArgs({options: {ingest: {type: 'string'}, out: {type: 'string'}, 'seed-only': {type: 'boolean'}, 'no-mysql': {type: 'boolean'}}});
+const output = options.out ? path.resolve(options.out) : path.join(root, 'site', 'catalogue');
+const directory = path.join(output, 'v1');
+const titlesPath = path.join(output, 'titles-v1.json');
 const sqlitePath = path.join(directory, 'mainstream.sqlite');
 const schemaPath = path.join(directory, 'schema.sql');
 const recordsPath = path.join(directory, 'records.php');
@@ -104,7 +117,7 @@ const catalogue = JSON.parse(await readFile(cataloguePath, 'utf8'));
 const bundle = rowsFromCatalogue(catalogue);
 const addedTitles = applySupplements(bundle, await sourceFiles());
 const publishers = {};
-if (!process.argv.includes('--seed-only')) {
+if (!options['seed-only']) {
   for (const result of await livePages()) {
     if (result.error) {
       publishers[result.name] = result.error;
@@ -126,6 +139,17 @@ if (!process.argv.includes('--seed-only')) {
   }
 }
 
+let ingested = null;
+if (options.ingest) {
+  const ingest = new DatabaseSync(path.resolve(options.ingest), {readOnly: true});
+  try {
+    ingested = mergeIngestTitles(bundle, ingest);
+  } finally {
+    ingest.close();
+  }
+  if (!ingested.added) throw new Error('The ingest database holds no usable titles');
+}
+
 await mkdir(directory, {recursive: true});
 await writeFile(schemaPath, MYSQL_SCHEMA);
 await rm(sqlitePath, {force: true});
@@ -138,10 +162,11 @@ try {
   db.close();
 }
 await writeFile(recordsPath, recordsPhp(bundle.publications));
+if (ingested) await writeFile(titlesPath, JSON.stringify(titleFeed(bundle, ingested.updatedAt)) + '\n');
 
-const missing = missingMysqlKeys(await readDeployKeys());
-let mysql = missing.length ? 'blocked' : 'not-run';
-if (!missing.length) {
+const missing = options['no-mysql'] ? [] : missingMysqlKeys(await readDeployKeys());
+let mysql = options['no-mysql'] ? 'skipped' : missing.length ? 'blocked' : 'not-run';
+if (mysql === 'not-run') {
   const bundlePath = path.join(os.tmpdir(), `magarr-catalogue-${process.pid}.json`);
   try {
     await writeFile(bundlePath, JSON.stringify(bundle));
@@ -159,6 +184,7 @@ console.log(JSON.stringify({
   editions: bundle.editions.length,
   issues: bundle.issues.length,
   addedTitles,
+  ingested,
   publishers,
   mysql,
   missing,

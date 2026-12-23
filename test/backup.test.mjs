@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdir,mkdtemp,writeFile,readFile} from 'node:fs/promises';
+import {mkdir,mkdtemp,writeFile,readFile,readdir,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {MetadataStore} from '../src/metadata-store.mjs';
+import {MetadataCache} from '../src/metadata-cache.mjs';
 import path from 'node:path';
 import {JobStore} from '../src/jobs.mjs';
 import {MonitorStore} from '../src/monitor.mjs';
@@ -43,4 +46,60 @@ test('backup captures committed WAL data and restore preserves jobs while disabl
  await assert.rejects(restoreBackup(archive,restored),/must not exist/);
  await writeFile(path.join(archive,'magarr.sqlite'),'corrupt');await assert.rejects(restoreBackup(archive,path.join(root,'bad-restore')),/checksum/);
  }finally{jobs.close();monitors.close();}
+});
+
+test('a backup finishes while another connection keeps writing',async t=>{
+ const root=await mkdtemp(path.join(tmpdir(),'magarr-backup-')),runtime=path.join(root,'source');await mkdir(runtime);t.after(()=>rm(root,{recursive:true,force:true}));
+ const jobs=new JobStore(path.join(runtime,'magarr.sqlite')),text='x'.repeat(900);jobs.db.exec('BEGIN');const insert=jobs.db.prepare('INSERT INTO jobs VALUES(?,?,?)');for(let i=0;i<30000;i++)insert.run('job-'+i,JSON.stringify({id:'job-'+i,state:'imported',text}),'2026');jobs.db.exec('COMMIT');
+ let count=0;const writer=setInterval(()=>jobs.save({id:'progress',state:'downloading',bytes:++count}),5);
+ try{const result=await Promise.race([createBackup(runtime,path.join(root,'backup')),new Promise(resolve=>setTimeout(()=>resolve('never finished'),60000).unref())]);assert.equal(result.files?.length,1,String(result));assert.ok(count>5);}
+ finally{clearInterval(writer);jobs.close();}
+});
+test('a failed backup leaves no partial copy to fill the disk',async t=>{
+ const root=await mkdtemp(path.join(tmpdir(),'magarr-backup-')),runtime=path.join(root,'source'),backups=path.join(root,'backups');await mkdir(runtime);await mkdir(backups);t.after(()=>rm(root,{recursive:true,force:true}));
+ new MetadataStore(path.join(runtime,'metadata.sqlite')).close();await writeFile(path.join(runtime,'magarr.sqlite'),'not a database');
+ await assert.rejects(createBackup(runtime,path.join(backups,'backup-1')));assert.deepEqual(await readdir(backups),[]);
+});
+test('a backup keeps the cache settings and lasting entries but not the re-fetchable answers',async t=>{
+ const root=await mkdtemp(path.join(tmpdir(),'magarr-backup-')),runtime=path.join(root,'source');await mkdir(runtime);t.after(()=>rm(root,{recursive:true,force:true}));
+ const cache=new MetadataCache({filename:path.join(runtime,'metadata-cache.sqlite')});cache.save({expectedRevision:0,settings:{ttlHours:48}});
+ for(let i=0;i<20;i++)cache.put('page','p'+i,{body:'y'.repeat(100000)});cache.put('identity','kept',{items:[1]},{permanent:true});cache.close();
+ const manifest=await createBackup(runtime,path.join(root,'backup'));assert.ok(manifest.files[0].size<100000);
+ const copy=new MetadataCache({filename:path.join(root,'backup','metadata-cache.sqlite')});
+ try{assert.equal(copy.config().settings.ttlHours,48);assert.equal(copy.get('page','p1'),undefined);assert.deepEqual(copy.get('identity','kept'),{items:[1]});}finally{copy.close();}
+});
+test('a backup is deleted or downloaded only by its own exact name inside the backups folder', async () => {
+ const {mkdtemp:temp,mkdir:make,writeFile:write,readdir:list,stat:info}=await import('node:fs/promises'),os=await import('node:os');
+ const {backupKind,deleteBackup,snapshotArchive}=await import('../src/backup.mjs');
+ const root=await temp(path.join(os.tmpdir(),'magarr-backup-names-')),directory=path.join(root,'backups');
+ await make(path.join(directory,'backup-1700000000000'),{recursive:true});
+ await write(path.join(directory,'backup-1700000000000','manifest.json'),'{"schemaVersion":1}');
+ await write(path.join(directory,'backup-1700000000000','magarr.sqlite'),'synthetic database bytes');
+ await write(path.join(directory,'secure-backup-1700000000001.magarr'),'{}');
+ await write(path.join(directory,'notes.txt'),'not a backup');
+ await write(path.join(root,'outside.txt'),'outside the backups folder');
+ await make(path.join(directory,'backup-1700000000002'));
+ await write(path.join(directory,'backup-1700000000002','holiday.jpg'),'not written by Magarr');
+ assert.equal(backupKind('backup-1700000000000'),'snapshot');
+ assert.equal(backupKind('secure-backup-1700000000001.magarr'),'encrypted');
+ for(const name of ['../outside.txt','..','backup-1/../../outside.txt','backup-1700000000000/manifest.json','backup-1700000000000\\manifest.json','notes.txt','secure-backup-1.magarr.txt','',null,'backup-'+'1'.repeat(90)]){
+  assert.equal(backupKind(name),null);
+  await assert.rejects(deleteBackup(directory,name),{status:400,code:'invalid_backup_name'});
+  await assert.rejects(snapshotArchive(directory,name),{status:400,code:'invalid_backup_name'});
+ }
+ await assert.rejects(deleteBackup(directory,'backup-1700000000009'),{status:404,code:'backup_not_found'});
+ await assert.rejects(snapshotArchive(directory,'backup-1700000000009'),{status:404,code:'backup_not_found'});
+ await assert.rejects(deleteBackup(directory,'backup-1700000000002'),{status:409,code:'backup_has_other_files'});
+ assert.deepEqual(await list(path.join(directory,'backup-1700000000002')),['holiday.jpg']);
+ await assert.rejects(snapshotArchive(directory,'backup-1700000000000',{maxBytes:4}),{status:413,code:'backup_too_large'});
+ const archive=await snapshotArchive(directory,'backup-1700000000000');
+ assert.equal(archive.readUInt32LE(0),0x04034b50);
+ assert.equal(archive.readUInt32LE(archive.length-22),0x06054b50);
+ assert.equal(archive.readUInt16LE(archive.length-12),2);
+ assert.ok(archive.includes(Buffer.from('backup-1700000000000/magarr.sqlite')));
+ assert.ok(archive.includes(Buffer.from('synthetic database bytes')));
+ assert.deepEqual(await deleteBackup(directory,'backup-1700000000000'),{name:'backup-1700000000000',deleted:true});
+ assert.deepEqual(await deleteBackup(directory,'secure-backup-1700000000001.magarr'),{name:'secure-backup-1700000000001.magarr',deleted:true});
+ assert.deepEqual((await list(directory)).sort(),['backup-1700000000002','notes.txt']);
+ assert.equal((await info(path.join(root,'outside.txt'))).size,26);
 });

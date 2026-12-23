@@ -16,16 +16,22 @@ export class RssSync {
  request(){const settings=this.settings();if(!settings.enabled)throw Object.assign(Error('RSS disabled'),{status:409,code:'rss_disabled'});return this.write({...settings,nextRunAt:0,status:'queued'});}
  tick(){if(this.running)return this.running;this.running=this.run().finally(()=>{this.running=null;});return this.running;}
  async run(){
-  const settings=this.settings();if(!settings.enabled||settings.nextRunAt>this.clock())return {status:'skipped'};
-  this.monitors.reconcilePublications(this.metadata,this.profiles,this.jobs.all());
-  const active=this.monitors.list().filter(monitor=>this.monitors.isEnabled(monitor)),groups=new Map();
+  const settings=this.settings();const wait=settings.nextRunAt-this.clock();
+  // A run is never planned further ahead than one interval; a longer wait means the clock was set back.
+  if(!settings.enabled||wait>0&&wait<=settings.intervalMinutes*60000)return {status:'skipped'};
+  // One magazine with a missing profile must not stop the feeds for all the others; the monitored search reports it.
+  try{this.monitors.reconcilePublications(this.metadata,this.profiles,this.jobs.all());}catch{}
+  const active=this.monitors.enabled(),groups=new Map();
   for(const monitor of active){const key=JSON.stringify([monitor.protocol||'torrent',monitor.indexerId??null,monitor.profileId]);if(!groups.has(key))groups.set(key,{protocol:monitor.protocol||'torrent',indexerId:monitor.indexerId??null,profileId:monitor.profileId});}
   const sources=[...groups.values()],save=patch=>{const current=this.settings();if(current.revision===settings.revision&&current.enabled)this.write({...current,...patch});};
   if(!sources.length){save({status:'no-enabled-monitors',nextRunAt:this.clock()+settings.intervalMinutes*60000});return {status:'skipped'};}
   const cursor=settings.cursor%sources.length,source=sources[cursor];save({status:'syncing',nextRunAt:this.clock()+settings.intervalMinutes*60000});
   try{
    const issueIds=active.filter(m=>(m.protocol||'torrent')===source.protocol&&(m.indexerId??null)===source.indexerId&&m.profileId===source.profileId).map(m=>m.issueId);
-   const results=await this.search.rss({...source,issueIds});let submitted=0;
+   let results;
+   // A source that fails must not hold the others back: the next run starts at the following source.
+   try{results=await this.search.rss({...source,issueIds});}catch(error){const waiting=error?.code==='search_rate_limited';save({status:waiting?'waiting-for-search-slot':'provider-or-submission-failed',cursor:waiting?cursor:(cursor+1)%sources.length,nextRunAt:this.clock()+(waiting||cursor+1<sources.length?30000:settings.intervalMinutes*60000)});return {status:waiting?'skipped':'failed'};}
+   let submitted=0,rejected=0;
    for(const result of results.items){
     if(this.stopped||!this.settings().enabled||this.settings().revision!==settings.revision)return {status:'skipped'};
     if(!result.eligible||result.delay?.ready===false)continue;const monitor=this.monitors.get(result.issueId);
@@ -34,10 +40,12 @@ export class RssSync {
     const profile=this.profiles.list().find(row=>row.document.id===source.profileId)?.document;if(!profile)continue;
     const imported=related.filter(job=>job.state==='imported');let upgrade=false;
     if(imported.length){const baseline=profile.allowUpgrades?upgradeBaselineQuality(imported,profile):null;upgrade=baseline!==null&&shouldSeekUpgrade(imported,profile)&&result.quality&&preferenceUpgradeDecision(result.quality,baseline,profile).allowed;if(!upgrade)continue;}
-    const job=await this.acquisition.submit(result.id,{upgrade,automatic:true});if(!job?.existing)submitted++;if(submitted>=5)break;
+    // One release that cannot be submitted does not end the run: the next candidate is tried.
+    let job;try{job=await this.acquisition.submit(result.id,{upgrade,automatic:true});}catch{rejected++;if(rejected>=5)break;continue;}
+    if(!job?.existing)submitted++;if(submitted>=5)break;
    }
-   save({status:results.partialFailure?'partial-provider-failure':'completed',lastRunAt:this.clock(),lastResults:results.items.length,lastSubmitted:submitted,cursor:(cursor+1)%sources.length,nextRunAt:this.clock()+(cursor+1<sources.length?30000:settings.intervalMinutes*60000)});
-   return {status:results.partialFailure?'failed':'succeeded'};
+   save({status:rejected?'provider-or-submission-failed':results.partialFailure?'partial-provider-failure':'completed',lastRunAt:this.clock(),lastResults:results.items.length,lastSubmitted:submitted,cursor:(cursor+1)%sources.length,nextRunAt:this.clock()+(cursor+1<sources.length?30000:settings.intervalMinutes*60000)});
+   return {status:rejected||results.partialFailure?'failed':'succeeded'};
   }catch(error){save({status:error.code==='search_rate_limited'?'waiting-for-search-slot':'provider-or-submission-failed',nextRunAt:this.clock()+(error.code==='search_rate_limited'?30000:settings.intervalMinutes*60000)});return {status:error.code==='search_rate_limited'?'skipped':'failed'};}
  }
  start(){if(this.timer)return;this.stopped=false;this.timer=setInterval(()=>this.tick().catch(()=>{}),30000);this.timer.unref();}

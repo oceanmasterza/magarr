@@ -17,7 +17,7 @@ async function flood(baseUrl,username,password,route,method,body,cookie){
   return {json:text?JSON.parse(text):null,cookie:response.headers.getSetCookie?.()?.find(item=>item.startsWith('jwt='))?.split(';')[0]||cookie};
 }
 
-test('live Flood places a torrent, reports seeding, maps the directory, and removes one magazine download',{skip:enabled?false:'Set MAGARR_FLOOD_LIVE=1 to run against a local Flood'},async()=>{
+test('live Flood places a torrent, reports seeding, maps the directory, and keeps one magazine download',{skip:enabled?false:'Set MAGARR_FLOOD_LIVE=1 to run against a local Flood'},async()=>{
   const baseUrl=process.env.MAGARR_FLOOD_URL||'http://127.0.0.1:3000',username=process.env.MAGARR_FLOOD_USER||'magarr',password=process.env.MAGARR_FLOOD_PASSWORD||'magarr-flood-secret';
   const remoteDir='/tmp/magarr-flood-remote/magarr',hostMagazines='/tmp/magarr-flood-host',movieDir='/tmp/magarr-flood-remote/movies',library=path.join('/tmp','magarr-flood-library');
   await rm(hostMagazines,{recursive:true,force:true});await rm('/tmp/magarr-flood-remote',{recursive:true,force:true});await rm(library,{recursive:true,force:true});
@@ -45,7 +45,7 @@ test('live Flood places a torrent, reports seeding, maps the directory, and remo
   const paused=await waitFor(()=>client.get(torrent.hash),row=>row.paused&&row.seeding,'paused');
   assert.equal(paused.activity,'paused');
   await flood(baseUrl,username,password,'torrents/start','POST',{hashes:[torrent.hash.toUpperCase()]},session.cookie);
-  const limited=new FloodClient({baseUrl,username,password,seedRatio:0,removeCompleted:true,directory:remoteDir,remoteMappings:[{remote:remoteDir,local:hostMagazines}]});
+  const limited=new FloodClient({baseUrl,username,password,seedRatio:0,directory:remoteDir,remoteMappings:[{remote:remoteDir,local:hostMagazines}]});
   await limited.enforceSeedPolicy(torrent.hash);
   const finished=await waitFor(()=>limited.get(torrent.hash),row=>floodGoalsMet(row)&&row.seeding&&!row.paused,'seed goal');
   if(client.tagsSupported)assert.equal(finished.magarrRatio,0);
@@ -66,10 +66,7 @@ test('live Flood places a torrent, reports seeding, maps the directory, and remo
   assert.ok(added.json.map(item=>item.toLowerCase()).includes(decoy.hash));
   const decoyRow=await waitFor(()=>limited.get(decoy.hash),row=>row.progress===1&&row.save_path.replace(/\/$/,'')===movieDir,'decoy');
   if(client.tagsSupported)assert.equal(decoyRow.label,'');
-  await assert.rejects(limited.removeAfterImport(decoy.hash,decoyRow),/not allowed/);
-  await limited.removeAfterImport(torrent.hash,finished);
-  await waitFor(async()=>await limited.get(torrent.hash)??{clientState:'gone',progress:1,amount_left:0,activity:'seeding',seeding:true,hash:torrent.hash,save_path:remoteDir,tagsSupported:client.tagsSupported,label:'magarr',magarrRatio:0},row=>row.clientState==='gone','removed');
-  await assert.rejects(readFile(path.join(hostMagazines,torrent.name)));
+  assert.equal(typeof limited.removeAfterImport,'undefined');assert.ok(await limited.get(torrent.hash));assert.equal(await readFile(path.join(hostMagazines,torrent.name),'utf8'),text);
   assert.equal(await readFile(libraryFile,'utf8'),text);
   const remaining=await limited.get(decoy.hash);
   assert.equal(remaining.save_path.replace(/\/$/,''),movieDir);

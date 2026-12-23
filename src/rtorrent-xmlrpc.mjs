@@ -51,7 +51,9 @@ class Parser{
     this.skip();
     if(this.starts('<string/>')){this.i+=9;return '';}
     if(this.starts('<string')){this.open('string');return decodeText(this.rawUntil('</string>'));}
-    if(this.starts('<i4')||this.starts('<i8')||this.starts('<int')){const tag=this.starts('<i4')?'i4':this.starts('<i8')?'i8':'int';this.open(tag);return this.integer(this.rawUntil(`</${tag}>`));}
+    // xmlrpc-c's Apache dialect sends 64-bit integers as <ex:i8> and nil as <ex:nil/>.
+    if(this.starts('<ex:nil')){this.expect('<ex:nil');if(!this.finishTag())this.expect('</ex:nil>');return null;}
+    if(this.starts('<i4')||this.starts('<i8')||this.starts('<ex:i8')||this.starts('<int')){const tag=this.starts('<i4')?'i4':this.starts('<i8')?'i8':this.starts('<ex:i8')?'ex:i8':'int';this.open(tag);return this.integer(this.rawUntil(`</${tag}>`));}
     if(this.starts('<boolean')){this.open('boolean');const value=this.integer(this.rawUntil('</boolean>'));if(value!==0&&value!==1)throw new Error('Invalid rTorrent response');return value===1;}
     if(this.starts('<double')){this.open('double');const value=Number(this.rawUntil('</double>').trim());if(!Number.isFinite(value))throw new Error('Invalid rTorrent response');return value;}
     if(this.starts('<base64')){this.open('base64');return Buffer.from(this.rawUntil('</base64>').replace(/\s/g,''),'base64');}
@@ -65,8 +67,10 @@ class Parser{
     if(!this.starts('<value'))return this.typed();
     this.expect('<value');
     if(this.finishTag())return '';
-    this.skip();
+    // XML-RPC: a value with no type element is a string, whitespace included.
+    const at=this.i;this.skip();
     if(this.starts('</value>')){this.i+=8;return '';}
+    if(!this.starts('<')){this.i=at;return decodeText(this.rawUntil('</value>'));}
     const value=this.typed();
     this.expect('</value>');
     return value;
@@ -109,6 +113,7 @@ export function decodeXmlRpc(xml){
     error.faultCode=fault?.faultCode;error.faultString=typeof fault?.faultString==='string'?fault.faultString:'';
     throw error;
   }
+  p.skip();if(p.starts('<params/>')){p.i+=9;p.expect('</methodResponse>');return null;}
   p.open('params');p.skip();
   if(p.starts('</params>')){p.expect('</params>');p.expect('</methodResponse>');return null;}
   p.open('param');const value=p.value();p.expect('</param>');p.expect('</params>');p.expect('</methodResponse>');

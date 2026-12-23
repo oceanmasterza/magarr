@@ -19,8 +19,8 @@ export function normalizeTransmissionPolicy(input={}){
   const seedRatio=input.seedRatio===-1?null:formatTransmissionLimit(input.seedRatio??null);
   const seedTimeMinutes=input.seedTimeMinutes===-1?null:formatTransmissionLimit(input.seedTimeMinutes??null,{integer:true});
   if(input.removeCompleted!==undefined&&typeof input.removeCompleted!=='boolean')throw fail('invalid_seed_policy');
-  const removeCompleted=input.removeCompleted===true;
-  if(removeCompleted&&seedRatio===null&&seedTimeMinutes===null)throw fail('seed_goal_required');
+  // Retention: Magarr never removes a torrent or its data, so a stored removeCompleted is ignored.
+  const removeCompleted=false;
   let remoteMappings=input.remoteMappings??[];
   try{remoteMappings=validateMappings(remoteMappings);}catch{throw fail('invalid_remote_mapping');}
   return {directory,seedRatio,seedTimeMinutes,removeCompleted,remoteMappings:structuredClone(remoteMappings),label:'magarr'};
@@ -47,12 +47,3 @@ export function transmissionGoalsMet(torrent){
   return ratioReached||timeReached;
 }
 
-export function decideTransmissionRemoval(policy,torrent){
-  if(!policy?.removeCompleted)return 'retain';
-  if(!torrent||typeof torrent!=='object')return 'wait';
-  const labels=Array.isArray(torrent.labels)?torrent.labels:[];
-  if(!labels.includes('magarr'))return 'refuse';
-  if(!(Number(torrent.progress)===1&&Number(torrent.amount_left)===0))return 'wait';
-  if(torrent.activity==='warning'||torrent.activity==='downloading'||torrent.activity==='queued'||torrent.activity==='unknown'||!torrent.seeding)return 'wait';
-  return transmissionGoalsMet(torrent)?'remove':'wait';
-}

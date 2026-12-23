@@ -1,11 +1,32 @@
 import {DatabaseSync} from 'node:sqlite';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
+import {TextIndex,indexText} from './text-index.mjs';
 export const telegramTypes=['document','photo','video','audio','voice','animation','sticker','video_note'];
 const fail=code=>Object.assign(new Error(code),{status:400,code});
+const words=value=>/^[\x00-\x7f]*$/.test(value??'')?String(value??'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim():String(value??'').normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+// A filename matches when it contains the text as typed, or the same whole words in order whatever
+// separates them: "New Scientist" finds New.Scientist, New_Scientist and new-scientist.
+export function telegramNameMatches(name,query){
+ const text=String(name??'').toLowerCase(),typed=String(query??'').trim().toLowerCase();
+ if(!typed)return true;
+ if(text.includes(typed))return true;
+ const wanted=words(typed);
+ return !!wanted&&(' '+words(text)+' ').includes(' '+wanted+' ');
+}
+// The same rule as telegramNameMatches, as a search over the indexed lines: 0 holds the lowercase name and 1 its words.
+function nameSearch(query){
+ const typed=indexText(String(query).trim().toLowerCase()),wanted=words(typed);
+ if(!typed)return null;
+ // Every name that contains the typed text also contains its words, so one pass over the words finds both kinds.
+ return wanted?{column:1,needle:wanted,accept:line=>line(1).includes(' '+wanted+' ')||line(0).includes(typed)}:{column:0,needle:typed};
+}
+const newestFirst=(a,b)=>b.message-a.message||a.row-b.row;
 export class TelegramStore{
- constructor(filename,{defaultRoot,forbiddenRoots=[]}={}){
+ constructor(filename,{defaultRoot,forbiddenRoots=[],magazinesOnly=false}={}){
+  this.magazinesOnly=magazinesOnly;
   this.defaultRoot=defaultRoot;this.forbiddenRoots=forbiddenRoots;this.db=new DatabaseSync(filename);
+
   if(this.db.prepare('PRAGMA user_version').get().user_version>2){this.db.close();throw new Error('Unsupported Telegram schema');}
   this.db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE;');
   try{this.db.exec(`
@@ -26,19 +47,23 @@ export class TelegramStore{
   if(this.forbiddenRoots.some(root=>inside(root,value.downloadRoot)||inside(value.downloadRoot,root)))throw fail('telegram_root_overlap');
   const settings={...value,downloadRoot:path.resolve(value.downloadRoot)};this.db.prepare('INSERT INTO telegram_settings VALUES(1,?) ON CONFLICT(id) DO UPDATE SET document=excluded.document').run(JSON.stringify(settings));return settings;
  }
- channels(){return this.db.prepare('SELECT document FROM telegram_channels ORDER BY id').all().map(r=>JSON.parse(r.document));}
- channel(id){const row=this.db.prepare('SELECT document FROM telegram_channels WHERE id=?').get(String(id));return row?JSON.parse(row.document):null;}
+ channels(){return this.db.prepare('SELECT document FROM telegram_channels ORDER BY id').all().map(r=>JSON.parse(r.document)).filter(c=>!this.magazinesOnly||c.magazineApproved===true);}
+ channel(id){const row=this.db.prepare('SELECT document FROM telegram_channels WHERE id=?').get(String(id));const c=row?JSON.parse(row.document):null;return !this.magazinesOnly||c?.magazineApproved===true?c:null;}
  saveChannel(channel){this.db.prepare('INSERT INTO telegram_channels VALUES(?,?) ON CONFLICT(id) DO UPDATE SET document=excluded.document').run(channel.id,JSON.stringify(channel));return channel;}
  configureChannel(id,input){
   const old=this.channel(id);if(!old)throw fail('telegram_unknown_channel');
   if(Object.keys(input).some(k=>!['autoDownload','types','nameFilter','historyScanning'].includes(k))||typeof input.autoDownload!=='boolean'||typeof input.historyScanning!=='boolean'||!Array.isArray(input.types)||input.types.some(t=>!telegramTypes.includes(t))||typeof input.nameFilter!=='string'||input.nameFilter.length>200)throw fail('telegram_invalid_channel_settings');
-  return this.saveChannel({...old,...input,types:[...new Set(input.types)],nameFilter:input.nameFilter.trim()});
+  // A channel stopped after repeated failures had its automatic work switched off; switching it back on is a fresh start.
+  const revived=old.status==='attention'&&(input.autoDownload||input.historyScanning)?{status:'ready',failures:0,nextRetryAt:0,error:null}:{};
+  return this.saveChannel({...old,...input,...revived,types:[...new Set(input.types)],nameFilter:input.nameFilter.trim()});
  }
  upsertMedia(channelId,item){
   if(!Number.isSafeInteger(item.messageId)||item.messageId<1||!telegramTypes.includes(item.type)||typeof item.name!=='string'||item.name.length>1000||!Number.isSafeInteger(item.size)||item.size<0)throw fail('telegram_invalid_media');
   const id=String(channelId)+':'+item.messageId,record={...item,id,channelId:String(channelId)};
   this.db.prepare('INSERT INTO telegram_media VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET document=excluded.document').run(id,String(channelId),item.messageId,JSON.stringify(record));return record;
  }
+ // One commit for a page of messages. Committing each file separately waits for the disk a hundred times per page.
+ upsertMediaPage(channelId,items){if(this.db.isTransaction)return items.map(item=>this.upsertMedia(channelId,item));this.db.exec('BEGIN IMMEDIATE');try{return items.map(item=>this.upsertMedia(channelId,item));}finally{if(this.db.isTransaction)this.db.exec('COMMIT');}}
  media(id){const row=this.db.prepare('SELECT document FROM telegram_media WHERE id=?').get(id);return row?JSON.parse(row.document):null;}
  searchGroups(){return this.db.prepare("SELECT document FROM telegram_search_groups ORDER BY lower(json_extract(document,'$.name')),id").all().map(row=>JSON.parse(row.document));}
  searchGroup(id){const row=this.db.prepare('SELECT document FROM telegram_search_groups WHERE id=?').get(id);return row?JSON.parse(row.document):null;}
@@ -56,19 +81,30 @@ export class TelegramStore{
  listMedia({channelId='',query='',groupId='',type='',extension='',offset=0,limit=50}={}){
   if(typeof query!=='string'||query.length>200||typeof groupId!=='string'||groupId.length>100||type&&!telegramTypes.includes(type)||!/^[a-z0-9]{0,12}$/i.test(extension)||!Number.isInteger(offset)||offset<0||!Number.isInteger(limit)||limit<1||limit>100)throw fail('telegram_invalid_filter');
   const group=groupId?this.searchGroup(groupId):null;if(groupId&&!group)throw fail('telegram_unknown_search_group');
-  const where=[],params=[];
-  if(group){where.push('('+group.terms.map(()=>"instr(lower(json_extract(document,'$.name')),lower(?))>0").join(' OR ')+')');params.push(...group.terms);}
-  if(channelId){where.push('channel_id=?');params.push(String(channelId));}
-  if(query){where.push("instr(lower(json_extract(document,'$.name')),lower(?))>0");params.push(query);}
-  if(type){where.push("json_extract(document,'$.type')=?");params.push(type);}
-  if(extension){where.push("lower(json_extract(document,'$.extension'))=?");params.push(extension.toLowerCase());}
-  const clause=where.length?' WHERE '+where.join(' AND '):'';
-  const total=this.db.prepare('SELECT count(*) AS count FROM telegram_media'+clause).get(...params).count;
-  const items=this.db.prepare('SELECT document FROM telegram_media'+clause+' ORDER BY message_id DESC LIMIT ? OFFSET ?').all(...params,limit,offset).map(r=>JSON.parse(r.document));
-  return {items,total,offset,limit,group:group?{id:group.id,name:group.name,terms:group.terms,revision:group.revision}:null};
+  const approved=this.magazinesOnly?new Set(this.db.prepare("SELECT id FROM telegram_channels WHERE json_extract(document,'$.magazineApproved')=1").all().map(row=>row.id)):null;
+  const channel=channelId?String(channelId):'',suffix=extension.toLowerCase();
+  const keep=entry=>(!approved||approved.has(entry.channel))&&(!channel||entry.channel===channel)&&(!type||entry.type===type)&&(!suffix||entry.extension===suffix);
+  const wanted=query?nameSearch(query):null,terms=group?group.terms.map(nameSearch):null;
+  const accepts=(search,line)=>line(search.column).includes(search.needle)&&(!search.accept||search.accept(line));
+  const searches=wanted?[{...wanted,accept:line=>accepts(wanted,line)&&(!terms||terms.some(term=>accepts(term,line)))}]:terms;
+  const {ordered,fresh}=this.names().select(searches,{keep});
+  // Files indexed since the last rebuild go between the others, newest message first.
+  const found=fresh.length?ordered.concat(fresh.sort(newestFirst)).sort(newestFirst):ordered;
+  const items=found.slice(offset,offset+limit).map(entry=>JSON.parse(this.document.get(entry.row).document));
+  return {items,total:found.length,offset,limit,group:group?{id:group.id,name:group.name,terms:group.terms,revision:group.revision}:null};
+ }
+ // SQLite's lower() only folds ASCII, so filename matching runs in JavaScript, over names kept in memory.
+ names(){
+  if(this.nameIndex)return this.nameIndex;
+  const columns="SELECT rowid AS row,message_id AS message,channel_id AS channel,json_extract(document,'$.name') AS name,json_extract(document,'$.type') AS type,json_extract(document,'$.extension') AS extension FROM telegram_media ",known=new Map();
+  const shared=value=>{if(!known.has(value))known.set(value,value);return known.get(value);};
+  this.document=this.db.prepare('SELECT document FROM telegram_media WHERE rowid=?');
+  return this.nameIndex=new TextIndex(this.db,{table:'telegram_media',all:columns+'ORDER BY message_id DESC,rowid',one:columns+'WHERE rowid=?',
+   lines:({name})=>[String(name??'').toLowerCase(),' '+words(name)+' '],
+   entry:({row,message,channel,type,extension})=>({row,message,channel:shared(channel),type:shared(type),extension:shared(typeof extension==='string'?extension.replace(/[A-Z]+/g,text=>text.toLowerCase()):extension)})});
  }
  jobs(){return this.db.prepare('SELECT document FROM telegram_jobs ORDER BY rowid DESC LIMIT 1000').all().map(r=>JSON.parse(r.document));}
- runnable(now){const row=this.db.prepare("SELECT document FROM telegram_jobs WHERE json_extract(document,'$.state') IN ('queued','retry') AND coalesce(json_extract(document,'$.nextAttemptAt'),0)<=? ORDER BY rowid LIMIT 1").get(now);return row?JSON.parse(row.document):null;}
+ runnable(now){const restriction=this.magazinesOnly?"json_extract(document,'$.channelId') IN (SELECT id FROM telegram_channels WHERE json_extract(document,'$.magazineApproved')=1) AND ":"";const row=this.db.prepare("SELECT document FROM telegram_jobs WHERE "+restriction+"json_extract(document,'$.state') IN ('queued','retry') AND coalesce(json_extract(document,'$.nextAttemptAt'),0)<=? ORDER BY rowid LIMIT 1").get(now);return row?JSON.parse(row.document):null;}
  job(id){const row=this.db.prepare('SELECT document FROM telegram_jobs WHERE id=?').get(id);return row?JSON.parse(row.document):null;}
  saveJob(job){this.db.prepare('INSERT INTO telegram_jobs VALUES(?,?) ON CONFLICT(id) DO UPDATE SET document=excluded.document').run(job.id,JSON.stringify(job));return job;}
  close(){this.db.close();}

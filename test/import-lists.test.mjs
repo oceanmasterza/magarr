@@ -18,3 +18,27 @@ test('changed list settings invalidate cached previews and provider errors revea
 test('import list API requires authentication and blocks cross-origin settings writes',async()=>{
  const {metadata,lists}=fixture(),token='fixture-access-token-'.repeat(3),server=createApi({token,importLists:lists});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const url='http://127.0.0.1:'+server.address().port+'/api/v1/import-lists';try{assert.equal((await fetch(url)).status,401);assert.equal((await fetch(url,{headers:{Authorization:'Bearer '+token}})).status,200);assert.equal((await fetch(url,{method:'PUT',headers:{Authorization:'Bearer '+token,Origin:'https://hostile.invalid','Content-Type':'application/json'},body:JSON.stringify({expectedRevision:0,items:[item]})})).status,403);}finally{await new Promise(resolve=>server.close(resolve));metadata.close();}
 });
+
+test('a hosted title feed loads into the local search catalogue, and reports not available when no catalogue is wired', async () => {
+  const {DatabaseSync} = await import('node:sqlite');
+  const {MagazineCatalogue} = await import('../src/magazine-catalogue.mjs');
+  const {CatalogueService} = await import('../src/catalogue-service.mjs');
+  const feed = {schemaVersion: 1, format: 'magarr-title-catalogue', generatedAt: '2026-12-17T00:00:00.000Z', titles: [{id: 'wd:Q1', title: 'Flower magazine', language: 'English', sourceUrl: 'https://www.wikidata.org/wiki/Q1'}, {id: 'wd:Q2', title: 'Garden News', publisher: 'Example Press'}, {id: 'bad id', title: 'Skipped'}]};
+  const db = new DatabaseSync(':memory:');
+  const wired = fixture({fetcher: async () => Response.json(feed), titles: new CatalogueService({catalogue: new MagazineCatalogue(db), metadata: null})});
+  const bare = fixture({fetcher: async () => Response.json(feed)});
+  try {
+    await wired.lists.save({items: [item], expectedRevision: 0});
+    const loaded = (await wired.lists.refresh(item.id)).items[0];
+    assert.equal(loaded.status, 'titles-loaded');
+    assert.deepEqual({kind: loaded.result.kind, total: loaded.result.total, added: loaded.result.added, skipped: loaded.result.skipped, imported: loaded.result.imported, complete: loaded.result.complete}, {kind: 'title-catalogue', total: 2, added: 2, skipped: 1, imported: 0, complete: true});
+    assert.deepEqual(wired.lists.titles.catalogue.searchTitles('flower').map(row => [row.id, row.title, row.source]), [['mainstream:wd:Q1', 'Flower magazine', 'mainstream']]);
+    assert.equal(wired.metadata.list('publication').length, 0);
+    // Without a catalogue the refresh resolves with a named state instead of throwing.
+    await bare.lists.save({items: [item], expectedRevision: 0});
+    const unavailable = (await bare.lists.refresh(item.id)).items[0];
+    assert.equal(unavailable.status, 'refresh-failed');
+    assert.equal(unavailable.error, 'title_catalogue_unavailable');
+    assert.equal(unavailable.result ?? null, null);
+  } finally { wired.metadata.close(); bare.metadata.close(); db.close(); }
+});

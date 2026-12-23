@@ -1,3 +1,5 @@
+import {LocalCatalogueSearch} from './local-catalogue-search.mjs';
+import {SourceSearch} from './source-search.mjs';
 import {systemHealth} from './system-health.mjs';
 import {profileReferences} from './profile-references.mjs';
 import {exportMagazineCalendar} from './calendar-export.mjs';
@@ -10,15 +12,18 @@ import {TagStore} from './tags.mjs';
 import {exportCustomFormats,importCustomFormats} from './custom-format-transfer.mjs';
 import {uiHostSettings} from './ui-host-settings.mjs';
 import {requestOrigin} from './network-policy.mjs';
+import {StaticAsset,deploymentVersion,entityTag,matchesTag,sendJson} from './http-responses.mjs';
 import {timingSafeEqual} from 'node:crypto';
 import {readFileSync} from 'node:fs';
+import {SerialLookup} from './serial-lookup.mjs';
+import {matchIndex} from './telegram-matches.mjs';
 import {buildBacklog} from './backlog.mjs';
 import {upgradeBaselineQuality} from './upgrade-plan.mjs';
 import {qualityCutoffStatus} from './quality.mjs';
 import {exportCatalogue} from './catalogue-export.mjs';
 import {importCatalogue} from './catalogue-import.mjs';
 import {addPublication,addIssue,addEdition} from './catalogue-editor.mjs';
-import {jobDiagnostics} from './job-diagnostics.mjs';
+import {jobDiagnostics} from './job-diagnostics.mjs';import {failTorrentJob} from './failed-downloads.mjs';
 import {namingPreview} from './naming-preview.mjs';
 import {readSessionCookie,sessionCookie,clearSessionCookie} from './sessions.mjs';
 import {readQualityDefinitions, saveQualityDefinitions} from './quality-definitions.mjs';
@@ -29,14 +34,23 @@ function equalToken(actual,expected) {
   return a.length===b.length&&timingSafeEqual(a,b);
 }
 function fail(status,code){return Object.assign(new Error(code),{status,code});}
+// Reject a missing or malformed issue selection as a client error before it reaches the store.
+function issueSelection(ids){if(!Array.isArray(ids)||!ids.length||ids.length>100||ids.some(id=>typeof id!=='string'||!id||id.length>128)||new Set(ids).size!==ids.length)throw fail(400,'invalid_issue_selection');return ids;}
 async function body(req,maxBytes=65536) {
   if(req.headers['content-type']?.split(';')[0]!=='application/json')throw fail(415,'json_required');
   let size=0;const chunks=[];
-  for await(const chunk of req){size+=chunk.length;if(size>maxBytes)throw fail(413,'body_too_large');chunks.push(chunk);}
+  // Only a restore upload may take minutes. Anything else, including a sign-in attempt, has to arrive promptly.
+  const timer=maxBytes<=1048576?setTimeout(()=>req.destroy(fail(408,'body_timeout')),30000):null;timer?.unref();
+  try{for await(const chunk of req){size+=chunk.length;if(size>maxBytes)throw fail(413,'body_too_large');chunks.push(chunk);}}finally{clearTimeout(timer);}
   try {const value=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!value||Array.isArray(value)||typeof value!=='object')throw 0;return value;}catch{throw fail(400,'invalid_json');}
 }
-export function createApi({metadata,jobs,profiles,search,acquisition,monitors,manualImporter,publisherRefresh,connectionCheck,telegram,connect,rss,importLists,systemLog,libraryScan,delayProfiles,outboundProxy,metadataReconciliation,discoveryProviders,catalogueService,publicationDiscovery,addTitleSearch=null,publicationIssues,magazineIdentity,magazineMetadata,magazineAdd,magazineAddWorkflow,rootFolders,downloadProgress,taskCommands,acquisitionHistory,libraryReorganize,sourcePolicy,downloadClients,packs,metadataCache,directDownloads,directFeeds,ircDownloads,opds,shutdown,restart,sessions,passwordAuth,settings,uiSettings,covers,updates,token,tokenStore,tlsOptions=null,webRoot=new URL('../web/',import.meta.url)}) {
+export function createApi({plugins,coverRecognition,metadata,jobs,profiles,search,acquisition,monitors,manualImporter,publisherRefresh,connectionCheck,telegram,connect,rss,importLists,systemLog,libraryScan,delayProfiles,outboundProxy,metadataReconciliation,discoveryProviders,catalogueService,publicationDiscovery,addTitleSearch=null,publicationIssues,magazineIdentity,magazineMetadata,magazineAdd,magazineAddWorkflow,rootFolders,downloadProgress,taskCommands,acquisitionHistory,libraryReorganize,sourcePolicy,downloadClients,packs,metadataCache,directDownloads,directFeeds,ircDownloads,relayDownloads,opds,shutdown,restart,sessions,passwordAuth,settings,uiSettings,covers,updates,token,tokenStore,tlsOptions=null,webRoot=new URL('../web/',import.meta.url)}) {
   if(typeof token!=='string'||token.length<32)throw new Error('A strong local API token is required');
+  const serialLookup=new SerialLookup(magazineIdentity);
+  const localCatalogueSearch = new LocalCatalogueSearch(catalogueService?.db);
+  const sources = new SourceSearch({discoveryProviders,search});
+  const withTelegram = new SourceSearch({discoveryProviders,telegram,search});
+  const sourceSearch = {run: input => (plugins && !plugins.enabled('telegram') ? sources : withTelegram).run(input)};
   const tags=metadata?.db?new TagStore(metadata):null;
   const currentToken=()=>tokenStore?.value||token;
   const sessionKey=()=>passwordAuth?.sessionKey(currentToken())||currentToken();
@@ -44,7 +58,12 @@ export function createApi({metadata,jobs,profiles,search,acquisition,monitors,ma
   const escapeHtml=value=>value.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;');
   // Keep the page and the loaded API code on the same deployment until restart.
   // Reading edited files per request can expose a new login UI to an older server.
-  const assets={'/poster-select.js':['poster-select.js','text/javascript'],'/queue-rows.js':['queue-rows.js','text/javascript'],'/header-search-add.js':['header-search-add.js','text/javascript'],'/extra-file-settings.js':['extra-file-settings.js','text/javascript'],'/year-group-actions.js':['year-group-actions.js','text/javascript'],'/library-watch-settings.js':['library-watch-settings.js','text/javascript'],'/queue-lifecycle.js':['queue-lifecycle.js','text/javascript'],'/bulk-library-options.js':['bulk-library-options.js','text/javascript'],'/release-results.js':['release-results.js','text/javascript'],'/magarr-logo.png':['magarr-logo.png','image/png'],'/magarr-icon.png':['magarr-icon.png','image/png'],'/pack-review.js':['pack-review.js','text/javascript'],'/connect-settings.js':['connect-settings.js','text/javascript'],'/download-client-settings.js':['download-client-settings.js','text/javascript'],'/source-policy.js':['source-policy.js','text/javascript'],'/issue-kind-controls.js':['issue-kind-controls.js','text/javascript'],'/import-list-settings.js':['import-list-settings.js','text/javascript'],'/publication-actions.js':['publication-actions.js','text/javascript'],'/library-reorganize.js':['library-reorganize.js','text/javascript'],'/api-errors.js':['api-errors.js','text/javascript'],'/acquisition-history.js':['acquisition-history.js','text/javascript'],'/task-commands.js':['task-commands.js','text/javascript'],'/table-preferences.js':['table-preferences.js','text/javascript'],'/calendar-options.js':['calendar-options.js','text/javascript'],'/issue-actions.js':['issue-actions.js','text/javascript'],'/magazine-add-recovery.js':['magazine-add-recovery.js','text/javascript'],'/download-progress.js':['download-progress.js','text/javascript'],'/quality-order.js':['quality-order.js','text/javascript'],'/root-folders.js':['root-folders.js','text/javascript'],'/magazine-add.js':['magazine-add.js','text/javascript'],'/auth-ui.js':['auth-ui.js','text/javascript'],'/metadata-sources.js':['metadata-sources.js','text/javascript'],'/irc-downloads.js':['irc-downloads.js','text/javascript'],'/magazine-search.mjs':['magazine-search.mjs','text/javascript'],'/import-issue-choices.js':['import-issue-choices.js','text/javascript'],'/direct-feeds.js':['direct-feeds.js','text/javascript'],'/opds.js':['opds.js','text/javascript'],'/metadata-editor.js':['metadata-editor.js','text/javascript'],'/discovery-providers.js':['discovery-providers.js','text/javascript'],'/direct-downloads.js':['direct-downloads.js','text/javascript'],'/':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/telegram.js':['telegram.js','text/javascript'],'/calendar.mjs':['calendar.mjs','text/javascript'],'/display-preferences.mjs':['display-preferences.mjs','text/javascript'],'/style.css':['style.css','text/css']};
+  const assets={'/bulk-import.js':['bulk-import.js','text/javascript'],'/source-search.js':['source-search.js','text/javascript'],'/relay-downloads.js':['relay-downloads.js','text/javascript'],'/poster-select.js':['poster-select.js','text/javascript'],'/queue-rows.js':['queue-rows.js','text/javascript'],'/header-search-add.js':['header-search-add.js','text/javascript'],'/extra-file-settings.js':['extra-file-settings.js','text/javascript'],'/year-group-actions.js':['year-group-actions.js','text/javascript'],'/library-watch-settings.js':['library-watch-settings.js','text/javascript'],'/queue-lifecycle.js':['queue-lifecycle.js','text/javascript'],'/bulk-library-options.js':['bulk-library-options.js','text/javascript'],'/release-results.js':['release-results.js','text/javascript'],'/magarr-logo.png':['magarr-logo.png','image/png'],'/magarr-icon.png':['magarr-icon.png','image/png'],'/pack-review.js':['pack-review.js','text/javascript'],'/connect-settings.js':['connect-settings.js','text/javascript'],'/download-client-settings.js':['download-client-settings.js','text/javascript'],'/source-policy.js':['source-policy.js','text/javascript'],'/issue-kind-controls.js':['issue-kind-controls.js','text/javascript'],'/import-list-settings.js':['import-list-settings.js','text/javascript'],'/publication-actions.js':['publication-actions.js','text/javascript'],'/library-reorganize.js':['library-reorganize.js','text/javascript'],'/api-errors.js':['api-errors.js','text/javascript'],'/acquisition-history.js':['acquisition-history.js','text/javascript'],'/task-commands.js':['task-commands.js','text/javascript'],'/table-preferences.js':['table-preferences.js','text/javascript'],'/calendar-options.js':['calendar-options.js','text/javascript'],'/issue-actions.js':['issue-actions.js','text/javascript'],'/magazine-add-recovery.js':['magazine-add-recovery.js','text/javascript'],'/download-progress.js':['download-progress.js','text/javascript'],'/quality-order.js':['quality-order.js','text/javascript'],'/root-folders.js':['root-folders.js','text/javascript'],'/magazine-add.js':['magazine-add.js','text/javascript'],'/auth-ui.js':['auth-ui.js','text/javascript'],'/metadata-sources.js':['metadata-sources.js','text/javascript'],'/irc-downloads.js':['irc-downloads.js','text/javascript'],'/magazine-search.mjs':['magazine-search.mjs','text/javascript'],'/import-issue-choices.js':['import-issue-choices.js','text/javascript'],'/direct-feeds.js':['direct-feeds.js','text/javascript'],'/opds.js':['opds.js','text/javascript'],'/metadata-editor.js':['metadata-editor.js','text/javascript'],'/discovery-providers.js':['discovery-providers.js','text/javascript'],'/direct-downloads.js':['direct-downloads.js','text/javascript'],'/':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/telegram.js':['telegram.js','text/javascript'],'/calendar.mjs':['calendar.mjs','text/javascript'],'/display-preferences.mjs':['display-preferences.mjs','text/javascript'],'/style.css':['style.css','text/css']};
+  assets['/api-client.js']=['api-client.js','text/javascript'];
+  assets['/queue-import.js']=['queue-import.js','text/javascript'];
+  assets['/manual-import-preview.js']=['manual-import-preview.js','text/javascript'];
+  assets['/cover-recognition.js']=['cover-recognition.js','text/javascript'];
+  assets['/import-recognition.js']=['import-recognition.js','text/javascript'];
   assets['/wanted-issues.js']=['wanted-issues.js','text/javascript'];
   assets['/folder-browser.js']=['folder-browser.js','text/javascript'];
   assets['/media-management.js']=['media-management.js','text/javascript'];
@@ -53,10 +72,20 @@ export function createApi({metadata,jobs,profiles,search,acquisition,monitors,ma
   assets['/custom-formats.js']=['custom-formats.js','text/javascript'];
   assets['/metadata-settings.js']=['metadata-settings.js','text/javascript'];
   assets['/ui-settings.js']=['ui-settings.js','text/javascript'];
+  assets['/magazine-search.css']=['magazine-search.css','text/css'];
   const contentByPath=new Map(Object.entries(assets).map(([route,[name]])=>[route,readFileSync(new URL(name,webRoot))]));
   contentByPath.set('/',Buffer.from(contentByPath.get('/').toString('utf8').replace('<head>','<head><meta name="magarr-base" content="'+urlBase+'"><meta name="magarr-instance" content="'+escapeHtml(instanceName)+'">').replaceAll('href="/','href="'+urlBase+'/').replaceAll('src="/','src="'+urlBase+'/')));
+  // The page names its scripts and styles under this deployment's version, and modules import each other relatively,
+  // so a browser keeps them without asking again and a new deployment is a new set of addresses. The page itself stays
+  // no-store, which also keeps signed-in screens out of the browser's back/forward cache.
+  const versionPrefix='/v-'+deploymentVersion(contentByPath.values());
+  contentByPath.set('/',Buffer.from(contentByPath.get('/').toString('utf8').replace(/((?:href|src)=")([^"]*)(\/[\w-]+\.(?:js|css)")/g,(_,start,base,file)=>start+base+versionPrefix+file)));
+  const assetByPath=new Map([...contentByPath].map(([route,content])=>[route,new StaticAsset(assets[route][1],content)]));
   const server=(tlsOptions?handler=>https.createServer(tlsOptions,handler):handler=>http.createServer(handler))(async(req,res)=>{
-    const send=(status,value)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"});res.end(JSON.stringify(value));};
+    let pathname='';
+    const send=(status,value)=>sendJson(req,res,status,value,pathname);
+    // A connection that was busy when the server began closing would otherwise stay open, and hold up the shutdown, until it idles out.
+    res.once?.('finish',()=>{if(!server.listening)req.socket.destroySoon();});
     try {
       // Reject DNS rebinding and cross-origin browser requests even with a valid token.
       const port=req.socket.localPort||server.address()?.port;
@@ -67,10 +96,10 @@ export function createApi({metadata,jobs,profiles,search,acquisition,monitors,ma
         if(!url.pathname.startsWith(urlBase+'/'))throw fail(404,'not_found');
         url.pathname=url.pathname.slice(urlBase.length);
       }
-      if(req.method==='GET'&&Object.hasOwn(assets,url.pathname)) {
-        const [,type]=assets[url.pathname];
-        const content=contentByPath.get(url.pathname);
-        res.writeHead(200,{'Content-Type':`${type}; charset=utf-8`,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"});return res.end(content);
+      pathname=url.pathname;
+      const versioned=/^\/v-[\w-]+(\/[\w.-]+)$/.exec(url.pathname),asset=assetByPath.get(versioned?versioned[1]:url.pathname);
+      if(asset&&['GET','HEAD'].includes(req.method)) {
+        return await asset.send(req,res,{...(versioned&&url.pathname.startsWith(versionPrefix+'/')?{'Cache-Control':'public, max-age=31536000, immutable'}:url.pathname==='/'?{'Cache-Control':'no-store'}:{}),'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"});
       }
       // Public static assets may be opened from another site or the browser extension.
       // Cross-site API requests remain forbidden even if they carry a valid token.
@@ -102,6 +131,13 @@ export function createApi({metadata,jobs,profiles,search,acquisition,monitors,ma
       if(!bearer&&!session)throw fail(401,'authentication_required');
       // Cookies are not port-scoped. Require exact Origin on every cookie-authenticated mutation.
       if(!bearer&&!['GET','HEAD'].includes(req.method)&&req.headers.origin!==origin)throw fail(403,'session_origin_required');
+      if(plugins){
+        if(url.pathname==='/api/v1/plugins' && req.method==='GET')return send(200,plugins.status());
+        const match=url.pathname.match(/^\/api\/v1\/plugins\/(relay|telegram)$/);
+        if(match && req.method==='PUT')return send(200,await plugins.set(match[1],(await body(req))?.enabled));
+        if(url.pathname.startsWith('/api/v1/telegram/')&&!plugins.enabled('telegram'))throw fail(403,'telegram_plugin_disabled');
+        if(url.pathname.startsWith('/api/v1/relay-downloads')&&!plugins.enabled('relay'))throw fail(403,'relay_plugin_disabled');
+      }
       if(url.pathname==='/api/v1/session'&&sessions){
         if(req.method==='GET')return send(200,{authenticated:true,expiresAt:session?.expiresAt||null});
         if(req.method==='DELETE'){sessions.revoke(cookieValue);res.setHeader('Set-Cookie',clearSessionCookie(port,urlBase));return send(200,{authenticated:false});}
@@ -110,7 +146,7 @@ export function createApi({metadata,jobs,profiles,search,acquisition,monitors,ma
       if(req.method==='GET'&&url.pathname==='/api/v1/calendar.ics'){const result=exportMagazineCalendar({metadata,monitors,basis:url.searchParams.get('basis')||'cover',includeUnmonitored:url.searchParams.get('includeUnmonitored')!=='false'});res.writeHead(200,{'Content-Type':'text/calendar; charset=utf-8','Content-Disposition':'attachment; filename="magarr-calendar.ics"','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Magarr-Event-Count':String(result.eventCount)});return res.end(result.text);}
       if(req.method==='GET'&&url.pathname==='/api/v1/acquisition-history'&&acquisitionHistory)return send(200,acquisitionHistory.list({eventType:url.searchParams.get('eventType')||'all',publicationId:url.searchParams.get('publicationId')||'',cursor:url.searchParams.get('cursor'),pageSize:Number(url.searchParams.get('pageSize')||50)}));
       if(url.pathname==='/api/v1/packs/settings'&&packs){if(req.method==='GET')return send(200,packs.settings());if(req.method==='PUT')return send(200,packs.saveSettings(await body(req)));throw fail(405,'method_not_allowed');}
-      const packMethod=new Map([['/api/v1/packs/preview','preview'],['/api/v1/packs/grab','grab'],['/api/v1/packs/inventory','inventory'],['/api/v1/packs/preview-imports','previewImports'],['/api/v1/packs/import','importReviewed']]).get(url.pathname);if(packMethod&&packs){if(req.method!=='POST')throw fail(405,'method_not_allowed');return send(200,await packs[packMethod](await body(req,256*1024)));}
+      const packMethod=new Map([['/api/v1/packs/preview','preview'],['/api/v1/packs/grab','grab'],['/api/v1/packs/inventory','inventory'],['/api/v1/packs/preview-imports','previewImports'],['/api/v1/packs/import','importReviewed']]).get(url.pathname);if(packMethod&&packs){if(req.method!=='POST')throw fail(405,'method_not_allowed');const input=await body(req,256*1024);if(packMethod==='inventory'&&typeof input.parentId!=='string')throw fail(409,'pack_not_ready');return send(200,await packs[packMethod](input));}
       if(url.pathname==='/api/v1/download-client-instances'&&downloadClients){
         const present=state=>({...state,torrentRetention:'forever',items:state.items.map(item=>
           item.removeCompleted===true?{...item,removeCompleted:false}:item)});
@@ -137,7 +173,10 @@ export function createApi({metadata,jobs,profiles,search,acquisition,monitors,ma
         const xml=opds.catalogue({basePath:urlBase,page:Number(url.searchParams.get('page')||1),limit:25});res.writeHead(200,{'Content-Type':'application/atom+xml;profile=opds-catalog;kind=acquisition; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'"});return res.end(xml);
       }
       if(url.pathname.startsWith('/api/v1/opds/files/')&&opds&&req.method==='GET'){
-        const file=await opds.openFile(url.pathname.slice('/api/v1/opds/files/'.length));res.writeHead(200,{'Content-Type':file.mime,'Content-Length':file.size,'Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(file.filename),'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'"});try{await pipeline(file.stream,res);}catch{res.destroy();}return;
+        const file=await opds.openFile(url.pathname.slice('/api/v1/opds/files/'.length));res.writeHead(200,{'Content-Type':file.mime,'Content-Length':file.size,'Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(file.filename),'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'"});
+        // pipeline() never settles for a response whose client left while the file was being opened.
+        if(res.destroyed){file.stream.destroy();return;}
+        try{await pipeline(file.stream,res);}catch{res.destroy();}return;
       }
       if(url.pathname.startsWith('/api/v1/metadata-reconciliation/')&&metadataReconciliation){
         const action=url.pathname.slice('/api/v1/metadata-reconciliation/'.length);
@@ -145,8 +184,11 @@ export function createApi({metadata,jobs,profiles,search,acquisition,monitors,ma
         if(['preview','apply','edit','archive'].includes(action)&&req.method==='POST')return send(200,await metadataReconciliation[action](await body(req)));
         throw fail(405,'method_not_allowed');
       }
+      if(relayDownloads&&url.pathname==='/api/v1/relay-downloads'&&req.method==='GET')return send(200,relayDownloads.status());
+      if(relayDownloads&&url.pathname.startsWith('/api/v1/relay-downloads/')){const action=url.pathname.slice('/api/v1/relay-downloads/'.length);if(action==='network'&&req.method==='POST')return send(200,relayDownloads.integrated().saveNetwork(await body(req)));if(action==='connect'&&req.method==='POST')return send(200,await relayDownloads.integrated().connect((await body(req)).id));if(action==='dcc'&&req.method==='GET')return send(200,relayDownloads.integrated().dccSettings());if(action==='dcc'&&req.method==='PUT')return send(200,relayDownloads.integrated().saveDccSettings(await body(req)));if(action==='settings'&&req.method==='PUT')return send(200,await relayDownloads.save(await body(req)));if(action==='queue'&&req.method==='POST')return send(202,await relayDownloads.queue(await body(req)));if(action==='test'&&req.method==='POST')return send(200,await relayDownloads.test());const m=action.match(/^(relay-[a-f0-9-]{36})\/(pause|resume|cancel|retry)$/);if(m&&req.method==='POST')return send(200,await relayDownloads.action(m[1],m[2]));throw fail(404,'not_found');}
       if(url.pathname==='/api/v1/irc-downloads'&&ircDownloads&&req.method==='GET')return send(200,ircDownloads.status());
       if(url.pathname==='/api/v1/irc-downloads/settings'&&ircDownloads&&req.method==='PUT')return send(200,await ircDownloads.save(await body(req)));
+      if(url.pathname==='/api/v1/irc-downloads/search'&&ircDownloads&&req.method==='POST')return send(200,await ircDownloads.search(await body(req)));
       if(url.pathname==='/api/v1/irc-downloads/queue'&&ircDownloads&&req.method==='POST')return send(202,await ircDownloads.queue(await body(req)));
       if(url.pathname.startsWith('/api/v1/irc-downloads/')&&ircDownloads&&req.method==='POST'){const match=url.pathname.match(/^\/api\/v1\/irc-downloads\/(irc-[a-f0-9-]{36})\/(cancel|retry|import)$/);if(!match)throw fail(404,'not_found');const payload=await body(req);return send(200,await(match[2]==='import'?ircDownloads.import({...payload,id:match[1]}):ircDownloads[match[2]](match[1])));}
       if(url.pathname==='/api/v1/direct-feeds'&&directFeeds){if(req.method==='GET')return send(200,directFeeds.status());if(req.method==='PUT')return send(200,await directFeeds.save(await body(req)));throw fail(405,'method_not_allowed');}
@@ -155,16 +197,24 @@ export function createApi({metadata,jobs,profiles,search,acquisition,monitors,ma
       if(url.pathname==='/api/v1/direct-downloads/settings'&&directDownloads&&req.method==='PUT')return send(200,await directDownloads.save(await body(req)));
       if(url.pathname==='/api/v1/direct-downloads/queue'&&directDownloads&&req.method==='POST')return send(202,await directDownloads.queue(await body(req)));
       if(url.pathname.startsWith('/api/v1/direct-downloads/')&&directDownloads&&req.method==='POST'){
-        const match=url.pathname.match(/^\/api\/v1\/direct-downloads\/(direct-[a-f0-9-]{36})\/(cancel|retry|import|resume)$/);
+        const match=url.pathname.match(/^\/api\/v1\/direct-downloads\/(direct-[a-f0-9-]{36})\/(cancel|retry|import|resume|remove)$/);
         if(!match)throw fail(404,'not_found');const payload=await body(req);return send(200,await(match[2]==='import'?directDownloads.import({...payload,id:match[1]}):directDownloads[match[2]](match[1])));
       }
-      if(url.pathname==='/api/v1/discovery/catalogue/search'&&req.method==='POST'&&catalogueService){const input=await body(req);const kind=input.provider==='annas'?'annas-archive':input.provider==='libgen'?'libgen':null;if(kind)return send(200,await catalogueService.gateDiscovery(kind,input,discoveryProviders));}
+      if(url.pathname==='/api/v1/discovery/catalogue/search'&&req.method==='POST'&&catalogueService){const input=await body(req);const kind=input.provider==='annas'?'annas-archive':input.provider==='libgen'?'libgen':null;if(kind)return send(200,await catalogueService.searchSource(kind,input,discoveryProviders));}
       if(url.pathname==='/api/v1/discovery/catalogue/search'&&discoveryProviders&&req.method==='POST')return send(200,await discoveryProviders.searchOptional(await body(req)));
-      if(url.pathname==='/api/v1/discovery/irc/search'&&req.method==='POST'&&catalogueService)return send(200,await catalogueService.gateDiscovery('openbooks',await body(req),discoveryProviders));
+      if(url.pathname==='/api/v1/discovery/irc/search'&&req.method==='POST'&&catalogueService)return send(200,await catalogueService.searchSource('openbooks',await body(req),discoveryProviders));
       if(url.pathname==='/api/v1/discovery/irc/search'&&discoveryProviders&&req.method==='POST')return send(200,await discoveryProviders.searchIrc(await body(req)));
+      if(url.pathname==='/api/v1/catalogue/search'&&req.method==='GET')return send(200,localCatalogueSearch.search(url.searchParams.get('query')));
+      if(url.pathname==='/api/v1/source-search'&&req.method==='POST')return send(200,await sourceSearch.run(await body(req)));
       if(url.pathname==='/api/v1/discovery'&&discoveryProviders){if(req.method==='GET')return send(200,discoveryProviders.status());if(req.method==='PUT')return send(200,await discoveryProviders.save(await body(req)));throw fail(405,'method_not_allowed');}
-      if(url.pathname==='/api/v1/discovery/search'&&req.method==='POST'&&catalogueService)return send(200,await catalogueService.gateDiscovery('internet-archive',await body(req),discoveryProviders));
+      if(url.pathname==='/api/v1/discovery/search'&&req.method==='POST'&&catalogueService)return send(200,await catalogueService.searchSource('internet-archive',await body(req),discoveryProviders));
       if(['/api/v1/discovery/search','/api/v1/discovery/details'].includes(url.pathname)&&discoveryProviders&&req.method==='POST')return send(200,await discoveryProviders[url.pathname.endsWith('/search')?'search':'details'](await body(req)));
+      if(req.method==='GET'&&url.pathname==='/api/v1/telegram/matches'&&telegram){
+        const issues=metadata.list('issue');
+        const backlog=buildBacklog({issues,editions:metadata.list('edition'),publications:metadata.list('publication'),
+          jobs:jobs?.all()||[],monitors:monitors?.list()||[],publicationMonitors:monitors?.publications()||[]});
+        return send(200,await matchIndex(telegram.store,backlog,issues));
+      }
       if(url.pathname.startsWith('/api/v1/telegram/')&&telegram)return send(200,await telegram.route(req.method,url.pathname.slice('/api/v1/telegram/'.length),url.searchParams,['POST','PUT'].includes(req.method)?await body(req):{}));
       if(url.pathname==='/api/v1/metadata-cache'&&metadataCache){if(req.method==='GET')return send(200,metadataCache.status());if(req.method==='PUT')return send(200,metadataCache.save(await body(req)));throw fail(405,'method_not_allowed');}
       if(url.pathname==='/api/v1/metadata-sources/identity'&&magazineIdentity&&req.method==='GET'){const query=url.searchParams.get('query');if(completedTitle(metadata,jobs,query,magazineMetadata?.record?.mappings||[]))return send(200,{items:[],completed:true,cached:true,warnings:['Completed collection: retained local metadata used; no external query.'],coverage:'Use the metadata editor to inspect existing identifiers.'});return send(200,await magazineIdentity.search({query}));}
@@ -191,8 +241,9 @@ export function createApi({metadata,jobs,profiles,search,acquisition,monitors,ma
       if(url.pathname==='/api/v1/connect'&&connect){if(req.method==='GET')return send(200,connect.status());if(req.method==='PUT')return send(200,await connect.save(await body(req)));throw fail(405,'method_not_allowed');}
       if(url.pathname==='/api/v1/connect/test'&&connect&&req.method==='POST')return send(200,await connect.test((await body(req)).id));
       if(url.pathname==='/api/v1/ui-settings'&&uiSettings){if(req.method==='GET')return send(200,await uiSettings.get());if(req.method==='PUT')return send(200,await uiSettings.save(await body(req)));}
+      if(req.method==='GET'&&url.pathname.startsWith('/api/v1/magazine-search/cover/')&&typeof addTitleSearch?.cover==='function'){const cover=await addTitleSearch.cover(url.pathname.slice(30));if(!cover){res.writeHead(404,{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});return res.end();}res.writeHead(200,{'Content-Type':cover.contentType,'Content-Length':cover.body.length,'Cache-Control':'private, max-age=86400','X-Content-Type-Options':'nosniff'});return res.end(cover.body);}
       if(req.method==='GET'&&url.pathname==='/api/v1/magazine-add/cover'&&magazineAdd&&covers){const urlValue=magazineAdd.coverUrl(url.searchParams.get('draftId'));if(!urlValue)throw fail(404,'cover_unavailable');const bytes=await covers.source(urlValue);if(!bytes)throw fail(404,'cover_unavailable');res.writeHead(200,{'Content-Type':bytes[0]===255?'image/jpeg':bytes.subarray(0,4).toString()==='RIFF'?'image/webp':'image/png','Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff'});return res.end(bytes);}
-      if(req.method==='GET'&&url.pathname.startsWith('/api/v1/covers/')&&covers){const id=url.pathname.slice('/api/v1/covers/'.length);if(!/^[a-zA-Z0-9._-]{1,128}$/.test(id))throw fail(400,'invalid_cover');const bytes=await covers.get(id);if(!bytes)throw fail(404,'cover_unavailable');res.writeHead(200,{'Content-Type':bytes[0]===255?'image/jpeg':bytes.subarray(0,3).toString()==='GIF'?'image/gif':bytes.subarray(0,4).toString()==='RIFF'?'image/webp':'image/png','Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff'});return res.end(bytes);}
+      if(req.method==='GET'&&url.pathname.startsWith('/api/v1/covers/')&&covers){const id=url.pathname.slice('/api/v1/covers/'.length);if(!/^[a-zA-Z0-9._-]{1,128}$/.test(id))throw fail(400,'invalid_cover');const bytes=await covers.get(id);if(!bytes)throw fail(404,'cover_unavailable');const ETag=entityTag(bytes);if(matchesTag(req.headers['if-none-match'],ETag)){res.writeHead(304,{'Cache-Control':'private, max-age=3600',ETag});return res.end();}res.writeHead(200,{'Content-Type':bytes[0]===255?'image/jpeg':bytes.subarray(0,3).toString()==='GIF'?'image/gif':bytes.subarray(0,4).toString()==='RIFF'?'image/webp':'image/png','Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff',ETag});return res.end(bytes);}
       if(req.method==='GET'&&url.pathname==='/api/v1/status')return send(200,{apiVersion:1,metadataSchemaVersion:1,torrentRetention:'forever',sourceImport:'copy',supportedFormats:search?.supportedFormats||['pdf','epub','cbz']});
       if(url.pathname==='/api/v1/auth/api-key'&&tokenStore&&sessions){
         if(req.method==='GET')return send(200,{apiKey:currentToken()});
@@ -208,12 +259,18 @@ export function createApi({metadata,jobs,profiles,search,acquisition,monitors,ma
         throw fail(405,'method_not_allowed');
       }
       if(req.method==='GET'&&url.pathname==='/api/v1/system-status'&&uiSettings){const info=await uiSettings.system();if(rootFolders){const roots=await rootFolders.status();info.disks=info.disks.filter(d=>d.label==='Downloads').concat(roots.items.map(r=>({label:r.label,path:r.path,free:r.freeSpace,total:r.totalSpace,unavailable:!r.available})));}return send(200,info);}
-      if(req.method==='GET'&&url.pathname==='/api/v1/health'&&uiSettings){const [info,roots]=await Promise.all([uiSettings.system(),rootFolders?rootFolders.status():Promise.resolve({items:[]})]);return send(200,systemHealth({roots:roots.items,disks:info.disks,jobs:jobs?.all()||[],clients:downloadClients?.status().items||[],tasks:taskCommands?.list().items||[],profileCount:profiles?.list().length||0,minimumFreeSpaceMiB:settings?.minimumFreeSpaceMiB||0}));}
+      if(req.method==='GET'&&url.pathname==='/api/v1/health'&&uiSettings){const [info,roots]=await Promise.all([uiSettings.system(),rootFolders?rootFolders.status():Promise.resolve({items:[]})]);return send(200,systemHealth({damagedRecords:metadata?.damagedRecords?.().length||0,roots:roots.items,disks:info.disks,jobs:jobs?.all()||[],clients:downloadClients?.status().items||[],tasks:taskCommands?.list().items||[],profileCount:profiles?.list().length||0,minimumFreeSpaceMiB:settings?.minimumFreeSpaceMiB||0,pdfInspector:settings&&'pdfinfo' in settings?Boolean(settings.pdfinfo):undefined}));}
       if(url.pathname==='/api/v1/updates'&&updates){if(req.method==='GET')return send(200,updates.status());if(req.method==='POST')return send(200,await updates.check());throw fail(405,'method_not_allowed');}
       if(url.pathname==='/api/v1/backups'&&uiSettings){if(req.method==='GET')return send(200,await uiSettings.backups());if(req.method==='POST')return send(200,await uiSettings.backup());throw fail(405,'method_not_allowed');}
       if(url.pathname==='/api/v1/backups/secure'&&uiSettings&&req.method==='POST')return send(200,await uiSettings.secureBackup((await body(req)).password));
       if(url.pathname==='/api/v1/backups/restore-apply'&&uiSettings&&req.method==='POST')return send(200,await uiSettings.queueRestore(await body(req)));
       if(url.pathname==='/api/v1/backups/restore-stage'&&uiSettings&&req.method==='POST')return send(200,await uiSettings.stageSecureRestore(await body(req,128*1024*1024)));
+      const namedBackup=uiSettings&&/^\/api\/v1\/backups\/([^/]{1,120})$/.exec(url.pathname);
+      if(namedBackup&&(req.method==='DELETE'||req.method==='GET'&&namedBackup[1].startsWith('backup-'))){
+        let name;try{name=decodeURIComponent(namedBackup[1]);}catch{throw fail(400,'invalid_backup_name');}
+        if(req.method==='DELETE')return send(200,await uiSettings.deleteBackup(name));
+        const bytes=await uiSettings.backupArchive(name);res.writeHead(200,{'Content-Type':'application/zip','Content-Disposition':'attachment; filename="'+name+'.zip"','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});return res.end(bytes);
+      }
       if(url.pathname.startsWith('/api/v1/backups/secure-backup-')&&uiSettings&&req.method==='GET'){
         const name=url.pathname.slice('/api/v1/backups/'.length),bytes=await uiSettings.secureBackupFile(name);res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename="'+name+'"','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});return res.end(bytes);
       }
@@ -264,15 +321,38 @@ export function createApi({metadata,jobs,profiles,search,acquisition,monitors,ma
       if(req.method==='GET'&&url.pathname==='/api/v1/notifications'&&jobs)return send(200,{items:jobs.notifications()});
       const notification=/^\/api\/v1\/notifications\/(\d+)\/read$/.exec(url.pathname);
       if(req.method==='POST'&&notification&&jobs)return send(200,jobs.markNotificationRead(Number(notification[1])));
+      if(req.method==='POST'&&url.pathname==='/api/v1/manual-import/preview'&&manualImporter){const input=await body(req);if(typeof input?.issueId!=='string'||!input.issueId||typeof input?.relativePath!=='string'||!input.relativePath)throw fail(400,'invalid_manual_import_request');return send(200,await manualImporter.preview({issueId:input.issueId,relativePath:input.relativePath}).catch(error=>{throw error?.code==='ENOENT'?fail(404,'file_not_found'):error;}));}
       if(req.method==='POST'&&url.pathname==='/api/v1/manual-import'&&manualImporter)return send(200,await manualImporter.import(await body(req)));
       if(req.method==='GET'&&url.pathname==='/api/v1/manual-inventory'&&manualImporter)return send(200,await manualImporter.inventory(url.searchParams.get('directory')||''));
+      if(url.pathname==='/api/v1/cover-recognition'&&req.method==='GET'&&coverRecognition)return send(200,coverRecognition.status());
+      if(url.pathname==='/api/v1/cover-recognition/settings'&&req.method==='PUT'&&coverRecognition)return send(200,await coverRecognition.save(await body(req)));
+      if(url.pathname==='/api/v1/cover-recognition/identities'&&coverRecognition?.identities){
+        const db=coverRecognition.identities;
+        if(req.method==='GET')return send(200,db.search(url.searchParams.get('q')||''));
+        if(req.method==='POST'||req.method==='DELETE'){
+          const data=await body(req);
+          const result=req.method==='POST'?db.review(data):db.forget(data.id);
+          coverRecognition.cache.clear();coverRecognition.previews.clear();
+          return send(200,result);
+        }
+      }
+      if(url.pathname==='/api/v1/cover-recognition/serials'&&req.method==='POST'&&coverRecognition)return send(200,await serialLookup.search((await body(req)).title));
+      if(url.pathname==='/api/v1/cover-recognition/test'&&req.method==='POST'&&coverRecognition)return send(200,await coverRecognition.test());
+      if(req.method==='GET'&&url.pathname.startsWith('/api/v1/cover-recognition/preview/')){
+        const image=coverRecognition?.previews?.get(url.pathname.split('/').pop());
+        if(!image)throw fail(404,'preview_expired');
+        res.writeHead(200,{'Content-Type':'image/jpeg','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
+        return res.end(image);
+      }
+      if(url.pathname==='/api/v1/cover-recognition/analyze'&&req.method==='POST'&&coverRecognition)return send(200,await coverRecognition.recognize(await body(req)));
+      if(req.method==='GET'&&url.pathname==='/api/v1/manual-recognition'&&manualImporter)return send(200,await manualImporter.recognitionEvidence({relativePath:url.searchParams.get('relativePath')}).catch(error=>{throw error?.code==='ENOENT'?fail(404,'file_not_found'):error;}));
       if(req.method==='GET'&&url.pathname==='/api/v1/manual-browse'&&manualImporter)return send(200,await manualImporter.browse(url.searchParams.get('directory')||'',{includeFiles:url.searchParams.get('files')==='1'}));
       if(req.method==='GET'&&url.pathname==='/api/v1/backlog')return send(200,{items:buildBacklog({
         issues:metadata.list('issue'),editions:metadata.list('edition'),publications:metadata.list('publication'),
         jobs:jobs?.all()||[],monitors:monitors?.list()||[],publicationMonitors:monitors?.publications()||[]
       })});
-      if(req.method==='POST'&&url.pathname==='/api/v1/monitors/search'&&monitors&&jobs)return send(200,monitors.queueMissingSearches((await body(req)).issueIds,jobs.all()));
-      if(req.method==='POST'&&url.pathname==='/api/v1/monitors/search-upgrades'&&monitors&&jobs&&profiles)return send(200,monitors.queueUpgradeSearches((await body(req)).issueIds,jobs.all(),profiles));
+      if(req.method==='POST'&&url.pathname==='/api/v1/monitors/search'&&monitors&&jobs)return send(200,monitors.queueMissingSearches(issueSelection((await body(req)).issueIds),jobs.all()));
+      if(req.method==='POST'&&url.pathname==='/api/v1/monitors/search-upgrades'&&monitors&&jobs&&profiles)return send(200,monitors.queueUpgradeSearches(issueSelection((await body(req)).issueIds),jobs.all(),profiles));
       if(url.pathname==='/api/v1/monitors'&&monitors){
         if(req.method==='GET')return send(200,{items:monitors.list()});
         if(req.method==='PUT'){const input=await body(req);if(!Number.isInteger(input.expectedRevision)||input.expectedRevision<0)throw fail(400,'revision_required');return send(200,monitors.configure(input,metadata,profiles));}
@@ -315,16 +395,18 @@ export function createApi({metadata,jobs,profiles,search,acquisition,monitors,ma
         const input=await body(req),id=profileRemoval[1];
         return send(200,profiles.remove(id,input.expectedRevision,{referenced:profileReferences(id,{monitors,importLists,jobs,magazineAddWorkflow}).length>0}));
       }
-      if(req.method==='GET'&&url.pathname==='/api/v1/changes')return send(200,{items:metadata.changes(Number(url.searchParams.get('after')||0),Number(url.searchParams.get('limit')||100))});
-      const jobAction=/^\/api\/v1\/jobs\/([a-zA-Z0-9-]{1,128})\/(history|retry)$/.exec(url.pathname);
+      if(req.method==='GET'&&url.pathname==='/api/v1/changes')return send(200,{items:metadata.changes(Number(url.searchParams.get('after')||0),Number(url.searchParams.get('limit')||100),url.searchParams.get('latest')==='true')});
+      const jobAction=/^\/api\/v1\/jobs\/([a-zA-Z0-9-]{1,128})\/(history|retry|fail|import)$/.exec(url.pathname);
       if(jobAction&&jobs){
         if(jobAction[2]==='history'&&req.method==='GET')return send(200,{items:jobs.history(jobAction[1],Number(url.searchParams.get('after')||0))});
         if(jobAction[2]==='retry'&&req.method==='POST')return send(200,jobs.retry(jobAction[1]));
+        if(jobAction[2]==='import'&&req.method==='POST'&&manualImporter)return send(200,await manualImporter.importQueued({...await body(req),id:jobAction[1]}));
+        if(jobAction[2]==='fail'&&req.method==='POST')return send(200,failTorrentJob({jobs,id:jobAction[1],blocklist:search?.blocklist,monitors}));
         throw fail(405,'method_not_allowed');
       }
       if(url.pathname==='/api/v1/library/register'&&libraryScan&&req.method==='POST')return send(200,await libraryScan.register(await body(req)));
       if(url.pathname==='/api/v1/library/identify'&&libraryScan&&req.method==='POST'){const input=await body(req);return send(200,await libraryScan.identifyUntracked({limit:input.limit??10,registerAccepted:input.registerAccepted===true}));}
-      if(req.method==='POST'&&url.pathname==='/api/v1/library/reorganize/preview'&&libraryReorganize)return send(200,await libraryReorganize.preview(await body(req)));
+      if(req.method==='POST'&&url.pathname==='/api/v1/library/reorganize/preview'&&libraryReorganize){const input=await body(req);if(typeof input.jobId!=='string')throw fail(409,'library_job_unavailable');return send(200,await libraryReorganize.preview(input));}
       if(req.method==='POST'&&url.pathname==='/api/v1/library/reorganize/apply'&&libraryReorganize)return send(200,await libraryReorganize.apply(await body(req)));
       if(req.method==='POST'&&url.pathname==='/api/v1/library/verify-publication'&&libraryScan)return send(200,await libraryScan.verifyPublication(await body(req)));
       if(url.pathname==='/api/v1/library/scan'&&libraryScan){if(req.method==='GET')return send(200,libraryScan.status());if(req.method==='POST'){const trigger=req.headers['content-type']?.split(';')[0]==='application/json'?(await body(req)).trigger||'manual':'manual';if(!['manual','refresh','watch'].includes(trigger))throw fail(400,'invalid_rescan_trigger');return send(202,libraryScan.request(trigger));}throw fail(405,'method_not_allowed');}
@@ -352,15 +434,20 @@ export function createApi({metadata,jobs,profiles,search,acquisition,monitors,ma
       send(200,result);
     }catch(error){
       try{systemLog?.record(error.status&&error.status<500?'debug':'error','api-error',{status:error.status||500,operation:['GET','HEAD'].includes(req.method)?'read':'write'});}catch{}
+      // The status line has gone out, so no error can be sent; end the connection instead of throwing out of the handler.
+      if(res.headersSent)return void res.destroy();
       // Do not echo submitted values, provider URLs, tokens, SQL errors or local paths.
       if(error.message==='insufficient-library-space')return send(507,{error:'insufficient_library_space'});
-      if(error.status)return send(error.status,{error:error.code});
+      // A reason is a fixed class name and a detail is a short fixed phrase set by the module that failed; both are shape-checked so nothing submitted can be echoed.
+      if(error.status){const body={error:typeof error.code==='string'&&error.code?error.code:'request_failed'};if(typeof error.reason==='string'&&/^[a-z_]{1,40}$/.test(error.reason))body.reason=error.reason;if(typeof error.detail==='string'&&/^[\w .-]{1,80}$/.test(error.detail))body.detail=error.detail;return send(error.status,body);}
       if(error.message==='Metadata revision conflict')return send(409,{error:'revision_conflict'});
       if(/^(Invalid|Missing|Unsupported metadata|Source provenance|Provenance too|Cover date|Metadata parent|Metadata record)/.test(error.message))return send(400,{error:'invalid_metadata'});
       send(500,{error:'internal_error'});
     }
   });
-  server.requestTimeout=15000;server.headersTimeout=10000;
+  // The request timeout covers receiving a body, and a backup restore uploads up to 128 MiB.
+  // Idle connections outlive the 60 seconds common reverse proxies reuse them for.
+  server.requestTimeout=300000;server.headersTimeout=10000;server.keepAliveTimeout=65000;
   return server;
 }
 

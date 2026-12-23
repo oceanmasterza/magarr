@@ -9,11 +9,24 @@ var verifying=args.Length==3 && args[2]=="--verify";
 var serviceName=args.Length==3 && !verifying?args[2][15..]:"Magarr";
 if(!System.Text.RegularExpressions.Regex.IsMatch(serviceName,@"^Magarr(?:-[A-Za-z0-9_-]{1,40})?$"))throw new ArgumentException("Invalid service name.");
 var service = new MagarrService(Path.GetFullPath(args[0]), Path.GetFullPath(args[1]), verifying, serviceName);
-if (verifying) service.VerifyLifecycle(); else ServiceBase.Run(service);
+if (verifying) service.VerifyLifecycle();
+else
+{
+    // A start refused because the runtime is owned was already reported to Windows as stopped.
+    try { ServiceBase.Run(service); } catch (Exception) when (service.RuntimeOwned) { }
+}
 
 sealed class MagarrService : ServiceBase
 {
     private const int RestartExitCode = 75;
+    // instanceOwnedExitCode in src/instance-lock.mjs: another Magarr process owns this runtime.
+    private const int OwnedExitCode = 76;
+    // ERROR_SERVICE_ALREADY_RUNNING: what Windows shows for a start that found the runtime owned.
+    private const int AlreadyRunningError = 1056;
+    private const string OwnedMessage = "Another Magarr instance owns this runtime. The service is not running; nothing else was stopped.";
+    public bool RuntimeOwned { get; private set; }
+    private volatile bool starting;
+    private int endedOnPurpose;
     private readonly string root;
     private readonly string node;
     private readonly bool verifying;
@@ -32,8 +45,21 @@ sealed class MagarrService : ServiceBase
         if(!verifying)RequestAdditionalTime(60000);
         ReadSettings();
         log = new StreamWriter(Path.Combine(root, "runtime", $"service-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.log"), false) { AutoFlush = true };
-        try { LaunchChild(); }
-        catch { stopping=true;StopOwnChild();throw; }
+        starting = true;
+        try
+        {
+            LaunchChild();
+            starting = false;
+            if (child!.HasExited) throw new InvalidOperationException("Magarr exited during service startup.");
+        }
+        catch
+        {
+            stopping=true;StopOwnChild();
+            // A reported start failure with its reason. Windows records no crash and runs no recovery action.
+            if (child is { HasExited: true, ExitCode: OwnedExitCode }) { RuntimeOwned = true; WriteLog(OwnedMessage); ExitCode = AlreadyRunningError; }
+            throw;
+        }
+        finally { starting = false; }
     }
 
     private void ReadSettings()
@@ -68,12 +94,32 @@ sealed class MagarrService : ServiceBase
     private void OnChildExited(object? sender, EventArgs e)
     {
         if (stopping || sender is not Process exited || !ReferenceEquals(exited, child)) return;
+        // OnStart reports a child that ends during startup. Exiting here would be logged as a crash.
+        if (starting) return;
+        if (exited.ExitCode is 0 or OwnedExitCode) { StopOnPurpose(exited.ExitCode); return; }
         if (exited.ExitCode != RestartExitCode) { WriteLog("Magarr process exited unexpectedly."); Environment.Exit(1); return; }
         if (Interlocked.Exchange(ref restarting, 1) == 1) return;
         WriteLog("Magarr restart requested.");
         try { LaunchChild(); }
-        catch { stopping=true;StopOwnChild();Environment.Exit(1); }
+        catch
+        {
+            if (child is { HasExited: true, ExitCode: 0 or OwnedExitCode }) { StopOnPurpose(child.ExitCode); return; }
+            stopping=true;StopOwnChild();Environment.Exit(1);
+        }
         finally { restarting = 0; }
+    }
+
+    private void StopOnPurpose(int code)
+    {
+        // The child ended deliberately: an authenticated shutdown (0), or another Magarr process
+        // owns this runtime (76). Report a normal stop, so Windows records no crash and runs no
+        // recovery action. No other process is stopped.
+        if (Interlocked.Exchange(ref endedOnPurpose, 1) == 1) return;
+        stopping = true;
+        WriteLog(code == OwnedExitCode ? OwnedMessage : "Magarr shut down on request. The service is stopping.");
+        if (verifying) { Environment.Exit(code == 0 ? 0 : 1); return; }
+        ExitCode = 0;
+        Stop();
     }
 
     private void StopOwnChild()

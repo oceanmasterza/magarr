@@ -1,0 +1,383 @@
+diff --git a/core/search_parser.go b/core/search_parser.go
+index 017a55b..fa42215 100644
+--- a/core/search_parser.go
++++ b/core/search_parser.go
+@@ -75,25 +75,7 @@ func ParseSearchFile(filePath string) ([]BookDetail, []ParseError, error) {
+ }
+ 
+ func ParseSearch(reader io.Reader) ([]BookDetail, []ParseError) {
+-	var books []BookDetail
+-	var parseErrors []ParseError
+-
+-	scanner := bufio.NewScanner(reader)
+-	for scanner.Scan() {
+-		line := scanner.Text()
+-		if strings.HasPrefix(line, "!") {
+-			dat, err := parseLine(line)
+-			if err != nil {
+-				parseErrors = append(parseErrors, ParseError{Line: line, Error: err})
+-			} else {
+-				books = append(books, dat)
+-			}
+-		}
+-	}
+-
+-	sort.Slice(books, func(i, j int) bool { return books[i].Server < books[j].Server })
+-
+-	return books, parseErrors
++	return ParseSearchV2(reader)
+ }
+ 
+ // Parse line extracts data from a single line
+@@ -183,7 +165,7 @@ func ParseSearchV2(reader io.Reader) ([]BookDetail, []ParseError) {
+ 
+ func parseLineV2(line string) (BookDetail, error) {
+ 	getServer := func(line string) (string, error) {
+-		if line[0] != '!' {
++		if len(line) == 0 || line[0] != '!' {
+ 			return "", errors.New("result lines must start with '!'")
+ 		}
+ 
+@@ -199,14 +181,17 @@ func parseLineV2(line string) (BookDetail, error) {
+ 		firstSpace := strings.Index(line, " ")
+ 		dashChar := strings.Index(line, " - ")
+ 		if dashChar == -1 {
+-			return "", errors.New("unable to parse author")
++			return "", nil
+ 		}
+ 		author := line[firstSpace+len(" ") : dashChar]
+ 
+ 		// Handles case with weird author characters %\w% ("%F77FE9FF1CCD% Michael Haag")
+ 		if strings.Contains(author, "%") {
+ 			split := strings.SplitAfterN(author, " ", 2)
+-			return split[1], nil
++			if len(split) > 1 {
++				return split[1], nil
++			}
++			return author, nil
+ 		}
+ 
+ 		return author, nil
+@@ -231,7 +216,14 @@ func parseLineV2(line string) (BookDetail, error) {
+ 				}
+ 			}
+ 			startIndex := strings.Index(line, " - ")
+-			title = line[startIndex+len(" - ") : endTitle]
++			titleStart := startIndex + len(" - ")
++			if startIndex == -1 {
++				titleStart = strings.Index(line, " ") + 1
++			}
++			if titleStart > endTitle {
++				continue
++			}
++			title = line[titleStart:endTitle]
+ 			endIndex = endTitle
+ 		}
+ 
+diff --git a/core/search_parser_test.go b/core/search_parser_test.go
+index 0101df5..c0ce78b 100644
+--- a/core/search_parser_test.go
++++ b/core/search_parser_test.go
+@@ -11,15 +11,15 @@ func TestSearchParser(t *testing.T) {
+ 	reader := strings.NewReader(sampleData)
+ 	results, errors := ParseSearch(reader)
+ 
+-	if len(errors) > 1 {
+-		t.Errorf("Expected 1 errors but got %d\n", len(errors))
++	if len(errors) != 0 {
++		t.Errorf("Expected 0 errors but got %d\n", len(errors))
+ 		for _, parseError := range errors {
+ 			t.Log(parseError)
+ 		}
+ 	}
+ 
+-	if len(results) != 57 {
+-		t.Errorf("Expected 57 results but got %d\n", len(results))
++	if len(results) != 59 {
++		t.Errorf("Expected 59 results but got %d\n", len(results))
+ 	}
+ }
+ 
+@@ -27,15 +27,15 @@ func TestSearchParserV2(t *testing.T) {
+ 	reader := strings.NewReader(sampleData)
+ 	results, errors := ParseSearchV2(reader)
+ 
+-	if len(errors) != 1 {
+-		t.Errorf("Expected 1 errors but got %d\n", len(errors))
++	if len(errors) != 0 {
++		t.Errorf("Expected 0 errors but got %d\n", len(errors))
+ 		for _, parseError := range errors {
+ 			t.Log(parseError)
+ 		}
+ 	}
+ 
+-	if len(results) != 57 {
+-		t.Errorf("Expected 57 results but got %d\n", len(results))
++	if len(results) != 59 {
++		t.Errorf("Expected 59 results but got %d\n", len(results))
+ 	}
+ }
+ 
+@@ -183,3 +183,15 @@ For easier searching, use sbClient script (also very fast local searches). You c
+ !Horla Annmarie Ortega - Dante's Inferno (lit).lit
+ !Horla Bianca D'Arc - Inferno (lit).lit
+ `
++
++func TestAuthorlessMagazineResults(t *testing.T) {
++	book, err := parseLineV2("!MagazineBot Clarkesworld_231.epub ::INFO:: 500KB")
++	require.NoError(t, err)
++	assert.Equal(t, "", book.Author)
++	assert.Equal(t, "Clarkesworld_231", book.Title)
++	assert.Equal(t, "!MagazineBot Clarkesworld_231.epub", book.Full)
++	_, err = parseLineV2("!MagazineBot unsupported.xyz")
++	require.Error(t, err)
++	_, err = parseLineV2("")
++	require.Error(t, err)
++}
+diff --git a/irc/irc.go b/irc/irc.go
+index 1bb9a43..f01c623 100644
+--- a/irc/irc.go
++++ b/irc/irc.go
+@@ -29,7 +29,11 @@ func (i *Conn) Connect(address string, enableTLS bool) error {
+ 	var conn net.Conn
+ 	var err error
+ 	if enableTLS {
+-		conn, err = tls.Dial("tcp", address, &tls.Config{InsecureSkipVerify: true})
++		config, configErr := trustedTLSConfig()
++		if configErr != nil {
++			return configErr
++		}
++		conn, err = tls.Dial("tcp", address, config)
+ 	} else {
+ 		conn, err = net.Dial("tcp", address)
+ 	}
+diff --git a/irc/testdata/cert.pem b/irc/testdata/cert.pem
+new file mode 100644
+index 0000000..adcc45f
+--- /dev/null
++++ b/irc/testdata/cert.pem
+@@ -0,0 +1,19 @@
++-----BEGIN CERTIFICATE-----
++MIIDHjCCAgagAwIBAgIUQ49B1Ay6Wj/tvMCRvud+W1AQ+jQwDQYJKoZIhvcNAQEL
++BQAwHjEcMBoGA1UEAwwTaXJjLWZpeHR1cmUuaW52YWxpZDAgFw0yNjEyMTgxMDQ1
++MDRaGA8yMTI2MTEyNDEwNDUwNFowHjEcMBoGA1UEAwwTaXJjLWZpeHR1cmUuaW52
++YWxpZDCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBALgXhH2OhhJtX8Fs
++5BfpP2U7UGDsooN/rKJN3p348ZTz7IyIDEDWpK6tDcuH+ijB3XLOpCYE+CFe5xAv
++led19yqlM7ioLcxL4VxtV7Sp4cXVMYzDqB3FTtCKnNGuBqqS7l0xscCVfMVzMnoG
++aUZQcyL4V3mEsjiDa2GwCovpas6VG35llCAZHEogYajE04cmGJxGLX6gVO+kfQgG
++vBU6AAB9LFAGXYVQqrZ/0lBafZ3s9mq/UPhJE5T7/b3jf6mYs37jda5dXY8sMDmg
++Sf2xAWUOFnYgPK4LqL5cCDBfbyIRvJqMyCP+1/3YxLv7HWC6g8aLQZfJHJqrZKw4
++lumTdUUCAwEAAaNSMFAwHQYDVR0OBBYEFCdc4vay1CephB5DkLsoRHb8YnP5MA8G
++A1UdEwEB/wQFMAMBAf8wHgYDVR0RBBcwFYITaXJjLWZpeHR1cmUuaW52YWxpZDAN
++BgkqhkiG9w0BAQsFAAOCAQEARhvnzCGBWMCK3TNegZFzyLC2S/5aazMoQK7wd6Uf
++vYpdL5k16jZF9SMHm+Up5bOOBqCIhVUYqf3QujCr9MDrkXfgHgBJLjdxySIxHcma
++BTBvi5K7ILgKRW/wPfjb1v3+VvIgyKWLs2T7JfsjBezkAVHcGCndbbQVhy0kg7t9
++rK3giaQF2gs9eYuDc9H12AUEozzGvKB1mSGLIGX608tGRT7NvXYQdiB3My5iBNT0
++6AAUFI82GOm41JPRPdILufw2M5Pszod2yQHIzZ1HLhB34A5RB7Mvxd5YJEdnTMXU
++zEead23MMOHkilYxMrwu/Oz0q3W0lVnjVcWEl/2r4ezfxg==
++-----END CERTIFICATE-----
+diff --git a/irc/testdata/test-only-key.pem b/irc/testdata/test-only-key.pem
+new file mode 100644
+index 0000000..4cf2fef
+--- /dev/null
++++ b/irc/testdata/test-only-key.pem
+@@ -0,0 +1,28 @@
++-----BEGIN PRIVATE KEY-----
++MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC4F4R9joYSbV/B
++bOQX6T9lO1Bg7KKDf6yiTd6d+PGU8+yMiAxA1qSurQ3Lh/oowd1yzqQmBPghXucQ
++L5XndfcqpTO4qC3MS+FcbVe0qeHF1TGMw6gdxU7QipzRrgaqku5dMbHAlXzFczJ6
++BmlGUHMi+Fd5hLI4g2thsAqL6WrOlRt+ZZQgGRxKIGGoxNOHJhicRi1+oFTvpH0I
++BrwVOgAAfSxQBl2FUKq2f9JQWn2d7PZqv1D4SROU+/2943+pmLN+43WuXV2PLDA5
++oEn9sQFlDhZ2IDyuC6i+XAgwX28iEbyajMgj/tf92MS7+x1guoPGi0GXyRyaq2Ss
++OJbpk3VFAgMBAAECggEAAbeDOzVV3fYgxONvFr0y8I7AQScnAz+9ktK6Sl7eYehx
++QrfbsjJOQ6xf5I+jSNE5PEjd3wmzOek/EZ35l+vRuLDk7cpW782e9gdPBuOB54Zr
++3+EADS1tGFf/ZM7RFEyQ5iDNUS56Hp1K0Z7qfG1jpX/YN2a1aTGDxUJCPVIzKZoJ
++iviW1yz7MsZKIZt2I2gJzR/uxbOz6wejOQYjRaVISHoNNDSwB065U7YsD9uLgp4v
++AlWg2TiGl/tnldFW2FIjBJkeQuTJx9UsYbrzLCbK79vWNJAvlVbfxVmXN4H0ou4A
++P0StLK2N4z/u5aFbWfMP7JwAAXP/e/y+/TzfAzrYAQKBgQDa3H1Hn4yq5gYgEXbA
++QOyRh72+c69GFdemmloJ23NxhEqqAPdcWR11sn/Q8ht20AzwwyJgGw9r7RlbUeBo
++OXN1sDa4aLRCI7nLwu5F8VjZ5ED13qTMz5pzEHRym5SW4XI5BmatOEmdp3NKuBO0
++ITYUpBPbLKsZd7ofBzLl70GmIQKBgQDXVJ3SocvInRzke38aczgEP13sAzQQuNBA
++CUBXgpcsPZCh3a4Rl/KbMx7tayTR9guSK7O7u8/ZCOQn8PxyjeQtlVG9minUdURl
++l9AhPchzy7PNUyE9TaoLB843TJgwAd0tmiDkvaoZ1Uxzqf8gKA5fMDyA834fSgzX
++k/3hL9MipQKBgDqMWYdbi0n8lw7lHRt5Qs/7vCrCz9Sz6yjKieOxLUTk2wR3lbTC
++sjrWMZM38Vjrd0rBKOUE2C9LEkl3scyv8c8+AKV8fRxkakO0NgHH+rjvcuFTWkrg
++DrVRZZVzQWDLlr7ik30rXaYrMZB/heXeLJWA/z7WyD7b5JKAXoFca/eBAoGBAMrf
++FOZqu2Uh6SO22pRf82nFDccbaYVLqiB61tzb03PB+S8XfTVkNBVWv4+tv331Uwd/
++FxILq5JuVw7uc9m1p0HvCZkZ0skxRqR0uIlo/R9jzt3msU1hi5Bi5T2ic0vfpbOe
++H9mCe+1k0WezxQNV2dyCxK41OiFekeTVsH7loQVlAoGAJV8DxTvKN44IxIiSQlx7
++UynLa6Pt6p0pXWk92VSZSHu9+UJO+gSFuPXF37sQF0DEYZU5DRKZ8n5jR2ZYMuIW
++G/RZrxO1XF+ZyF6KvoXYbthtRvtt4SMpGKhSjmE36cYQksTyv+4g/KXNfLlhISM6
++IRNfh1JsADgJ3pxS92DGAqA=
++-----END PRIVATE KEY-----
+diff --git a/irc/tls_trust.go b/irc/tls_trust.go
+new file mode 100644
+index 0000000..132ff26
+--- /dev/null
++++ b/irc/tls_trust.go
+@@ -0,0 +1,67 @@
++package irc
++
++import (
++	"crypto/sha256"
++	"crypto/tls"
++	"crypto/x509"
++	"encoding/hex"
++	"fmt"
++	"os"
++	"strings"
++)
++
++// Magarr patch: normal PKI verification by default; optional endpoint-scoped CA
++// and exact leaf pin. Neither the Windows trust store nor global TLS is changed.
++func trustedTLSConfig() (*tls.Config, error) {
++	config := &tls.Config{MinVersion: tls.VersionTLS12, ServerName: os.Getenv("OPENBOOKS_IRC_SERVER_NAME")}
++	file := os.Getenv("OPENBOOKS_IRC_CA_FILE")
++	pin := strings.ToLower(strings.ReplaceAll(os.Getenv("OPENBOOKS_IRC_CERT_SHA256"), ":", ""))
++	if file != "" {
++		pem, err := os.ReadFile(file)
++		if err != nil {
++			return nil, err
++		}
++		roots := x509.NewCertPool()
++		if !roots.AppendCertsFromPEM(pem) {
++			return nil, fmt.Errorf("invalid IRC certificate file")
++		}
++		config.RootCAs = roots
++	}
++	if pin != "" {
++		decoded, err := hex.DecodeString(pin)
++		if err != nil || len(decoded) != 32 {
++			return nil, fmt.Errorf("invalid IRC certificate pin")
++		}
++		if config.RootCAs == nil || config.ServerName == "" {
++			return nil, fmt.Errorf("pinned IRC trust requires a certificate and server identity")
++		}
++		// Go rejects old certificates containing only a Common Name. This mode
++		// replaces verification, not trust: chain, expiry, exact leaf pin and
++		// endpoint identity are all checked below before IRC credentials are sent.
++		config.InsecureSkipVerify = true
++		config.VerifyConnection = func(state tls.ConnectionState) error {
++			if len(state.PeerCertificates) == 0 {
++				return fmt.Errorf("missing IRC certificate")
++			}
++			digest := sha256.Sum256(state.PeerCertificates[0].Raw)
++			if hex.EncodeToString(digest[:]) != pin {
++				return fmt.Errorf("IRC certificate changed")
++			}
++			leaf := state.PeerCertificates[0]
++			intermediates := x509.NewCertPool()
++			for _, cert := range state.PeerCertificates[1:] {
++				intermediates.AddCert(cert)
++			}
++			if _, err := leaf.Verify(x509.VerifyOptions{Roots: config.RootCAs, Intermediates: intermediates}); err != nil {
++				return err
++			}
++			if err := leaf.VerifyHostname(config.ServerName); err != nil {
++				if len(leaf.DNSNames) > 0 || len(leaf.IPAddresses) > 0 || !strings.EqualFold(leaf.Subject.CommonName, config.ServerName) {
++					return err
++				}
++			}
++			return nil
++		}
++	}
++	return config, nil
++}
+diff --git a/irc/tls_trust_test.go b/irc/tls_trust_test.go
+new file mode 100644
+index 0000000..d5f16f0
+--- /dev/null
++++ b/irc/tls_trust_test.go
+@@ -0,0 +1,79 @@
++package irc
++
++import (
++	"crypto/sha256"
++	"crypto/tls"
++	"crypto/x509"
++	"encoding/hex"
++	"encoding/pem"
++	"os"
++	"path/filepath"
++	"testing"
++)
++
++func TestScopedCertificateTrust(t *testing.T) {
++	ca := filepath.Join("testdata", "cert.pem")
++	data, err := os.ReadFile(ca)
++	if err != nil {
++		t.Fatal(err)
++	}
++	block, _ := pem.Decode(data)
++	certificate, err := x509.ParseCertificate(block.Bytes)
++	if err != nil {
++		t.Fatal(err)
++	}
++	pair, err := tls.LoadX509KeyPair(ca, filepath.Join("testdata", "test-only-key.pem"))
++	if err != nil {
++		t.Fatal(err)
++	}
++	listener, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{pair}})
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer listener.Close()
++	go func() {
++		for {
++			c, e := listener.Accept()
++			if e != nil {
++				return
++			}
++			go func() { defer c.Close(); _ = c.(*tls.Conn).Handshake() }()
++		}
++	}()
++	hash := sha256.Sum256(certificate.Raw)
++	t.Setenv("OPENBOOKS_IRC_SERVER_NAME", "irc-fixture.invalid")
++	t.Setenv("OPENBOOKS_IRC_CA_FILE", ca)
++	t.Setenv("OPENBOOKS_IRC_CERT_SHA256", hex.EncodeToString(hash[:]))
++	connect := func() error {
++		config, e := trustedTLSConfig()
++		if e != nil {
++			return e
++		}
++		if config.InsecureSkipVerify && config.VerifyConnection == nil {
++			t.Fatal("verification disabled")
++		}
++		c, e := tls.Dial("tcp", listener.Addr().String(), config)
++		if c != nil {
++			c.Close()
++		}
++		return e
++	}
++	if e := connect(); e != nil {
++		t.Fatal(e)
++	}
++	t.Setenv("OPENBOOKS_IRC_CERT_SHA256", "0000000000000000000000000000000000000000000000000000000000000000")
++	if connect() == nil {
++		t.Fatal("accepted wrong certificate pin")
++	}
++	t.Setenv("OPENBOOKS_IRC_CERT_SHA256", hex.EncodeToString(hash[:]))
++	t.Setenv("OPENBOOKS_IRC_SERVER_NAME", "wrong.invalid")
++	if connect() == nil {
++		t.Fatal("accepted wrong hostname")
++	}
++	t.Setenv("OPENBOOKS_IRC_SERVER_NAME", "irc-fixture.invalid")
++	t.Setenv("OPENBOOKS_IRC_CA_FILE", "")
++	t.Setenv("OPENBOOKS_IRC_CERT_SHA256", "")
++	if connect() == nil {
++		t.Fatal("accepted an untrusted self-signed certificate")
++	}
++}
+diff --git a/server/server.go b/server/server.go
+index e2cd0e0..ed67599 100644
+--- a/server/server.go
++++ b/server/server.go
+@@ -97,7 +97,7 @@ func Start(config Config) {
+ 	server.log.Printf("OpenBooks is listening on port %v", config.Port)
+ 	server.log.Printf("Download Directory: %s\n", config.DownloadDir)
+ 	server.log.Printf("Open http://localhost:%v%s in your browser.", config.Port, config.Basepath)
+-	server.log.Fatal(http.ListenAndServe(":"+config.Port, router))
++	server.log.Fatal(http.ListenAndServe("127.0.0.1:"+config.Port, router))
+ }
+ 
+ // The client hub is to be run in a goroutine and handles management of

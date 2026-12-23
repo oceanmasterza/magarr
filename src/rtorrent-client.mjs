@@ -1,7 +1,8 @@
 import {mapSourcePath} from './path-mapping.mjs';
 import {readBoundedResponse} from './bounded-response.mjs';
+import {magnetInfo} from './torrent.mjs';
 import {decodeXmlRpc,encodeXmlRpc} from './rtorrent-xmlrpc.mjs';
-import {decideRtorrentRemoval,describeRtorrent,normalizeRtorrentPolicy} from './rtorrent-policy.mjs';
+import {describeRtorrent,normalizeRtorrentPolicy} from './rtorrent-policy.mjs';
 
 const hashOk=value=>typeof value==='string'&&/^[a-f0-9]{40}$/i.test(value);
 const norm=value=>String(value||'').replace(/[\\/]+$/,'');
@@ -42,15 +43,15 @@ function versionAtLeast(version){
 export class RtorrentClient {
   constructor({baseUrl='http://127.0.0.1:8080/RPC2',username='',password='',...policy}={},fetcher=fetch){
     const seed=normalizeRtorrentPolicy(policy);
-    this.baseUrl=baseUrl.replace(/\/$/,'');this.rpcUrl=rpcUrl(this.baseUrl);this.username=username;this.password=password;this.fetcher=fetcher;this.versionOk=false;this._adding=null;this._policy=null;this._removal=null;
+    this.baseUrl=baseUrl.replace(/\/$/,'');this.rpcUrl=rpcUrl(this.baseUrl);this.username=username;this.password=password;this.fetcher=fetcher;this.versionOk=false;this._adding=null;this._policy=null;
     Object.assign(this,seed);
   }
+  completedRoot(){return this.directory?this.mapSavePath(this.directory):'';}
   mapSavePath(savePath,fallback=[]){
     const own=Array.isArray(this.remoteMappings)?this.remoteMappings:[];
     const extra=Array.isArray(fallback)?fallback.filter(item=>!own.some(mapping=>mapping.remote===item.remote)):[];
     return mapSourcePath(savePath,[...own,...extra]);
   }
-  removalDecision(first,second){const torrent=second&&typeof second==='object'?second:first;if(typeof first==='string'&&torrent?.hash&&torrent.hash.toLowerCase()!==first.toLowerCase())return 'refuse';return decideRtorrentRemoval(this,torrent);}
   assertCall(method,params){
     if(!Array.isArray(params))throw new Error('rTorrent operation forbidden by retention policy');
     if(method==='system.client_version'||method==='system.api_version'){if(params.length)throw new Error('rTorrent version probe is read-only');return;}
@@ -72,18 +73,14 @@ export class RtorrentClient {
       if(!directory||params.length!==4||params[0]!==''||!Buffer.isBuffer(params[1])||!params[1].length||params[1].length>8*1024*1024||params[2]!==`d.directory.set=${directory}`||params[3]!=='d.custom1.set=magarr')throw new Error('rTorrent submission must set the magarr label and download directory');
       return;
     }
+    if(method==='load.start'){
+      const directory=this._adding?.directory;
+      if(!directory||params.length!==4||params[0]!==''||!magnetInfo(params[1])||params[2]!==`d.directory.set=${directory}`||params[3]!=='d.custom1.set=magarr')throw new Error('rTorrent submission must set the magarr label and download directory');
+      return;
+    }
     if(method==='d.custom.set'){
       const ratio=token(this.seedRatio),minutes=token(this.seedTimeMinutes);
       if(params.length!==3||String(params[0]).toLowerCase()!==this._policy?.hash||params[1]===ratioKey&&params[2]!==ratio||params[1]===minutesKey&&params[2]!==minutes||![ratioKey,minutesKey].includes(params[1]))throw new Error('rTorrent seed policy must match this client');
-      return;
-    }
-    if(method==='d.stop'||method==='d.close'||method==='d.erase'){
-      if(params.length!==1||String(params[0]).toLowerCase()!==this._removal?.hash)throw new Error('rTorrent removal forbidden until one imported magazine torrent meets its seed goal');
-      return;
-    }
-    if(method==='execute.nothrow'){
-      const file=params[4];
-      if(params.length!==5||params[0]!==''||params[1]!=='/bin/rm'||params[2]!=='-f'||params[3]!=='--'||typeof file!=='string'||!this._removal?.files.includes(file))throw new Error('rTorrent removal forbidden until one imported magazine torrent meets its seed goal');
       return;
     }
     throw new Error('rTorrent operation forbidden by retention policy');
@@ -171,14 +168,16 @@ export class RtorrentClient {
       throw new Error('rTorrent seed policy verification failed');
     }finally{this._policy=previous;}
   }
-  async submit(bytes,{hash,savePath}={}){
+  async submitMagnet(magnet,options={}){if(!magnetInfo(magnet))throw new Error('Invalid magnet link');return this.submit(null,{...options,magnet});}
+  async submit(bytes,{hash,savePath,magnet}={}){
+    if(magnet!==undefined&&magnetInfo(magnet)?.infoHash!==String(hash).toLowerCase())throw new Error('Magnet does not match the job infohash');
     if(!hashOk(hash))throw new Error('Invalid infohash');
     const destination=this.directory||savePath;
     if(typeof destination!=='string'||!destination||/[\r\n\0,=]/.test(destination)||destination.split(/[\\/]/).includes('..'))throw new Error('rTorrent download directory is required');
     const id=hash.toLowerCase(),existing=await this.get(id);
     if(existing){if(existing.label!=='magarr')throw new Error('rTorrent torrent belongs to another label');return {existing:true};}
-    const payload=Buffer.from(bytes),previous=this._adding;this._adding={hash:id,directory:destination};
-    try{const added=await this.request('load.raw_start',['',payload,`d.directory.set=${destination}`,'d.custom1.set=magarr']);if(added!==0)throw new Error('rTorrent did not acknowledge submission');}
+    const payload=magnet?null:Buffer.from(bytes),previous=this._adding;this._adding={hash:id,directory:destination};
+    try{const added=magnet?await this.request('load.start',['',magnet,`d.directory.set=${destination}`,'d.custom1.set=magarr']):await this.request('load.raw_start',['',payload,`d.directory.set=${destination}`,'d.custom1.set=magarr']);if(added!==0)throw new Error('rTorrent did not acknowledge submission');}
     finally{this._adding=previous;}
     let created=null;
     for(let attempt=0;attempt<8;attempt++){created=await this.get(id);if(created)break;await new Promise(resolve=>setTimeout(resolve,200));}
@@ -196,21 +195,5 @@ export class RtorrentClient {
   async preserveForever(hash){
     if(this.seedRatio!==null||this.seedTimeMinutes!==null)throw new Error('Client seed policy is not unlimited');
     return this.enforceSeedPolicy(hash);
-  }
-  async removeAfterImport(hash,torrent){
-    const id=String(hash||'').toLowerCase();
-    if(!hashOk(id)||String(torrent?.hash||'').toLowerCase()!==id||decideRtorrentRemoval(this,torrent)!=='remove')throw new Error('Torrent removal is not allowed');
-    const directory=norm(torrent.save_path);
-    if(!directory.startsWith('/')||directory==='/'||directory.split('/').includes('..')||this.directory&&norm(this.directory)!==directory)throw new Error('Torrent removal is not allowed');
-    const files=[...new Set((Array.isArray(torrent.files)?torrent.files:[]).map(file=>`${directory}/${fileName(directory,file?.name)}`))];
-    if(!files.length||files.some(file=>!file.startsWith(directory+'/')))throw new Error('Torrent removal is not allowed');
-    const previous=this._removal;this._removal={hash:id,files};
-    try{
-      await this.request('d.stop',[id]);
-      await this.request('d.close',[id]);
-      for(const file of files){const code=await this.request('execute.nothrow',['','/bin/rm','-f','--',file]);if(code!==0)throw new Error('rTorrent did not remove the download data');}
-      const erased=await this.request('d.erase',[id]);
-      if(erased!==0)throw new Error('rTorrent did not remove the torrent');
-    }finally{this._removal=previous;}
   }
 }

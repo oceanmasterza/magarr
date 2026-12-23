@@ -13,12 +13,34 @@ function safeName(name) {
   return typeof name === 'string' && name.startsWith('Magarr-') && name.length <= 180 && name === path.basename(name) && !/[\\/:\0<>"|?*]/.test(name);
 }
 
+// A folder's own time does not move while a file inside it grows, so look at the files.
+// Null means the folder holds no file yet. The walk is bounded like the import scan.
+async function newestChange(full) {
+  const top = await stat(full);
+  if (!top.isDirectory()) return top.mtimeMs;
+  let newest = top.mtimeMs, files = 0, seen = 0;
+  const walk = async (dir, depth) => {
+    for (const entry of await readdir(dir, {withFileTypes: true})) {
+      if (++seen > 1000 || depth > 6 || entry.isSymbolicLink()) return;
+      const child = path.join(dir, entry.name);
+      newest = Math.max(newest, (await stat(child)).mtimeMs);
+      if (entry.isDirectory()) await walk(child, depth + 1); else files++;
+    }
+  };
+  await walk(full, 0);
+  return files ? newest : null;
+}
+
 export class UsenetBlackholeClient {
   constructor(config, clock = Date.now) {
     this.folders = blackholeFolders(config);
     this.clock = clock;
     this.graceMs = 30_000;
+    // The downloader takes the NZB out of the folder, so a running job is in neither list.
+    this.queueIsOpaque = true;
   }
+  // Folder completed downloads must stay inside.
+  completedRoot() { return this.folders.watchFolder; }
   async request(mode) {
     if (mode !== 'folders') throw Error('Blackhole operation not permitted');
     for (const dir of Object.values(this.folders)) {
@@ -44,7 +66,7 @@ export class UsenetBlackholeClient {
       if (!entry.isFile() || entry.isSymbolicLink() || !entry.name.endsWith('.nzb')) continue;
       const id = entry.name.slice(0, -4);
       if (!safeName(id)) continue;
-      slots.push({nzo_id: id, filename: entry.name, status: 'Downloading'});
+      slots.push({nzo_id: id, filename: id, status: 'Downloading'});
     }
     return {slots};
   }
@@ -58,8 +80,9 @@ export class UsenetBlackholeClient {
       const id = safeName(stem) ? stem : '';
       if (!id) continue;
       const full = path.join(this.folders.watchFolder, entry.name);
-      const info = await stat(full);
-      if (this.clock() - info.mtimeMs < this.graceMs) continue;
+      let changed;
+      try { changed = await newestChange(full); } catch { continue; }
+      if (changed === null || this.clock() - changed < this.graceMs) continue;
       slots.push({nzo_id: id, name: id, status: 'Completed', storage: full, fail_message: ''});
     }
     return {slots};

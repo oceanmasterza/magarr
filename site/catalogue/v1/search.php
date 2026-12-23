@@ -29,6 +29,11 @@ function magarr_fold(string $value): string {
     return strtolower($value);
 }
 
+function magarr_aliases($json): array {
+    $aliases = is_string($json) ? json_decode($json, true) : null;
+    return is_array($aliases) ? array_values(array_filter($aliases, 'is_string')) : [];
+}
+
 function magarr_item(array $row): array {
     $publisher = $row['publisher'] ?? null;
     if (!is_string($publisher) || $publisher === '') $publisher = null;
@@ -37,6 +42,7 @@ function magarr_item(array $row): array {
         'title' => (string) ($row['title'] ?? ''),
         'publisher' => $publisher,
         'source' => 'mainstream',
+        'aliases' => magarr_aliases($row['aliases_json'] ?? null),
     ];
 }
 
@@ -124,13 +130,20 @@ function magarr_sql_search(PDO $pdo, string $folded): array {
     $count = $pdo->prepare('SELECT COUNT(*) FROM publications WHERE INSTR(title_search, :q) > 0');
     $count->execute(['q' => $folded]);
     $total = (int) $count->fetchColumn();
-    $select = $pdo->prepare('SELECT id, title, publisher FROM publications WHERE INSTR(title_search, :q) > 0 ORDER BY title, id LIMIT 50');
-    $select->execute(['q' => $folded]);
+    // Exact titles first, then titles that start with the query, then the rest.
+    $select = $pdo->prepare('SELECT id, title, publisher, aliases_json FROM publications WHERE INSTR(title_search, :q) > 0 ORDER BY CASE WHEN title_search = :exact OR INSTR(title_search, :line) = 1 THEN 0 WHEN INSTR(title_search, :prefix) = 1 THEN 1 ELSE 2 END, title, id LIMIT 200');
+    $select->execute(['q' => $folded, 'exact' => $folded, 'line' => $folded . "\n", 'prefix' => $folded]);
     $items = [];
     while ($row = $select->fetch()) {
         if (is_array($row)) $items[] = magarr_item($row);
     }
     return ['total' => $total, 'items' => $items];
+}
+
+function magarr_rank(array $row, string $folded): int {
+    $search = (string) ($row['title_search'] ?? '');
+    if ($search === $folded || strpos($search, $folded . "\n") === 0) return 0;
+    return strpos($search, $folded) === 0 ? 1 : 2;
 }
 
 function magarr_record_search(array $rows, string $folded): array {
@@ -142,13 +155,15 @@ function magarr_record_search(array $rows, string $folded): array {
         if ($found === false) continue;
         $hits[] = $row;
     }
-    usort($hits, static function ($left, $right) {
+    usort($hits, static function ($left, $right) use ($folded) {
+        $rank = magarr_rank($left, $folded) - magarr_rank($right, $folded);
+        if ($rank !== 0) return $rank;
         $title = strcmp((string) ($left['title'] ?? ''), (string) ($right['title'] ?? ''));
         if ($title !== 0) return $title;
         return strcmp((string) ($left['id'] ?? ''), (string) ($right['id'] ?? ''));
     });
     $items = [];
-    foreach (array_slice($hits, 0, 50) as $row) $items[] = magarr_item($row);
+    foreach (array_slice($hits, 0, 200) as $row) $items[] = magarr_item($row);
     return ['total' => count($hits), 'items' => $items];
 }
 

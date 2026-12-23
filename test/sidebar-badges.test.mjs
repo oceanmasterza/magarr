@@ -65,3 +65,16 @@ test('sidebar badge copies Sonarr v4 Label medium warning and danger colors',()=
  assert.match(badge,/nav button \.nav-badge\.danger\{border-color:#f05050;background-color:#f05050;color:#fff\}/);
  assert.match(badge,/nav button \.nav-badge\.info\{border-color:#5d9cec;background-color:#5d9cec;color:#fff\}/);
 });
+
+test('opening pages does not reload the badge lists until a change or the next interval, and never while the server is lost',async()=>{
+ let time=0;const asked=[],client={online:true,changes:0};
+ const page={authenticated:true,client,performance:{now:()=>time},document:{querySelector:()=>null},api:async route=>{asked.push(route);return {items:[]};}};
+ vm.createContext(page);
+ vm.runInContext(extract(app,'function isQueuedJob(job){','function buildNavigation(){'),page);
+ const open=async()=>{if(page.badgesAreStale())await page.refreshSidebarBadges();return asked.splice(0).length;};
+ assert.equal(await open(),2);assert.equal(await open(),0);
+ client.changes++;assert.equal(await open(),2);
+ time=15000;assert.equal(await open(),2);
+ client.online=false;client.changes++;assert.equal(await open(),0);
+ assert.match(app,/if\(badgesAreStale\(\)\)void refreshSidebarBadges\(\)/);
+});

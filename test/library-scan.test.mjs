@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,readFile} from 'node:fs/promises';
 import path from 'node:path';
+import {execFileSync} from 'node:child_process';
 import {JobStore} from '../src/jobs.mjs';
 import {sha256} from '../src/importer.mjs';
 import {LibraryScan} from '../src/library-scan.mjs';
@@ -36,4 +37,20 @@ test('identification registers a file whose name and PDF title agree and leaves 
 test('rescan policy skips automatic scans and still accepts an explicit manual scan',async()=>{
  await mkdir('runtime/test',{recursive:true});const libraryRoot=await mkdtemp(path.resolve('runtime/test/library-watch-scan-')),jobs=new JobStore(':memory:');
  try{const held=new LibraryScan({jobs,libraryRoot,libraryWatch:{watchLibrary:true,rescan:'never'},clock:()=>0});assert.equal(held.request('refresh').skipped,true);assert.equal(held.request('watch').reason,'rescan-policy');assert.equal(held.status().state,'never-run');assert.equal(held.request('manual').state,'running');await held.running;assert.equal(held.status().state,'completed');assert.equal(held.request('refresh').skipped,true);}finally{jobs.close();}
+});
+
+test('an unavailable root folder or unreadable directory is reported while the other files are still checked',async t=>{
+ await mkdir('runtime/test',{recursive:true});const libraryRoot=await mkdtemp(path.resolve('runtime/test/library-partial-')),jobs=new JobStore(':memory:');
+ try{
+  const good=path.join(libraryRoot,'good.pdf'),locked=path.join(libraryRoot,'locked');await writeFile(good,'valid');await mkdir(locked);await writeFile(path.join(locked,'held.pdf'),'valid');
+  for(const [id,destination] of [['good',good],['held',path.join(locked,'held.pdf')]])jobs.save({id,issueId:id,state:'imported',import:{destination,size:5,sha256:await sha256(good)}},'Fixture');
+  const roots=[{id:'gone',path:path.join(libraryRoot,'..','missing-drive')},{id:'main',path:libraryRoot}],rootFolders={list:()=>roots,checked:async directory=>{if(directory!==libraryRoot)throw Error('offline');return directory;}};
+  const restricted=process.platform==='win32'?['icacls',[locked,'/deny','*S-1-1-0:(OI)(CI)(RD)'],[locked,'/remove:d','*S-1-1-0']]:['chmod',['000',locked],['700',locked]];
+  execFileSync(restricted[0],restricted[1],{windowsHide:true,stdio:'ignore'});let scan;
+  try{scan=new LibraryScan({jobs,libraryRoot,rootFolders});scan.request();await scan.running;}finally{execFileSync(restricted[0],restricted[2],{windowsHide:true,stdio:'ignore'});}
+  const statuses=Object.fromEntries(scan.status().items.map(item=>[item.jobId||item.rootFolderId+':'+(item.relativePath||''),item.status]));
+  assert.equal(scan.status().state,'completed');assert.equal(statuses['gone:'],'root-unavailable');assert.equal(statuses.good,'verified');
+  if(!statuses['main:locked']){t.diagnostic('This account can read a restricted directory; only the unavailable root was checked');return;}
+  assert.equal(statuses['main:locked'],'unreadable-directory');assert.equal(statuses.held,'not-scanned');
+ }finally{jobs.close();}
 });

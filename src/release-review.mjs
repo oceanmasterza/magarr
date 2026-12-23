@@ -12,7 +12,8 @@ export function assessReview(release,issue,profile){
   return {issueFingerprint:fingerprint(issue),quality};
 }
 export function validateCandidate(candidate,catalogue,profile){
-  if(!candidate.review)return resolveRelease(candidate.release,catalogue);
+  // A result found while "accept releases with no language tag" was on is checked the same way when grabbed.
+  if(!candidate.review)return resolveRelease(candidate.release,catalogue,candidate.assumeUntaggedLanguage===true?{assumeUntaggedLanguage:true}:{});
   const issue=catalogue.find(i=>i.id===candidate.issueId);
   const checked=assessReview(candidate.release,issue,profile);
   if(checked.issueFingerprint!==candidate.review.issueFingerprint)throw new Error('Invalid release review: catalogue changed; review again');

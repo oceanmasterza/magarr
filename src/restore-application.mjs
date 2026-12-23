@@ -2,13 +2,14 @@ import {readFile,writeFile,mkdir,lstat,copyFile,rename,readdir} from 'node:fs/pr
 import path from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {loadRuntimeConfig} from './config.mjs';
+import {writeFileAtomic} from './private-json.mjs';
 import {secureBackupAllowedFiles} from './secure-backup.mjs';
 const allowed=new Set(secureBackupAllowedFiles);
 const databaseSidecars=new Set([...allowed,'sessions.sqlite'].filter(name=>name.endsWith('.sqlite')||name==='telegram/account.session').flatMap(name=>[name+'-wal',name+'-shm']));
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 const idValid=id=>/^restored-runtime-[a-f0-9-]{36}$/.test(id);
 async function noLinks(target){for(let current=path.resolve(target);;current=path.dirname(current)){try{if((await lstat(current)).isSymbolicLink())throw Error('Linked restore path');}catch(error){if(error.code!=='ENOENT')throw error;}if(current===path.dirname(current))break;}}
-async function replace(target,bytes){await noLinks(target);await mkdir(path.dirname(target),{recursive:true});const temporary=path.join(path.basename(target)==='api-token'?path.join(path.dirname(target),'connection-secrets'):path.dirname(target),'.restore-'+randomUUID());await writeFile(temporary,bytes,{flag:'wx',mode:0o600});await rename(temporary,target);}
+async function replace(target,bytes){await noLinks(target);await mkdir(path.dirname(target),{recursive:true});const temporary=path.join(path.basename(target)==='api-token'?path.join(path.dirname(target),'connection-secrets'):path.dirname(target),'.restore-'+randomUUID());await writeFileAtomic(target,bytes,{temporary});}
 export async function sealRestore(root,destination){
  const id=path.basename(destination),expected=path.join(root,'runtime/connection-secrets',id);if(!idValid(id)||path.resolve(destination)!==path.resolve(expected))throw Error('Invalid restore destination');await noLinks(destination);const files=[];
  const walk=async(directory,prefix='')=>{for(const item of await readdir(directory,{withFileTypes:true})){const name=prefix+item.name,target=path.join(directory,item.name);if(item.isSymbolicLink())throw Error('Linked restore file');if(item.isDirectory()){if(prefix.split('/').length>3)throw Error('Invalid restore tree');await walk(target,name+'/');}else{

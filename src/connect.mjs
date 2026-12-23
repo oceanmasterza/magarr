@@ -1,7 +1,6 @@
 import {connectProviders,validateConnectProvider,connectRequest,sendConnectRequest} from './connect-providers.mjs';
-import {mkdir,readFile,writeFile,rename,lstat} from 'node:fs/promises';
-import {execFile} from 'node:child_process';
-import {promisify} from 'node:util';
+import {readFile,lstat} from 'node:fs/promises';
+import {inPrivateFolder,writeFileAtomic} from './private-json.mjs';
 import {randomUUID} from 'node:crypto';
 import path from 'node:path';
 const events=['downloading','imported','attention','failed','awaiting-review'];
@@ -45,7 +44,7 @@ export class Connect {
   this.testing=true;this.lastTestAt=this.clock();
   try{await this.send(hook,{schemaVersion:1,id:randomUUID(),event:'test',application:'Magarr'});return {passed:true};}catch{return {passed:false,error:'webhook_delivery_failed'};}finally{this.testing=false;}
  }
- matchesTags(hook,jobId){if(!hook.tagIds?.length)return true;const row=this.db.prepare('SELECT document FROM jobs WHERE id=?').get(jobId);if(!row||!this.metadata||!this.tags)return false;const job=JSON.parse(row.document),issue=this.metadata.get('issue',job.issueId),edition=issue&&this.metadata.get('edition',issue.document.editionId),publicationId=edition?.document.publicationId;return !!publicationId&&this.tags.get().items.some(tag=>hook.tagIds.includes(tag.id)&&tag.publicationIds.includes(publicationId));}
+ matchesTags(hook,jobId){if(!hook.tagIds?.length)return true;const row=this.db.prepare('SELECT document FROM jobs WHERE id=?').get(jobId);if(!row||!this.metadata||!this.tags)return false;let job;try{job=JSON.parse(row.document);}catch{/* A damaged job matches no tag; it must not hold up the notifications after it. */return false;}const issue=this.metadata.get('issue',job.issueId),edition=issue&&this.metadata.get('edition',issue.document.editionId),publicationId=edition?.document.publicationId;return !!publicationId&&this.tags.get().items.some(tag=>hook.tagIds.includes(tag.id)&&tag.publicationIds.includes(publicationId));}
  tick(){if(this.saving)return Promise.resolve();if(this.running)return this.running;this.running=this.run().finally(()=>{this.running=null;});return this.running;}
  async run(){
   for(const hook of this.record.items.filter(item=>item.enabled)){
@@ -69,9 +68,7 @@ export class Connect {
   try{record=JSON.parse(await readFile(filename,'utf8'));}catch(error){if(error.code!=='ENOENT')throw Error('Connect settings unavailable');}
   return new Connect({...options,db,record,persist:async record=>{
    await checkPaths();
-   await mkdir(directory,{recursive:true,mode:0o700});
-   if(process.platform==='win32')await promisify(execFile)(path.join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe'),['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',path.join(root,'scripts/Protect-ConnectionSecrets.ps1')],{windowsHide:true,timeout:15000});
-   const temporary=filename+'.'+randomUUID()+'.tmp';await writeFile(temporary,JSON.stringify(record),{flag:'wx',mode:0o600});await rename(temporary,filename);
+   await inPrivateFolder(root,()=>writeFileAtomic(filename,JSON.stringify(record)));
   }});
  }
 }

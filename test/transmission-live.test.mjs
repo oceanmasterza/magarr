@@ -18,7 +18,7 @@ async function rpc(baseUrl,username,password,session,method,args){
 }
 async function waitFor(read,ready,label){let last;for(let i=0;i<40;i++){last=await read();if(last&&ready(last))return last;await new Promise(resolve=>setTimeout(resolve,500));}throw new Error(label+': '+(last?last.clientState+' progress '+last.progress:'missing'));}
 
-test('live Transmission RPC places, polls, limits, maps, and removes one magazine torrent',{skip:enabled?false:'Set MAGARR_TRANSMISSION_LIVE=1 to run against a local Transmission'},async()=>{
+test('live Transmission RPC places, polls, limits, maps, and keeps one magazine torrent',{skip:enabled?false:'Set MAGARR_TRANSMISSION_LIVE=1 to run against a local Transmission'},async()=>{
   const baseUrl=process.env.MAGARR_TRANSMISSION_URL||'http://127.0.0.1:9091/transmission/rpc',username=process.env.MAGARR_TRANSMISSION_USER||'magarr',password=process.env.MAGARR_TRANSMISSION_PASSWORD;
   assert.equal(typeof password,'string');
   const remoteDir='/tmp/magarr-transmission-remote/magarr',hostMagazines='/tmp/magarr-transmission-host',movieDir='/tmp/magarr-transmission-remote/movies',library=path.join('/tmp','magarr-transmission-library');
@@ -42,7 +42,7 @@ test('live Transmission RPC places, polls, limits, maps, and removes one magazin
   await rpc(client.rpcUrl,username,password,sessionId,'torrent-stop',{ids:[torrent.hash]});
   const paused=await waitFor(()=>client.get(torrent.hash),row=>row.paused&&row.seeding,'paused');
   await rpc(client.rpcUrl,username,password,sessionId,'torrent-start',{ids:[torrent.hash]});
-  const limited=new TransmissionClient({baseUrl,username,password,seedRatio:0,removeCompleted:true,directory:remoteDir,remoteMappings:[{remote:remoteDir,local:hostMagazines}]});
+  const limited=new TransmissionClient({baseUrl,username,password,seedRatio:0,directory:remoteDir,remoteMappings:[{remote:remoteDir,local:hostMagazines}]});
   await limited.enforceSeedPolicy(torrent.hash);
   const finished=await waitFor(()=>limited.get(torrent.hash),row=>row.seeding&&transmissionGoalsMet(row),'seed goal');
   assert.equal(finished.seedRatioMode,1);assert.equal(finished.seedRatioLimit,0);
@@ -50,9 +50,7 @@ test('live Transmission RPC places, polls, limits, maps, and removes one magazin
   await rpc(client.rpcUrl,username,password,sessionId,'torrent-add',{metainfo:decoy.file.toString('base64'),'download-dir':movieDir,labels:['movies'],paused:false});
   const decoyRow=await waitFor(async()=>{const rows=await rpc(client.rpcUrl,username,password,sessionId,'torrent-get',{ids:[decoy.hash],fields:['hashString','labels','downloadDir']});return rows.torrents?.[0];},row=>row.labels?.includes('movies'),'decoy');
   assert.equal(decoyRow.labels.includes('magarr'),false);
-  await limited.removeAfterImport(torrent.hash,finished);
-  await waitFor(async()=>await limited.get(torrent.hash)??{clientState:'gone',progress:1,amount_left:0,activity:'seeding',seeding:true},row=>row.clientState==='gone','removed');
-  await assert.rejects(readFile(path.join(hostMagazines,torrent.name)));
+  assert.equal(typeof limited.removeAfterImport,'undefined');assert.ok(await limited.get(torrent.hash));assert.equal(await readFile(path.join(hostMagazines,torrent.name),'utf8'),text);
   assert.equal(await readFile(libraryFile,'utf8'),text);
   const remaining=await rpc(client.rpcUrl,username,password,sessionId,'torrent-get',{ids:[decoy.hash],fields:['hashString','labels']});
   assert.equal(remaining.torrents.some(row=>row.hashString===decoy.hash&&row.labels.includes('movies')),true);

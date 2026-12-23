@@ -7,7 +7,12 @@ from pathlib import Path
 
 
 def emit(value):
-    print(json.dumps(value, ensure_ascii=True), flush=True)
+    # One ASCII JSON object per line; the Node side splits on the newline.
+    sys.stdout.write(json.dumps(value, ensure_ascii=True) + "\n")
+    sys.stdout.flush()
+
+
+RESUME_STEP = 1024 * 1024
 
 
 def media_record(message):
@@ -25,7 +30,7 @@ def media_record(message):
 
 async def main(payload):
     try:
-        from telethon import TelegramClient, errors, utils
+        from telethon import TelegramClient, errors, utils, types
     except ImportError:
         return {"ok": False, "error": "telegram_dependency_missing"}
     if payload["action"] == "dependency":
@@ -60,21 +65,41 @@ async def main(payload):
             return await search_public_posts(client, payload, media_record)
         if action == "dialogs":
             result = []
-            async for dialog in client.iter_dialogs(limit=501):
+            from datetime import datetime, timezone
+            cursor = payload.get("cursor")
+            options = {}
+            if cursor:
+                options = dict(offset_date=datetime.fromtimestamp(cursor["date"], timezone.utc),
+                               offset_id=cursor["message"],
+                               offset_peer=await client.get_input_entity(cursor["peer"]),
+                               ignore_pinned=True)
+            next_page = None
+            scanned = 0
+            async for dialog in client.iter_dialogs(limit=501, **options):
+                scanned += 1
+                if scanned > 500:
+                    break
+                if dialog.message and dialog.message.date:
+                    next_page = dict(date=int(dialog.message.date.timestamp()), message=dialog.message.id, peer=dialog.id)
                 if dialog.is_channel or dialog.is_group:
                     result.append({"id": str(dialog.id), "title": dialog.title, "username": getattr(dialog.entity, "username", None)})
-            return {"ok": True, "items": result[:500], "limited": len(result) > 500}
+            return {"ok": True, "items": result, "limited": scanned > 500,
+                    "nextPage": next_page if scanned > 500 else None}
         channel = payload["channel"]
         if isinstance(channel, str) and channel.lstrip("-").isdigit():
             channel = int(channel)
-        entity = await client.get_entity(channel)
+        try:
+            entity = await client.get_entity(channel)
+        except (ValueError, TypeError):
+            # Telethon raises ValueError for an unknown name or an ID this account has never seen.
+            return {"ok": False, "error": "telegram_channel_not_found"}
         if action == "resolve":
-            if not hasattr(entity, "title"):
+            if not hasattr(entity, "title") or (payload.get("broadcastOnly") and not getattr(entity, "broadcast", False)):
                 return {"ok": False, "error": "telegram_channel_required"}
             latest = await client.get_messages(entity, limit=1)
             return {"ok": True, "id": str(utils.get_peer_id(entity)), "title": entity.title, "username": getattr(entity, "username", None), "latestId": latest[0].id if latest else 0}
         if action == "history":
-            messages = await client.get_messages(entity, limit=100, offset_id=int(payload.get("offsetId", 0)))
+            messages = await client.get_messages(entity, limit=100, filter=types.InputMessagesFilterDocument, offset_id=int(payload.get("offsetId", 0)))
             return {"ok": True, "items": [record for message in messages if (record := media_record(message))],
                     "nextOffset": min((m.id for m in messages), default=0), "complete": len(messages) < 100}
         if action == "new":
@@ -90,7 +115,16 @@ async def main(payload):
             if message.file.size != payload["expectedSize"]:
                 return {"ok": False, "error": "telegram_media_changed"}
             destination = Path(payload["destination"])
-            if destination.exists():
+            expected = int(payload["expectedSize"])
+            resuming = bool(payload.get("resume")) and destination.is_file()
+            offset = 0
+            if resuming:
+                held = destination.stat().st_size
+                if held > expected:
+                    return {"ok": False, "error": "telegram_partial_invalid"}
+                # Telegram accepts file offsets on fixed boundaries; drop the unaligned tail and refetch it.
+                offset = held - held % RESUME_STEP
+            elif destination.exists():
                 return {"ok": False, "error": "telegram_destination_exists"}
             last = 0
             async def progress(current, total):
@@ -99,10 +133,22 @@ async def main(payload):
                 if now - last > 1 or current == total:
                     emit({"progress": True, "bytes": current, "total": total})
                     last = now
-            # Exclusive creation; no existing partial, final, library or original file is overwritten.
-            with open(destination, "xb") as stream:
-                await client.download_media(message, file=stream, progress_callback=progress)
-            return {"ok": True, "size": destination.stat().st_size}
+            if resuming:
+                # Only Magarr's own partial is reopened; it continues from the last whole boundary.
+                with open(destination, "r+b") as stream:
+                    stream.truncate(offset)
+                    stream.seek(offset)
+                    current = offset
+                    emit({"progress": True, "bytes": current, "total": expected})
+                    async for chunk in client.iter_download(message.media, offset=offset):
+                        stream.write(chunk)
+                        current += len(chunk)
+                        await progress(current, expected)
+            else:
+                # Exclusive creation; no existing partial, final, library or original file is overwritten.
+                with open(destination, "xb") as stream:
+                    await client.download_media(message, file=stream, progress_callback=progress)
+            return {"ok": True, "size": destination.stat().st_size, "resumedFrom": offset}
         return {"ok": False, "error": "telegram_unknown_action"}
     except errors.FloodWaitError as error:
         return {"ok": False, "error": "telegram_flood_wait", "retryAfter": max(1, error.seconds)}
@@ -112,6 +158,19 @@ async def main(payload):
         return {"ok": False, "error": "telegram_code_expired"}
     except errors.PasswordHashInvalidError:
         return {"ok": False, "error": "telegram_invalid_password"}
+    except errors.ApiIdInvalidError:
+        return {"ok": False, "error": "telegram_invalid_api_credentials"}
+    except (errors.PhoneNumberInvalidError, errors.PhoneNumberBannedError):
+        return {"ok": False, "error": "telegram_invalid_phone"}
+    except (errors.PhoneNumberFloodError, errors.PhonePasswordFloodError):
+        return {"ok": False, "error": "telegram_too_many_attempts"}
+    except (errors.AuthKeyUnregisteredError, errors.SessionRevokedError, errors.SessionExpiredError,
+            errors.UserDeactivatedError, errors.UserDeactivatedBanError, errors.AuthKeyDuplicatedError):
+        return {"ok": False, "error": "telegram_login_required"}
+    except errors.ChannelPrivateError:
+        return {"ok": False, "error": "telegram_channel_private"}
+    except (errors.UsernameNotOccupiedError, errors.UsernameInvalidError, errors.ChannelInvalidError, errors.PeerIdInvalidError):
+        return {"ok": False, "error": "telegram_channel_not_found"}
     except errors.RPCError as error:
         if payload['action'] == 'public-search' and (isinstance(error, errors.PremiumAccountRequiredError) or getattr(error, 'message', '') == 'PREMIUM_ACCOUNT_REQUIRED'):
             return {'ok': True, 'items': [], 'blocked': 'telegram_public_premium_required', 'quota': None}
@@ -120,9 +179,36 @@ async def main(payload):
         await client.disconnect()
 
 
+def failure_code(error):
+    """Name the reason without echoing exception text, which may hold paths or account details."""
+    import sqlite3
+    if isinstance(error, sqlite3.Error):
+        return "telegram_session_unavailable"
+    if isinstance(error, FileExistsError):
+        return "telegram_destination_exists"
+    if isinstance(error, (ConnectionError, TimeoutError, asyncio.TimeoutError)):
+        return "telegram_connection_failed"
+    if isinstance(error, OSError):
+        return "telegram_storage_failed" if getattr(error, "filename", None) else "telegram_connection_failed"
+    if isinstance(error, (KeyError, ValueError, TypeError)):
+        return "telegram_invalid_request"
+    return "telegram_bridge_failed"
+
+
 if __name__ == "__main__":
     try:
-        request = json.loads(sys.stdin.readline(100000))
-        emit(asyncio.run(main(request)))
+        # Node always writes UTF-8; the console code page must not decide how names and passwords are read.
+        raw = sys.stdin.buffer.read(1000001)
+        if len(raw) > 1000000:
+            raise ValueError("request too large")
+        request = json.loads(raw.decode("utf-8"))
+        if not isinstance(request, dict) or not isinstance(request.get("action"), str):
+            raise ValueError("request must be an object with an action")
     except Exception:
-        emit({"ok": False, "error": "telegram_connection_failed"})
+        emit({"ok": False, "error": "telegram_invalid_request"})
+        sys.exit(0)
+    try:
+        emit(asyncio.run(main(request)))
+    except Exception as error:
+        sys.stderr.write(type(error).__name__ + "\n")
+        emit({"ok": False, "error": failure_code(error)})

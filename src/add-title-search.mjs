@@ -1,10 +1,38 @@
 import {createHash} from 'node:crypto';
 import {remoteMetadataTtlHours} from './metadata-cache.mjs';
-import {groupReleaseTitles, normalizeTitle, titleMatchesQuery} from './release-title-group.mjs';
+import {groupReleaseTitles, normalizeTitle, publicationTitleFromRelease, titleMatchesQuery} from './release-title-group.mjs';
+import {TitleDatabaseSearch} from './local-catalogue-search.mjs';
+import {cadenceFromIntervals, cadenceLabel} from './magazine-forecast.mjs';
+import {TitleCovers} from './title-cover.mjs';
 
 const fail = (status, code) => Object.assign(Error(code), {status, code});
 export const addTitleResultLimit = 500;
+const recentResultMs = 30 * 60000;
 const catalogueSearchUrl = 'https://magarr.media/catalogue/v1/search';
+// Bumped when the shape or filtering of cached provider answers changes, so old answers are not replayed.
+const cacheVersion = 'add-title5';
+// Clearly not a periodical: a website address, an advertisement or catalogue, or a one-off event.
+const notPeriodical = /\.(?:net|com|org)\b|\[[^\]]*(?:advertisement|order form|price list|catalog)[^\]]*\]|\b(?:show|exhibition|festival|conference|congress|convention|symposium)\b(?!.*\b(?:magazine|journal|news|review|bulletin)\b)/i;
+// Titles that differ only by a leading "The" or a trailing "Magazine" are one magazine.
+// "Garden & Gun" and "Garden and Gun Magazine" are one title too.
+const mergeKey = title => { const name = normalizeTitle(title); return name.replace(/^the /, '').replace(/ magazine$/, '').replace(/ and /g, ' ') || name; };
+const relatedLimit = 10;
+const periodicalWord = /\b(?:magazine|journal|review|weekly|monthly|quarterly|gazette|bulletin|digest|news|newsletter|times|annual)\b/i;
+// Lower is better: exact title, title starts with the query, a whole word of the title,
+// part of a word, an alias only, then titles the provider only called related.
+export function relevanceTier(item, query) {
+  const wanted = normalizeTitle(query), title = normalizeTitle(item.title);
+  if (title === wanted || mergeKey(item.title) === mergeKey(query)) return 0;
+  if (title.startsWith(wanted + ' ') || mergeKey(item.title).startsWith(mergeKey(query) + ' ')) return 1;
+  const tokens = new Set(title.split(' '));
+  if (wanted.split(' ').every(word => tokens.has(word) || tokens.has(word + 's') || tokens.has(word + 'es'))) return 2;
+  if (titleMatchesQuery(item.title, query)) return 3;
+  if (titleMatchesQuery(item.title, query, item.aliases)) return 4;
+  return item.relevance === 'related' ? 5 : 6;
+}
+const cardFields = ['description', 'coverUrl', 'country', 'frequency', 'issn'];
+// Local politeness throttles. They clear within seconds, so a search waits instead of losing the source.
+const throttleCodes = new Set(['publication_search_rate_limited', 'publication_search_busy', 'identity_search_rate_limited', 'identity_search_busy', 'discovery_rate_limited', 'discovery_busy']);
 const clean = (value, max = 300) => typeof value === 'string' ? value.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max) : '';
 
 function stableId(prefix, value) {
@@ -37,6 +65,16 @@ function candidate(source, id, title, extra = {}) {
     coverage: clean(extra.coverage || '', 500),
   };
   if (Number.isInteger(extra.releaseCount) && extra.releaseCount > 0) item.releaseCount = extra.releaseCount;
+  // The provider matched the query on something other than the title text (topic or issue name).
+  if (extra.relevance === 'related') item.relevance = 'related';
+  // Card details, present only where the source supplies them.
+  for (const key of cardFields) { const value = key === 'coverUrl' ? httpsUrl(extra[key]) : clean(extra[key] || '', key === 'description' ? 400 : 100); if (value) item[key] = value; }
+  for (const key of ['firstYear', 'lastYear']) if (Number.isSafeInteger(extra[key]) && extra[key] > 1500 && extra[key] < 2200) item[key] = extra[key];
+  if (typeof extra.stillPublished === 'boolean') item.stillPublished = extra.stillPublished;
+  if (extra.inLibrary === true) item.inLibrary = true;
+  // Kept because it may be a periodical, but the source does not confirm it; ranked after confirmed ones.
+  if (extra.unsure === true) item.unsure = true;
+  item.sources = [source];
   return item;
 }
 
@@ -67,29 +105,76 @@ function settleWithin(jobs, ms) {
 }
 
 export class AddTitleSearch {
-  constructor({catalogue = null, readMainstream = null, fetchCatalogue = null, metadata = null, publicationDiscovery = null, magazineIdentity = null, discoveryProviders = null, search = null, telegram = null, metadataCache = null, clock = Date.now, budgetMs = 11000, catalogueTimeoutMs = 2500} = {}) {
-    Object.assign(this, {catalogue, readMainstream, fetchCatalogue, metadata, publicationDiscovery, magazineIdentity, discoveryProviders, telegram, metadataCache, clock, budgetMs, catalogueTimeoutMs});
+  constructor({catalogue = null, titleDatabase, titleCovers, readMainstream = null, fetchCatalogue = null, metadata = null, publicationDiscovery = null, magazineIdentity = null, discoveryProviders = null, search = null, telegram = null, metadataCache = null, clock = Date.now, budgetMs = 8000, catalogueTimeoutMs = 2500, retryDelayMs = 2100, sleep = ms => new Promise(resolve => { setTimeout(resolve, ms).unref?.(); })} = {}) {
+    Object.assign(this, {catalogue, readMainstream, fetchCatalogue, metadata, publicationDiscovery, magazineIdentity, discoveryProviders, telegram, metadataCache, clock, budgetMs, catalogueTimeoutMs, retryDelayMs, sleep});
     this.releaseSearch = search;
+    // The ingested title database sits beside the catalogue store unless one is supplied.
+    this.titleDatabase = titleDatabase === undefined ? TitleDatabaseSearch.beside(catalogue?.db) : titleDatabase;
+    this.recent = new Map();
+    this.covers = titleCovers === undefined ? new TitleCovers({lookup: id => this.coverUrlFor(id)}) : titleCovers;
+  }
+
+  // The cover address of a result listed by a recent search. Only the server's own remembered results are read.
+  coverUrlFor(resultId) {
+    for (const entry of this.recent.values()) {
+      if (this.clock() - entry.at > recentResultMs) continue;
+      const item = entry.items.find(row => row.id === resultId);
+      if (item?.coverUrl) return item.coverUrl;
+    }
+    return '';
+  }
+
+  // GET /api/v1/magazine-search/cover/{resultId}: {body, contentType}, or null for anything not servable.
+  async cover(segment) {
+    let resultId;
+    try { resultId = decodeURIComponent(String(segment || '')); } catch { return null; }
+    if (!this.covers || !resultId || resultId.includes('/')) return null;
+    try { return await this.covers.get(resultId); } catch { return null; }
+  }
+
+  // Return a title listed by a recent search, so adding it does not depend on its source answering twice.
+  recall({query, candidateId} = {}) {
+    const entry = this.recent.get(normalizeTitle(query));
+    if (!entry || this.clock() - entry.at > recentResultMs) return null;
+    const item = entry.items.find(row => row.id === candidateId);
+    return item ? {items: [structuredClone(item)], checkedAt: entry.checkedAt} : null;
+  }
+
+  async patient(loader) {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await loader();
+      } catch (error) {
+        if (attempt >= 2 || !throttleCodes.has(error?.code) || error?.quota === true) throw error;
+        await this.sleep(this.retryDelayMs);
+      }
+    }
   }
 
   async cached(provider, key, loader) {
     const load = async () => {
       try {
-        const value = await loader();
-        if (!value || value.partialFailure) return {items: value?.items || [], partialFailure: true, code: value?.code || null};
-        return {items: value.items || [], partialFailure: false, skipped: value.skipped === true};
+        const value = await this.patient(loader);
+        const detail = {};
+        if (Array.isArray(value?.sources)) detail.sources = value.sources;
+        if (Array.isArray(value?.errors)) detail.errors = value.errors;
+        if (!value || value.partialFailure) return {items: value?.items || [], partialFailure: true, code: value?.code || value?.errors?.[0]?.code || null, ...detail};
+        // An unconfigured source is marked partial so it is not cached: it must be asked again once it is set up.
+        return {items: value.items || [], partialFailure: value.skipped === true, skipped: value.skipped === true, ...detail};
       } catch (error) {
         return {items: [], partialFailure: true, code: error?.code || 'provider_unavailable'};
       }
     };
     if (!this.metadataCache) return load();
-    return this.metadataCache.wrap(`add-title:${provider}`, key, load, {ttlHours: remoteMetadataTtlHours});
+    return this.metadataCache.wrap(`${cacheVersion}:${provider}`, key, load, {ttlHours: remoteMetadataTtlHours});
   }
 
   localCatalogue(query) {
     if (typeof this.catalogue?.searchTitles !== 'function') return {items: [], source: {name: 'Local catalogue', status: 'skipped', returned: 0}};
     try {
       const items = this.catalogue.searchTitles(query, {limit: addTitleResultLimit, substring: true}).map(row => candidate('Local catalogue', stableId('cat', row.id), row.title, {
+        country: row.country,
+        issn: row.issn,
         publisher: row.publisher,
         language: row.language,
         sourceUrl: row.sourceUrl,
@@ -99,6 +184,30 @@ export class AddTitleSearch {
       return {items, source: {name: 'Local catalogue', status: 'responded', returned: items.length}};
     } catch {
       return {items: [], source: {name: 'Local catalogue', status: 'failed', returned: 0}};
+    }
+  }
+
+  titleDatabaseSearch(query) {
+    const name = 'Title database';
+    if (typeof this.titleDatabase?.search !== 'function') return {items: [], source: {name, status: 'skipped', returned: 0, reason: 'not-installed'}};
+    try {
+      const found = this.titleDatabase.search(query, {limit: addTitleResultLimit});
+      if (found?.available === false) return {items: [], source: {name, status: 'skipped', returned: 0, reason: 'not-installed'}};
+      const items = (found?.items || []).map(row => candidate(name, stableId('db', row.id), row.title, {
+        aliases: row.aliases,
+        publisher: row.publisher,
+        language: row.language,
+        country: row.country,
+        frequency: row.frequency,
+        issn: row.issn,
+        firstYear: row.firstYear,
+        sourceUrl: row.sourceUrl,
+        recordType: 'catalogue-title',
+        coverage: 'Ingested magazine title metadata. Review the edition before adding.',
+      })).filter(Boolean);
+      return {items, source: {name, status: 'responded', returned: items.length}};
+    } catch {
+      return {items: [], source: {name, status: 'failed', returned: 0}};
     }
   }
 
@@ -123,8 +232,10 @@ export class AddTitleSearch {
         if (!row || typeof row !== 'object') continue;
         if (row.source && row.source !== 'mainstream') continue;
         const title = row.title;
-        if (!titleMatchesQuery(title, query)) continue;
+        const aliases = Array.isArray(row.aliases) ? row.aliases.filter(alias => typeof alias === 'string') : [];
+        if (!titleMatchesQuery(title, query, aliases)) continue;
         const item = candidate('Mainstream catalogue', this.catalogueId(row, title), title, {
+          aliases,
           publisher: row.publisher,
           recordType: 'catalogue-title',
           coverage: 'Magarr mainstream catalogue.',
@@ -168,22 +279,6 @@ export class AddTitleSearch {
     return this.mainstreamFile(query);
   }
 
-  mainstreamResponse(query, mainstream) {
-    return {
-      query: query.trim(),
-      pass: 'mainstream',
-      more: true,
-      items: mainstream.items.slice(0, addTitleResultLimit),
-      sources: [mainstream.source],
-      errors: mainstream.source.status === 'failed' ? [{source: 'Mainstream catalogue', code: 'catalogue_unavailable'}] : [],
-      partialFailure: mainstream.source.status === 'failed',
-      limited: mainstream.items.length > addTitleResultLimit,
-      cached: false,
-      checkedAt: new Date(this.clock()).toISOString(),
-      coverage: 'Mainstream catalogue. Choose More to search the local catalogue, library, and configured sources. This search does not download magazine files.',
-    };
-  }
-
   library(query) {
     if (typeof this.metadata?.list !== 'function') return {items: [], source: {name: 'Library', status: 'skipped', returned: 0}};
     try {
@@ -196,6 +291,8 @@ export class AddTitleSearch {
           aliases,
           publisher: row.document.publisher,
           language: row.document.language,
+          description: row.document.summary,
+          inLibrary: true,
           coverage: 'Already in your library.',
         });
         if (item) items.push(item);
@@ -229,7 +326,13 @@ export class AddTitleSearch {
     const found = await this.magazineIdentity.search({query});
     const items = [];
     for (const row of found?.items || []) {
-      const item = candidate('Wikidata', row.id, row.title, {sourceUrl: row.sourceUrl, aliases: row.aliases, coverage: 'Wikidata identity candidate. Review the edition before adding.'});
+      // Drop only what is clearly not a periodical. Anything else stays; a title with no magazine class,
+      // ISSN, frequency or start year is kept as unsure and ranked after the confirmed ones.
+      const cadence = cadenceFromIntervals(row.intervals);
+      const magazine = Array.isArray(row.types) && row.types.includes('Q41298'), issn = row.issns?.length > 0;
+      if (!magazine && !issn && (notPeriodical.test(row.title || '') || row.types?.includes('Q35127'))) continue;
+      const unsure = Array.isArray(row.types) && !magazine && !row.types.includes('Q1002697') && !issn && !cadence && !Number.isSafeInteger(row.inceptionYear);
+      const item = candidate('Wikidata', row.id, row.title, {sourceUrl: row.sourceUrl, aliases: row.aliases, description: row.description, issn: row.issns?.[0]?.value, frequency: cadence ? cadenceLabel(cadence) : '', firstYear: row.inceptionYear, lastYear: row.endYear, stillPublished: Number.isSafeInteger(row.endYear) ? false : undefined, unsure, coverage: 'Wikidata identity candidate. Review the edition before adding.'});
       if (item) items.push(item);
     }
     return {items};
@@ -245,10 +348,23 @@ export class AddTitleSearch {
         language: row.language,
         aliases: row.aliases,
         coverage: row.coverage,
+        relevance: row.relevance,
+        coverUrl: row.coverUrl,
+        description: row.description,
       });
       if (item) items.push(item);
     }
-    return {items, partialFailure: found?.partialFailure === true, errors: found?.errors || []};
+    const sources = [];
+    for (const row of Array.isArray(found?.sources) ? found.sources : []) {
+      if (typeof row?.name !== 'string' || !row.name) continue;
+      const source = {name: clean(row.name, 60), status: clean(row.status || 'responded', 30), returned: Number.isInteger(row.returned) ? row.returned : 0};
+      if (typeof row.reason === 'string' && row.reason) source.reason = clean(row.reason, 60);
+      sources.push(source);
+    }
+    for (const row of found?.errors || []) {
+      if (typeof row?.source === 'string' && row.source && !sources.some(source => source.name === row.source)) sources.push({name: clean(row.source, 60), status: 'failed', returned: 0});
+    }
+    return {items, partialFailure: found?.partialFailure === true, errors: found?.errors || [], sources};
   }
 
   async fetchTelegramPosts(query) {
@@ -277,23 +393,30 @@ export class AddTitleSearch {
       }
       const value = await this.cached(id, key, async () => {
         const found = await load();
-        return {items: groupedCandidates(found?.items || [], query, name, id, 'Search only. No file was downloaded.')};
+        let items = groupedCandidates(found?.items || [], query, name, id, 'Search only. No file was downloaded.');
+        // The archive's magazine collections also hold single books, patterns and pamphlets. A periodical
+        // shows as a run of items under one title, or names itself as one.
+        if (id === 'archive') items = items.filter(item => item.releaseCount > 1 || periodicalWord.test(item.title));
+        // Archive items are individual scans: keep each title's items so an added title starts with real issues.
+        if (id === 'archive') for (const item of items) {
+          const rows = (found?.items || []).filter(row => typeof row?.id === 'string' && typeof row.title === 'string' && normalizeTitle(publicationTitleFromRelease(row.title)) === normalizeTitle(item.title));
+          if (rows.length) item.sourceIssues = rows.slice(0, 50).map(row => ({id: row.id.slice(0, 200), title: clean(row.title), date: clean(row.date || row.year || '', 40), url: httpsUrl(row.url)}));
+        }
+        return {items};
       });
       progressive.push({name, status: value.partialFailure ? 'failed' : 'responded', items: value.items || [], code: value.code || null});
     }
   }
 
-  async search({query, more = false} = {}) {
+  // One pass over every enabled source. Sources run side by side; a slow or failed source is
+  // reported in `sources` and `failedSources` and never empties the others. `more` is accepted
+  // for older clients and no longer changes what is searched.
+  async search({query} = {}) {
     if (typeof query !== 'string' || query.trim().length < 2 || query.length > 100 || /[\u0000-\u001f]/.test(query) || normalizeTitle(query).length < 2) throw fail(400, 'invalid_publication_query');
     const key = normalizeTitle(query);
-    if (more !== true) return this.mainstreamResponse(query, await this.mainstream(query));
     const buckets = [];
     const sources = [];
     const errors = [];
-    const mainstreamPromise = this.mainstream(query);
-    const local = this.localCatalogue(query);
-    const library = this.library(query);
-    const telegramIndex = this.telegramIndex(query);
     const jobs = [];
     const slot = (name, fn) => {
       const job = {name, done: false, value: null};
@@ -301,24 +424,25 @@ export class AddTitleSearch {
       jobs.push(job);
       return job;
     };
+    const mainstreamJob = slot('mainstream', () => this.mainstream(query));
     const indexerJob = typeof this.releaseSearch?.discoverReleases === 'function' ? slot('indexers', () => this.cached('indexers', key, () => this.loadIndexers(query))) : null;
     const wikidataJob = typeof this.magazineIdentity?.search === 'function' ? slot('wikidata', () => this.cached('wikidata', key, () => this.loadWikidata(query))) : null;
     const retailJob = typeof this.publicationDiscovery?.search === 'function' ? slot('retail', () => this.cached('publication-discovery', key, () => this.loadRetail(query))) : null;
-    const telegramJob = typeof this.telegram?.publicSearch?.search === 'function' && typeof this.telegram?.status === 'function'
-      ? slot('telegram-public', async () => {
-        let status;
-        try { status = await this.telegram.status(); } catch { return {items: [], partialFailure: true, code: 'telegram_unavailable'}; }
-        if (status?.configured !== true || status?.authorized !== true) return {items: [], skipped: true};
-        return this.cached('telegram-public', key, () => this.fetchTelegramPosts(query));
-      })
-      : null;
     const progressive = [];
     const discoveryJob = this.discoveryProviders ? slot('discovery', () => this.discoveryChain(query, key, progressive)) : null;
     const settled = settleWithin(jobs, this.budgetMs);
-    const mainstream = await mainstreamPromise;
-    buckets.push(mainstream.items, local.items, library.items, telegramIndex.items);
+    // Local sources answer while the remote ones are in flight.
+    const local = this.localCatalogue(query);
+    const database = this.titleDatabaseSearch(query);
+    const library = this.library(query);
+    const telegramIndex = this.telegramIndex(query);
     await settled;
 
+    const fromLocal = found => {
+      buckets.push(found.items);
+      sources.push(found.source);
+      if (found.source.status === 'failed') errors.push({source: found.source.name, code: 'source_unavailable'});
+    };
     const take = (name, job) => {
       if (!job) {
         sources.push({name, status: 'skipped', returned: 0});
@@ -334,12 +458,30 @@ export class AddTitleSearch {
         sources.push({name, status: 'skipped', returned: 0});
         return;
       }
-      if (value.partialFailure) errors.push({source: name, code: value.code || 'provider_unavailable'});
       buckets.push(value.items || []);
+      if (Array.isArray(value.sources) && value.sources.length) {
+        // A provider that fronts several sources reports each one separately.
+        for (const row of value.sources) {
+          sources.push(row);
+          if (row.status === 'failed') errors.push({source: row.name, code: (value.errors || []).find(error => error?.source === row.name)?.code || value.code || 'provider_unavailable'});
+        }
+        return;
+      }
+      if (value.partialFailure) errors.push({source: name, code: value.code || 'provider_unavailable'});
       sources.push({name, status: value.partialFailure ? 'failed' : 'responded', returned: (value.items || []).length});
     };
 
-    sources.push(mainstream.source, local.source, library.source, telegramIndex.source);
+    if (mainstreamJob.done && mainstreamJob.value?.source) {
+      fromLocal(mainstreamJob.value);
+      if (mainstreamJob.value.source.status === 'failed') errors[errors.length - 1].code = 'catalogue_unavailable';
+    } else {
+      sources.push({name: 'Mainstream catalogue', status: 'timed-out', returned: 0});
+      errors.push({source: 'Mainstream catalogue', code: 'search_budget'});
+    }
+    fromLocal(local);
+    fromLocal(database);
+    fromLocal(library);
+    fromLocal(telegramIndex);
     take('Indexers', indexerJob);
     take('Wikidata', wikidataJob);
     if (!discoveryJob) {
@@ -359,33 +501,60 @@ export class AddTitleSearch {
         }
       }
     }
-    take('Telegram', telegramJob);
+    sources.push({name: 'Telegram', status: 'skipped', returned: 0, reason: 'index-only'});
     take('Pocketmags and Google Books', retailJob);
     sources.push({name: 'ISSN Portal', status: 'skipped', returned: 0, reason: 'no-title-search'});
 
-    const seen = new Set();
-    const merged = [];
+    // One list ranked by relevance across sources. The same title from several sources is one result
+    // that lists every source; the first source seen stays the one that is added.
+    const groups = new Map();
+    let order = 0;
     for (const bucket of buckets) {
       for (const item of bucket || []) {
-        if (!item?.title || !titleMatchesQuery(item.title, query, item.aliases)) continue;
-        const identity = normalizeTitle(item.title);
-        if (!identity || seen.has(identity)) continue;
-        seen.add(identity);
-        merged.push(item);
+        if (!item?.title) continue;
+        const tier = relevanceTier(item, query);
+        if (tier > 5) continue;
+        const identity = mergeKey(item.title);
+        if (!identity) continue;
+        const group = groups.get(identity);
+        if (!group) { groups.set(identity, {item: {...item, sources: [...(item.sources || [item.source])]}, tier, order: order++}); continue; }
+        const kept = group.item;
+        group.tier = Math.min(group.tier, tier);
+        if (tier < 5) delete kept.relevance;
+        for (const name of item.sources || [item.source]) if (!kept.sources.includes(name)) kept.sources.push(name);
+        for (const key of ['publisher', 'language', 'sourceUrl', ...cardFields, 'firstYear', 'lastYear']) if (!kept[key] && item[key]) kept[key] = item[key];
+        if (kept.stillPublished === undefined && typeof item.stillPublished === 'boolean') kept.stillPublished = item.stillPublished;
+        if (item.inLibrary) kept.inLibrary = true;
+        if (!item.unsure) delete kept.unsure;
       }
     }
+    // Within a tier: titles still published before ended ones, then titles with an ISSN or publisher.
+    // An unconfirmed periodical follows every confirmed direct match, unless its title is exactly the query.
+    const doubt = group => Number(group.item.unsure === true && group.tier > 0 && group.tier < 5);
+    const ranked = [...groups.values()].sort((a, b) => (a.tier === 5) - (b.tier === 5) || doubt(a) - doubt(b) || a.tier - b.tier
+      || Number(a.item.stillPublished === false) - Number(b.item.stillPublished === false)
+      || Number(!(a.item.issn || a.item.publisher)) - Number(!(b.item.issn || b.item.publisher))
+      || a.order - b.order);
+    const direct = ranked.filter(group => group.tier < 5);
+    const merged = [...direct, ...ranked.filter(group => group.tier === 5).slice(0, direct.length ? relatedLimit : relatedLimit * 2)].map(group => group.item);
+    const failedSources = sources.filter(source => source.status === 'failed' || source.status === 'timed-out').map(source => source.name);
+    const at = this.clock(), checkedAt = new Date(at).toISOString(), items = merged.slice(0, addTitleResultLimit);
+    this.recent.delete(key);
+    this.recent.set(key, {at, checkedAt, items: structuredClone(items)});
+    if (this.recent.size > 20) this.recent.delete(this.recent.keys().next().value);
     return {
       query: query.trim(),
-      pass: 'more',
+      pass: 'all',
       more: false,
-      items: merged.slice(0, addTitleResultLimit),
+      items,
       sources,
+      failedSources,
       errors,
-      partialFailure: errors.length > 0 || sources.some(source => source.status === 'failed' || source.status === 'timed-out'),
+      partialFailure: errors.length > 0 || failedSources.length > 0,
       limited: merged.length > addTitleResultLimit,
       cached: false,
-      checkedAt: new Date(this.clock()).toISOString(),
-      coverage: 'Mainstream catalogue first, then the local catalogue, library, and configured discovery sources. Successful remote answers are cached for about 30 days. This search does not download magazine files.',
+      checkedAt,
+      coverage: 'Every enabled source is searched in one pass: the mainstream and local catalogues, the title database, your library, and configured discovery sources. Successful remote answers are cached for about 30 days. This search does not download magazine files.',
     };
   }
 }

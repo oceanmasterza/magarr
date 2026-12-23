@@ -19,3 +19,9 @@ test('public origin requires TLS and trusts forwarded HTTPS only from explicit p
  assert.throws(()=>validateNetwork({publicUrl:'http://magazines.example'}),/HTTPS/);
  assert.throws(()=>validateNetwork({publicUrl:'https://user:password@magazines.example'}),/HTTPS/);
 });
+test('LAN binding accepts the address the connection arrived on, and only that, without an interface list',()=>{
+ const arrived=(host,localAddress='::ffff:192.168.1.20')=>({headers:{host},socket:{remoteAddress:'192.168.1.10',localAddress}});
+ assert.equal(requestOrigin(arrived('192.168.1.20:8786'),8786,{bindAddress:'0.0.0.0'},{}).origin,'http://192.168.1.20:8786');
+ for(const host of ['192.168.1.21:8786','192.168.1.20:8787','192.168.1.20','attacker.invalid:8786'])assert.throws(()=>requestOrigin(arrived(host),8786,{bindAddress:'0.0.0.0'},{}),/Host denied/,host);
+ assert.throws(()=>requestOrigin(arrived('192.168.1.20:8786'),8786,{},{}),/Host denied/);
+});

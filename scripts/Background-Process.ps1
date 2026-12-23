@@ -212,6 +212,35 @@ function Test-MagarrReady([string]$ApplicationRoot,[int]$Port,[string]$UrlBase,[
     }
     return $true
 }
+function Get-MagarrServiceStartState($Service) {
+    # Read-only. The start mode and last exit code say whether Windows still
+    # intends to start this service in the current boot.
+    if(!$Service){return [pscustomobject]@{Status='';StartMode='';ExitCode=0}}
+    $state=[ordered]@{Status=[string]$Service.Status;StartMode='';ExitCode=0}
+    try{
+        $row=Get-CimInstance Win32_Service -Filter ("Name='"+$Service.Name+"'") -ErrorAction Stop
+        if($row){$state.StartMode=[string]$row.StartMode;$state.ExitCode=[int]$row.ExitCode}
+    }catch{
+        try{$state.StartMode=[string]$Service.StartType}catch{}
+    }
+    return [pscustomobject]$state
+}
+function Get-MagarrUserStartDecision([string]$ServiceStatus,[string]$ServiceStartMode,[int]$ServiceExitCode,[bool]$BackgroundRunning) {
+    # One runtime folder has one owner. This decides what a signed-in user's
+    # launcher does; it never starts, stops or registers a service.
+    #   service    - the Windows service is the app. Open the UI.
+    #   background - this user's process is the app. Open the UI.
+    #   wait       - Windows is about to start the service, or it is still stopping.
+    #                Starting a user copy now would take the runtime lock from it.
+    #   user       - nothing owns the folder. Start the user process.
+    if($ServiceStatus -in @('Running','StartPending','ContinuePending','Paused','PausePending')){return 'service'}
+    if($BackgroundRunning){return 'background'}
+    if($ServiceStatus -eq 'StopPending'){return 'wait'}
+    # 1077 is ERROR_SERVICE_NEVER_STARTED: an automatic service that Windows has
+    # not attempted yet in this boot. A sign-in can get here before the service does.
+    if($ServiceStatus -eq 'Stopped' -and $ServiceStartMode -in @('Auto','Automatic') -and $ServiceExitCode -eq 1077){return 'wait'}
+    return 'user'
+}
 function Get-MagarrUrlBase([string]$Value) {
     if($Value.Length -gt 100 -or ($Value -ne '' -and $Value -notmatch '^/[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*$')){throw 'Invalid Magarr URL base.'}
     return $Value

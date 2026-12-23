@@ -1,6 +1,19 @@
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import {MetadataStore} from './metadata-store.mjs';
+import {validIssn} from './magazine-identity.mjs';
+export const titleCatalogueFormat='magarr-title-catalogue',titleCatalogueLimit=200000;
+// A title feed fills the local search catalogue. It never adds anything to the library.
+export function parseTitleCatalogue(document){
+ if(!document||typeof document!=='object'||Array.isArray(document)||document.schemaVersion!==1||document.format!==titleCatalogueFormat||!Array.isArray(document.titles)||!document.titles.length||document.titles.length>titleCatalogueLimit)throw new Error('Invalid title catalogue');
+ const updatedAt=typeof document.generatedAt==='string'&&Number.isFinite(Date.parse(document.generatedAt))?new Date(document.generatedAt).toISOString():new Date().toISOString();
+ const text=(value,limit)=>typeof value==='string'&&value.trim()&&value.trim().length<=limit&&!/[\u0000-\u001f\u007f]/.test(value)?value.trim():null,issn=value=>validIssn(value)?value:null,seen=new Set(),rows=[];let skipped=0;
+ for(const record of document.titles){
+  const title=text(record?.title,1000);if(!title||typeof record.id!=='string'||!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(record.id)||seen.has(record.id)){skipped++;continue;}seen.add(record.id);
+  const url=text(record.sourceUrl,2000);rows.push(['mainstream:'+record.id,title,issn(record.issn),issn(record.issnL),text(record.publisher,1000),text(record.country,200),text(record.language,64),url?.startsWith('https://')?url:null,updatedAt]);
+ }
+ if(!rows.length)throw new Error('Invalid title catalogue');return {rows,skipped};
+}
 export function importCatalogue(metadata,{catalogue,confirmed=false,previewDigest}){
  const keys=['schemaVersion','format','purpose','redistributionApproved','publications','editions','issues'];
  if(!catalogue||typeof catalogue!=='object'||Array.isArray(catalogue)||Object.keys(catalogue).some(k=>!keys.includes(k))||catalogue.schemaVersion!==1||catalogue.format!=='magarr-catalogue'||catalogue.purpose!=='local-transfer'||catalogue.redistributionApproved!==false||typeof confirmed!=='boolean')throw new Error('Invalid catalogue transfer');

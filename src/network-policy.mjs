@@ -15,14 +15,17 @@ export function validateNetwork(input={}){
  if(new Set(allowedHosts).size!==allowedHosts.length)throw new Error('Duplicate allowed host');
  return {bindAddress,publicUrl,trustedProxies,allowedHosts};
 }
-export function requestOrigin(req,port,settings={},interfaces=networkInterfaces()){
- const network=validateNetwork(settings),hosts=new Set([`127.0.0.1:${port}`,`localhost:${port}`]);
- for(const alias of network.allowedHosts)hosts.add(alias);
- if(network.bindAddress==='0.0.0.0')for(const rows of Object.values(interfaces))for(const entry of rows||[])if(entry.family==='IPv4')hosts.add(entry.address+':'+port);
+export function requestOrigin(req,port,settings={},interfaces=null){
  const host=String(req.headers.host||'').toLowerCase(),address=req.socket.remoteAddress?.replace(/^::ffff:/,'');
+ const network=validateNetwork(settings),hosts=new Set([`127.0.0.1:${port}`,`localhost:${port}`]);
+ const publicHost=network.publicUrl&&new URL(network.publicUrl).host.toLowerCase();
+ for(const alias of network.allowedHosts)hosts.add(alias);
+ // The address this connection arrived on is one of ours. Listing every interface takes milliseconds
+ // on Windows, so do that only for a host name that is still unknown.
+ if(network.bindAddress==='0.0.0.0'&&req.socket.localAddress)hosts.add(req.socket.localAddress.replace(/^::ffff:/,'')+':'+port);
+ if(network.bindAddress==='0.0.0.0'&&!hosts.has(host)&&host!==publicHost)for(const rows of Object.values(interfaces||networkInterfaces()))for(const entry of rows||[])if(entry.family==='IPv4')hosts.add(entry.address+':'+port);
  const secure=!!req.socket.encrypted||(network.trustedProxies.includes(address)&&req.headers['x-forwarded-proto']==='https');
  if(!secure&&!isPrivateAddress(address))throw Object.assign(Error('HTTPS required for remote access'),{status:426,code:'https_required'});
- const publicHost=network.publicUrl&&new URL(network.publicUrl).host.toLowerCase();
  if(!hosts.has(host)&&host!==publicHost)throw Object.assign(Error('Host denied'),{status:403,code:'invalid_host'});
  if(host===publicHost&&!secure)throw Object.assign(Error('HTTPS required'),{status:426,code:'https_required'});
  const origin=(secure?'https://':'http://')+host;

@@ -1,9 +1,8 @@
-import {scrypt,randomBytes,timingSafeEqual,createHash,randomUUID} from 'node:crypto';
+import {scrypt,randomBytes,timingSafeEqual,createHash} from 'node:crypto';
 import {promisify} from 'node:util';
-import {readFile,writeFile,rename,mkdir} from 'node:fs/promises';
-import {execFile} from 'node:child_process';
+import {readFile} from 'node:fs/promises';
 import path from 'node:path';
-import {privateJson} from './private-json.mjs';
+import {inPrivateFolder,privateJson,writeFileAtomic} from './private-json.mjs';
 const derive=promisify(scrypt),options={N:32768,r:8,p:1,maxmem:64*1024*1024};
 const hashText=text=>createHash('sha256').update(text).digest();
 const invalid=()=>Object.assign(Error('Invalid login settings'),{status:400,code:'invalid_login_settings'});
@@ -64,9 +63,7 @@ export class PasswordAuth {
   try{record=JSON.parse(await readFile(filename,'utf8'));}catch(e){if(e.code!=='ENOENT')throw Error('Login configuration could not be read');}
   const recoveryStorage=privateJson(root,'password-recovery.json');
   return new PasswordAuth({record,writeRecovery:record=>recoveryStorage.write(record),save:async record=>{
-   await mkdir(directory,{recursive:true,mode:0o700});
-   if(process.platform==='win32')await promisify(execFile)(path.join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe'),['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',path.join(root,'scripts/Protect-ConnectionSecrets.ps1')],{windowsHide:true,timeout:15000});
-   const temporary=filename+'.'+randomUUID()+'.tmp';await writeFile(temporary,JSON.stringify(record),{flag:'wx',mode:0o600});await rename(temporary,filename);
+   await inPrivateFolder(root,()=>writeFileAtomic(filename,JSON.stringify(record)));
   }});
  }
 }

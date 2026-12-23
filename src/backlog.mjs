@@ -19,7 +19,8 @@ export function buildBacklog({issues,editions,publications,jobs,monitors,publica
     const pending=acquisitions.some(j=>['prepared','submitting','downloading','importing'].includes(j.state));
     const attention=acquisitions.some(j=>['attention','failed','awaiting-review'].includes(j.state));
     const verified=['publisher-verified','user-verified'].includes(issue.document.status);
-    const status=imported.length?'available':pending?'in-progress':attention?'attention':verified?'missing':'metadata-review';
+    // A forecast issue is wanted like a verified one; metadataStatus still says it is a forecast.
+    const status=imported.length?'available':pending?'in-progress':attention?'attention':verified||issue.document.status==='forecast'?'missing':'metadata-review';
     return {issueId:issue.id,publicationId:publication?.id||null,editionId:edition?.id||null,publication:publication?.document.title||'Unknown publication',edition:edition?.document.label||'Unresolved edition',coverLabel:issue.document.coverLabel,number:issue.document.number||null,status,monitored,metadataStatus:issue.document.status,verifiedCopies:imported.length,distinctContents:new Set(imported.map(j=>j.import.sha256)).size,jobIds:acquisitions.map(j=>j.id)};
   });
 }

@@ -5,6 +5,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {mkdir, lstat} from 'node:fs/promises';
 import path from 'node:path';
 import {MagazineCatalogue} from './magazine-catalogue.mjs';
+import {parseTitleCatalogue} from './catalogue-import.mjs';
 import {planCatalogueRefresh} from './catalogue-refresh.mjs';
 import {planCurrentRelease} from './current-release-sources.mjs';
 import {issnResourceUrl, planGoogleVolumes, planIssnRecord, planWikidataIdentity} from './historic-catalogue-sources.mjs';
@@ -72,7 +73,9 @@ export class CatalogueService {
       track_current INTEGER NOT NULL,
       current_checked_at INTEGER,
       historic_checked_at INTEGER
-    )`);
+    );
+    -- The minute timer reads only the titles this install follows, not the 150,000 of a title feed.
+    CREATE INDEX IF NOT EXISTS catalogue_titles_followed ON catalogue_titles(id, issn) WHERE source<>'mainstream';`);
     this.timer = null;
     this.ingestFlight = null;
   }
@@ -89,7 +92,8 @@ export class CatalogueService {
     }
     await mkdir(directory, {recursive: true});
     const db = new DatabaseSync(filename);
-    db.exec('PRAGMA journal_mode=WAL');
+    // A power cut can undo the last few commits but not damage the file, and every title here is fetched or derived again.
+    db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL');
     return new CatalogueService({...options, catalogue: new MagazineCatalogue(db)});
   }
 
@@ -164,6 +168,17 @@ export class CatalogueService {
     }
     const found = await providers[method](input);
     return {...found, route: 'manual', reason: decision.reason};
+  }
+
+  // An explicit provider search asks for releases, even when a title is known.
+  // Catalogue membership cannot establish that every issue or source is present.
+  async searchSource(kind, input, providers) {
+    const method = MANUAL[kind];
+    if (!method || typeof providers?.[method] !== 'function') {
+      throw Object.assign(new Error('discovery_provider_unavailable'), {status: 503, code: 'discovery_provider_unavailable'});
+    }
+    const found = await providers[method](input);
+    return {...found, route: 'manual'};
   }
 
   async ingestMainstream(query) {
@@ -281,6 +296,8 @@ export class CatalogueService {
     const track = trackCurrent === undefined ? (existing.track_current === 1 ? 1 : 0) : (trackCurrent ? 1 : 0);
     const current = currentCheckedAt === undefined ? (existing.current_checked_at ?? null) : currentCheckedAt;
     const historic = historicCheckedAt === undefined ? (existing.historic_checked_at ?? null) : historicCheckedAt;
+    // Every library title passes here once a minute. An unchanged row is left alone: each write waits for the disk.
+    if (existing.title_id && existing.track_current === track && existing.current_checked_at === current && existing.historic_checked_at === historic) return;
     this.db.prepare(`INSERT INTO catalogue_refresh(title_id, track_current, current_checked_at, historic_checked_at) VALUES(?,?,?,?)
       ON CONFLICT(title_id) DO UPDATE SET track_current=excluded.track_current, current_checked_at=excluded.current_checked_at, historic_checked_at=excluded.historic_checked_at`)
       .run(id, track, current, historic);
@@ -302,11 +319,20 @@ export class CatalogueService {
       const publication = this.metadata.get?.('publication', publicationId);
       if (publication?.document?.title) titles.set(publicationId, publication.document.title);
     }
-    for (const [publicationId, title] of titles) {
-      const related = editions.filter(edition => edition?.document?.publicationId === publicationId);
-      const issn = related.map(edition => edition.document?.issn).find(value => typeof value === 'string' && value) || null;
-      const issnL = related.map(edition => edition.document?.issnL).find(value => typeof value === 'string' && value) || null;
-      this.rememberLibraryTitle(publicationId, title, issn, issnL);
+    const byPublication = Map.groupBy(editions, edition => edition?.document?.publicationId);
+    // One commit for all of them: a first start would otherwise wait for the disk twice per library title.
+    this.db.exec('BEGIN');
+    try {
+      for (const [publicationId, title] of titles) {
+        const related = byPublication.get(publicationId) || [];
+        const issn = related.map(edition => edition.document?.issn).find(value => typeof value === 'string' && value) || null;
+        const issnL = related.map(edition => edition.document?.issnL).find(value => typeof value === 'string' && value) || null;
+        this.rememberLibraryTitle(publicationId, title, issn, issnL);
+      }
+      this.db.exec('COMMIT');
+    } catch (error) {
+      try { this.db.exec('ROLLBACK'); } catch { /* keep the original failure */ }
+      throw error;
     }
   }
 
@@ -326,9 +352,39 @@ export class CatalogueService {
     this.touch(id, {trackCurrent: true});
   }
 
+  // Loads a published title feed into the local search catalogue. Each batch commits on its own
+  // and yields, so a 50,000-title feed never blocks the server and a rerun finishes a stopped load.
+  async loadTitles(document, {batchSize = 1000, shouldContinue = () => true} = {}) {
+    const {rows, skipped} = parseTitleCatalogue(document);
+    const count = () => Number(this.db.prepare("SELECT COUNT(*) AS total FROM catalogue_titles WHERE source='mainstream'").get().total);
+    const before = count();
+    const statement = this.db.prepare(`INSERT INTO catalogue_titles(id,title,issn,issn_l,publisher,country,language,tier,source,source_url,updated_at)
+      VALUES(?,?,?,?,?,?,?,'historic','mainstream',?,?)
+      ON CONFLICT(id) DO UPDATE SET title=excluded.title,issn=excluded.issn,issn_l=excluded.issn_l,publisher=excluded.publisher,country=excluded.country,language=excluded.language,source_url=excluded.source_url,updated_at=excluded.updated_at
+      WHERE title IS NOT excluded.title OR issn IS NOT excluded.issn OR issn_l IS NOT excluded.issn_l OR publisher IS NOT excluded.publisher OR country IS NOT excluded.country OR language IS NOT excluded.language OR source_url IS NOT excluded.source_url`);
+    let changed = 0;
+    let processed = 0;
+    while (processed < rows.length && shouldContinue()) {
+      const batch = rows.slice(processed, processed + batchSize);
+      this.db.exec('BEGIN IMMEDIATE');
+      try {
+        for (const row of batch) changed += Number(statement.run(...row).changes);
+        this.db.exec('COMMIT');
+      } catch (error) {
+        try { this.db.exec('ROLLBACK'); } catch { /* keep the original failure */ }
+        throw error;
+      }
+      processed += batch.length;
+      await new Promise(resolve => setImmediate(resolve));
+    }
+    const added = count() - before;
+    return {total: rows.length, processed, added, updated: changed - added, unchanged: processed - changed, skipped, complete: processed === rows.length};
+  }
+
+  // Feed titles are search data. Only titles this install follows are refreshed one by one.
   refreshRows() {
     const states = new Map(this.db.prepare('SELECT * FROM catalogue_refresh').all().map(row => [row.title_id, row]));
-    return this.db.prepare('SELECT id, issn FROM catalogue_titles ORDER BY id').all().map(row => {
+    return this.db.prepare("SELECT id, issn FROM catalogue_titles WHERE source<>'mainstream' ORDER BY id").all().map(row => {
       const state = states.get(row.id) || {};
       return {
         id: row.id,

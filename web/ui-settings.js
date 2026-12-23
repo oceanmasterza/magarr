@@ -72,3 +72,65 @@ export function renderUiSettings(host) {
     message.textContent = 'UI settings saved in this browser.';
   };
 }
+
+// Settings toolbar, as on every Sonarr settings page: one Save Changes button that stays disabled until a
+// setting changes, and Show Advanced where the page has advanced settings. In-page Save buttons are the
+// submitters it presses; they are hidden so each page has a single place to save.
+const saveButtonsIn = host => [...host.querySelectorAll('button')].filter(button => /^save\b/i.test(button.textContent.trim()) && !button.closest('dialog'));
+const groupOf = button => button.closest('form') || button.closest('.card') || button.parentElement;
+export function bindSettingsToolbar(host, bar, storage = localStorage) {
+  if (!host || !bar) return;
+  for (const old of bar.querySelectorAll('.settings-toolbar-item')) old.remove();
+  const item = (text, title) => {
+    const button = el('button', text, 'page-toolbar-button settings-toolbar-item');
+    button.type = 'button';
+    button.title = title;
+    return button;
+  };
+  const hide = () => { for (const button of saveButtonsIn(host)) button.classList.add('settings-inline-save'); };
+  if (saveButtonsIn(host).length) {
+    const save = item('Save Changes', 'No changes to save'), dirty = new Set();
+    save.disabled = true;
+    const changed = event => {
+      const group = saveButtonsIn(host).map(groupOf).find(candidate => candidate.contains(event.target));
+      if (!group) return;
+      dirty.add(group);
+      save.disabled = false;
+      save.title = 'Save the changes on this page';
+      hide();
+    };
+    host.addEventListener('input', changed);
+    host.addEventListener('change', changed);
+    save.onclick = () => {
+      let status = null;
+      for (const button of saveButtonsIn(host)) {
+        const group = groupOf(button);
+        if (!dirty.has(group)) continue;
+        if (group.matches('form') && !group.reportValidity()) return;
+        dirty.delete(group);
+        status ||= group.querySelector('[role=status]');
+        if (group.matches('form') && button.type === 'submit') group.requestSubmit(button); else button.click();
+      }
+      save.disabled = true;
+      save.title = 'No changes to save';
+      if (status) setTimeout(() => status.scrollIntoView({block: 'nearest'}), 400);
+    };
+    hide();
+    bar.append(save);
+  }
+  if (host.querySelector('.advanced-setting')) {
+    const advanced = item('', 'Advanced settings are for unusual setups; most installations never need them');
+    const apply = show => {
+      document.body.classList.toggle('show-advanced', show);
+      advanced.textContent = show ? 'Hide Advanced' : 'Show Advanced';
+      advanced.setAttribute('aria-pressed', String(show));
+    };
+    apply(storage.getItem('magarr-show-advanced') === 'true');
+    advanced.onclick = () => {
+      const show = !document.body.classList.contains('show-advanced');
+      storage.setItem('magarr-show-advanced', String(show));
+      apply(show);
+    };
+    bar.append(advanced);
+  }
+}

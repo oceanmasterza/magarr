@@ -68,7 +68,9 @@ test('folder browser can leave the download root and leaves the files in place',
   assert.equal(listed.parent,computerPath);
   const computer=await importer.browse(computerPath);
   assert.equal(computer.parent,null);assert.equal(computer.path,computerPath);
-  assert.ok(computer.directories.some(item=>item.type==='drive'&&item.path.toUpperCase()===drive.toUpperCase()));
+  // Run from a network share the root is \\server\share, which is not in the computer's drive list.
+  if(/^[A-Za-z]:\\$/.test(drive))assert.ok(computer.directories.some(item=>item.type==='drive'&&item.path.toUpperCase()===drive.toUpperCase()));
+  else assert.ok(computer.directories.every(item=>item.type==='drive'));
  }
  assert.equal(await readFile(path.join(root,'pack','137.pdf'),'utf8'),'one');
  assert.equal(await readFile(path.join(outside,'issues','200.pdf'),'utf8'),'outside');

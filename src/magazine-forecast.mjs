@@ -28,3 +28,25 @@ export function forecastMagazine({confirmedCoverDates=[],cadence}={}){
  if(end.getUTCFullYear()>9999)return unknown('date_out_of_range');
  return {...base,status:'estimated',reason:'regular_cover_period_estimate',cadence:selected,cadenceSource:source,lastConfirmedCoverDate:dates.at(-1).raw,confirmedDateCount:dates.length,expectedCoverPeriod:{start:iso(start),end:iso(end),precision:periodPrecision},confidence:source==='supplied'?'supplied_schedule':'consistent_observed_intervals'};
 }
+
+// Wikidata "publication interval" (P2896) units.
+const intervalUnits={Q573:'day',Q23387:'week',Q5151:'month',Q577:'year'};
+const monthNames=['January','February','March','April','May','June','July','August','September','October','November','December'];
+export function cadenceFromIntervals(intervals){
+ for(const claim of Array.isArray(intervals)?intervals:[]){const unit=intervalUnits[/Q\d+$/.exec(claim?.value?.unit||'')?.[0]],amount=Number(claim?.value?.amount);if(unit&&Number.isSafeInteger(amount)&&valid({amount,unit}))return {amount,unit};}
+ return null;
+}
+export function cadenceLabel(cadence){const names={day:'daily',week:'weekly',month:'monthly',year:'yearly'};return cadence.amount===1?names[cadence.unit]:'every '+cadence.amount+' '+cadence.unit+'s';}
+// Forecast issue periods for the previous and current year, newest first. These are estimates from a
+// publication frequency, never confirmed cover dates: every row carries forecast:true.
+export function forecastIssueWindow({cadence={amount:1,unit:'month'},now=Date.now(),startYear=null,maxIssues=60}={}){
+ if(!valid(cadence))return [];
+ const today=new Date(now);if(!Number.isFinite(+today))return [];
+ const year=today.getUTCFullYear(),first=Math.max(year-1,Number.isSafeInteger(startYear)?startYear:year-1),rows=[];
+ if(first>year)return [];
+ const add=(coverLabel,coverDate,datePrecision)=>rows.push({sourceIssueId:'forecast-'+coverDate,sourceUrl:null,coverLabel,number:null,coverDate,datePrecision,kind:'regular',onSaleDate:null,forecast:true});
+ if(cadence.unit==='year'){for(let y=first;y<=year;y+=cadence.amount)add(String(y),String(y),'year');}
+ else if(cadence.unit==='month'){for(let m=first*12;m<=year*12+today.getUTCMonth();m+=cadence.amount)add(monthNames[m%12]+' '+Math.floor(m/12),Math.floor(m/12)+'-'+String(m%12+1).padStart(2,'0'),'month');}
+ else{const step=cadence.amount*(cadence.unit==='week'?7:1)*DAY,floor=Date.UTC(first,0,1);for(let at=Date.UTC(year,today.getUTCMonth(),today.getUTCDate()),count=0;at>=floor&&count<26;at-=step,count++){const date=new Date(at);rows.unshift({sourceIssueId:'forecast-'+iso(date),sourceUrl:null,coverLabel:date.getUTCDate()+' '+monthNames[date.getUTCMonth()]+' '+date.getUTCFullYear(),number:null,coverDate:iso(date),datePrecision:'day',kind:'regular',onSaleDate:null,forecast:true});}}
+ return rows.reverse().slice(0,Math.max(1,maxIssues));
+}

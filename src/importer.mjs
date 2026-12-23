@@ -1,5 +1,5 @@
 import { createReadStream, constants } from 'node:fs';
-import { mkdir, realpath, stat, lstat, statfs, copyFile, link, unlink, open } from 'node:fs/promises';
+import { mkdir, realpath, stat, lstat, statfs, copyFile, link, unlink, open, readdir, rename as renameFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -43,7 +43,14 @@ export async function inspectPdf(filename,pdfinfo) {
   return {pages,pdfVersion:stdout.match(/^PDF version:\s+(\S+)/m)?.[1] || null};
 }
 
-export async function verifiedCopy({source, destination, libraryRoot, inspect,expectedSha256,minimumFreeSpaceMiB=1024,getSpace=statfs}) {
+// Staging files are the importer's own: only this exact name pattern is ever cleaned up, and never one
+// that a copy in this process is still writing.
+const stagingName=/^\.magarr-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.partial$/,activeStaging=new Set();
+async function removeLeftoverStaging(directory){
+  let names;try{names=await readdir(directory);}catch{return;}
+  for(const name of names){const file=path.join(directory,name);if(!stagingName.test(name)||activeStaging.has(file))continue;try{const info=await lstat(file);if(info.isFile()&&!info.isSymbolicLink())await unlink(file);}catch{}}
+}
+export async function verifiedCopy({source, destination, libraryRoot, inspect,expectedSha256,minimumFreeSpaceMiB=1024,getSpace=statfs,publish=link,rename=renameFile}) {
   await mkdir(libraryRoot,{recursive:true});
   const root=await realpath(libraryRoot), target=path.resolve(destination);
   if(!isWithin(root,target))throw new Error('Destination escapes library root');
@@ -66,16 +73,28 @@ export async function verifiedCopy({source, destination, libraryRoot, inspect,ex
     return {source:sourceReal,destination:targetReal,sha256:sourceHash,size:before.size,...inspection,alreadyImported:true};
   }
   // Copy into a new staging file. The source is only ever opened for reading.
-  const staging=path.join(parent,`.magarr-${randomUUID()}.partial`);
+  await removeLeftoverStaging(parent);
+  const staging=path.join(parent,`.magarr-${randomUUID()}.partial`);activeStaging.add(staging);
   const release=await reserveCopySpace(parent,before.size,minimumFreeSpaceMiB,getSpace);
   try{
   await copyFile(sourceReal,staging,constants.COPYFILE_EXCL);
   const copyHash=await sha256(staging), after=await stat(sourceReal);
   if(copyHash!==sourceHash||before.size!==after.size||before.mtimeMs!==after.mtimeMs||await sha256(sourceReal)!==sourceHash)throw new Error('Source changed or copy checksum mismatch; retained staging for diagnosis');
   // The hardlink is staging -> final COPY, never source -> destination. link fails if final exists.
-  await link(staging,target);
+  try{await publish(staging,target);}
+  catch(error){
+    if(error?.code==='EEXIST'){await unlink(staging);throw error;}
+    // No hard links on this volume (exFAT, some NAS shares): publish the verified staging file with an
+    // exclusive copy instead. Only a file this call created is ever removed.
+    let taken=true;try{await lstat(target);}catch(missing){if(missing.code!=='ENOENT'){await unlink(staging);throw missing;}taken=false;}
+    if(taken){await unlink(staging);throw Object.assign(new Error('Destination collision: existing library file differs'),{code:'EEXIST'});}
+    // Move the verified staging file (Magarr's own copy, never the download) into place. A crash leaves the
+    // staging name or the complete file, never a partial file under the final name.
+    await rename(staging,target);
+    return {source:sourceReal,destination:target,sha256:sourceHash,size:before.size,...inspection,alreadyImported:false};
+  }
   if(!isWithin(root,staging))throw new Error('Unsafe staging cleanup path');
   await unlink(staging);
   return {source:sourceReal,destination:target,sha256:sourceHash,size:before.size,...inspection,alreadyImported:false};
-  }finally{release();}
+  }finally{activeStaging.delete(staging);release();}
 }

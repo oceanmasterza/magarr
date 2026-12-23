@@ -1,6 +1,7 @@
 import {mapSourcePath} from './path-mapping.mjs';
 import {readBoundedResponse} from './bounded-response.mjs';
-import {decideDelugeRemoval,describeDeluge,normalizeDelugePolicy} from './deluge-policy.mjs';
+import {magnetInfo} from './torrent.mjs';
+import {describeDeluge,normalizeDelugePolicy} from './deluge-policy.mjs';
 
 const statusKeys=['hash','name','state','paused','progress','is_seed','is_finished','total_size','total_remaining','total_done','save_path','label','ratio','seeding_time','stop_ratio','stop_at_ratio','remove_at_ratio','eta','download_payload_rate','files','file_progress','message'];
 const hashOk=value=>typeof value==='string'&&/^[a-f0-9]{40}$/i.test(value);
@@ -27,15 +28,15 @@ function hostId(hosts){
 export class DelugeClient {
   constructor({baseUrl='http://127.0.0.1:8112',password='',...policy}={},fetcher=fetch){
     const seed=normalizeDelugePolicy(policy);
-    this.baseUrl=baseUrl.replace(/\/$/,'');this.jsonUrl=jsonUrl(this.baseUrl);this.password=password;this.fetcher=fetcher;this.cookie='';this.loginPending=null;this.rpcId=0;this.daemonReady=false;this.versionOk=false;this.labelReady=false;this._removal=null;
+    this.baseUrl=baseUrl.replace(/\/$/,'');this.jsonUrl=jsonUrl(this.baseUrl);this.password=password;this.fetcher=fetcher;this.cookie='';this.loginPending=null;this.rpcId=0;this.daemonReady=false;this.versionOk=false;this.labelReady=false;
     Object.assign(this,seed);
   }
+  completedRoot(){return this.directory?this.mapSavePath(this.directory):'';}
   mapSavePath(savePath,fallback=[]){
     const own=Array.isArray(this.remoteMappings)?this.remoteMappings:[];
     const extra=Array.isArray(fallback)?fallback.filter(item=>!own.some(mapping=>mapping.remote===item.remote)):[];
     return mapSourcePath(savePath,[...own,...extra]);
   }
-  removalDecision(first,second){const torrent=second&&typeof second==='object'?second:first;if(typeof first==='string'&&torrent?.hash&&torrent.hash.toLowerCase()!==first.toLowerCase())return 'refuse';return decideDelugeRemoval(this,torrent);}
   seedOptions(){return {stop_at_ratio:this.seedRatio!==null,stop_ratio:this.seedRatio===null?0:this.seedRatio,remove_at_ratio:false};}
   assertCall(method,params){
     if(!Array.isArray(params))throw new Error('Deluge operation forbidden by retention policy');
@@ -55,19 +56,15 @@ export class DelugeClient {
     if(method==='label.get_labels'){if(params.length)throw new Error('Deluge label list is read-only');return;}
     if(method==='label.add'){if(params.length!==1||params[0]!=='magarr')throw new Error('Deluge label must stay magarr');return;}
     if(method==='label.set_torrent'){if(params.length!==2||!hashOk(params[0])||params[1]!=='magarr')throw new Error('Deluge label must stay magarr');return;}
-    if(method==='core.add_torrent_file'){
-      const options=params[2],seed=this.seedOptions(),destination=this.directory||'';
-      if(params.length!==3||typeof params[0]!=='string'||params[0].includes('/')||params[0].includes('\\')||typeof params[1]!=='string'||!/^[A-Za-z0-9+/]+={0,2}$/.test(params[1])||!options||typeof options!=='object'||Array.isArray(options))throw new Error('Deluge submission must set the magarr download directory and seed policy');
+    if(method==='core.add_torrent_file'||method==='core.add_torrent_magnet'){
+      const byMagnet=method==='core.add_torrent_magnet',options=params[byMagnet?1:2],seed=this.seedOptions(),destination=this.directory||'';
+      if(byMagnet?params.length!==2||!magnetInfo(params[0])||!options||typeof options!=='object'||Array.isArray(options):params.length!==3||typeof params[0]!=='string'||params[0].includes('/')||params[0].includes('\\')||typeof params[1]!=='string'||!/^[A-Za-z0-9+/]+={0,2}$/.test(params[1])||!options||typeof options!=='object'||Array.isArray(options))throw new Error('Deluge submission must set the magarr download directory and seed policy');
       if(options.add_paused!==false||options.auto_managed!==false||options.move_completed!==false||options.remove_at_ratio!==false||options.stop_at_ratio!==seed.stop_at_ratio||Number(options.stop_ratio)!==seed.stop_ratio||typeof options.download_location!=='string'||!options.download_location||options.download_location.split(/[\\/]/).includes('..')||(destination&&options.download_location!==destination)||Object.keys(options).some(key=>!['download_location','add_paused','auto_managed','move_completed','stop_at_ratio','stop_ratio','remove_at_ratio'].includes(key)))throw new Error('Deluge submission must set the magarr download directory and seed policy');
       return;
     }
     if(method==='core.set_torrent_options'){
       const seed=this.seedOptions(),options=params[1];
       if(params.length!==2||!Array.isArray(params[0])||params[0].length!==1||!hashOk(params[0][0])||!options||options.remove_at_ratio!==false||options.stop_at_ratio!==seed.stop_at_ratio||Number(options.stop_ratio)!==seed.stop_ratio||Object.keys(options).some(key=>!['stop_at_ratio','stop_ratio','remove_at_ratio'].includes(key)))throw new Error('Deluge seed policy must match this client');
-      return;
-    }
-    if(method==='core.remove_torrent'){
-      if(params.length!==2||String(params[0]).toLowerCase()!==this._removal?.hash||params[1]!==true)throw new Error('Deluge removal forbidden until one imported magazine torrent meets its seed goal');
       return;
     }
     throw new Error('Deluge operation forbidden by retention policy');
@@ -100,7 +97,7 @@ export class DelugeClient {
     let payload;try{payload=JSON.parse(text);}catch{throw new Error('Invalid Deluge response');}
     if(!payload||typeof payload!=='object'||Array.isArray(payload)||payload.error){
       const message=String(payload?.error?.message||'');
-      if(retry&&payload?.error?.code===1&&method!=='auth.login'){this.cookie='';await this.login();return this.rpc(method,params,false);}
+      if(retry&&payload?.error?.code===1&&method!=='auth.login'){if((headers.Cookie||'')===this.cookie){this.cookie='';await this.login();}else if(!this.cookie)await this.login();return this.rpc(method,params,false);}
       const error=new Error(method==='auth.login'?'Deluge authentication failed':`Deluge ${method} rejected`);
       error.delugeMessage=message.slice(0,300);
       throw error;
@@ -140,7 +137,9 @@ export class DelugeClient {
     if(method==='auth.login'||method.startsWith('web.')||method==='core.get_enabled_plugins')throw new Error('Deluge operation forbidden by retention policy');
     this.assertCall(method,params);
     await this.ensureSession();
-    const result=await this.rpc(method,params);
+    let result;
+    // A restarted Web UI forgets its daemon connection and answers "Unknown method" without running the call.
+    try{result=await this.rpc(method,params);}catch(error){if(!/Unknown method/i.test(error.delugeMessage||''))throw error;this.daemonReady=false;this.labelReady=false;await this.ensureSession();result=await this.rpc(method,params);}
     if(method==='daemon.get_version'||method==='daemon.info')this.assertVersion(result);
     return result;
   }
@@ -188,7 +187,9 @@ export class DelugeClient {
     for(let attempt=0;attempt<5;attempt++){item=await this.get(hash);if(this.limitsMatch(item))return item;await new Promise(resolve=>setTimeout(resolve,200));}
     throw new Error('Deluge seed policy verification failed');
   }
-  async submit(bytes,{hash,savePath}={}){
+  async submitMagnet(magnet,options={}){if(!magnetInfo(magnet))throw new Error('Invalid magnet link');return this.submit(null,{...options,magnet});}
+  async submit(bytes,{hash,savePath,magnet}={}){
+    if(magnet!==undefined&&magnetInfo(magnet)?.infoHash!==String(hash).toLowerCase())throw new Error('Magnet does not match the job infohash');
     if(!hashOk(hash))throw new Error('Invalid infohash');
     const destination=this.directory||savePath;
     if(typeof destination!=='string'||!destination)throw new Error('Deluge download directory is required');
@@ -199,7 +200,8 @@ export class DelugeClient {
       return {existing:true};
     }
     await this.ensureLabel();
-    const added=await this.request('core.add_torrent_file',[`${id}.torrent`,Buffer.from(bytes).toString('base64'),{download_location:destination,add_paused:false,auto_managed:false,move_completed:false,...this.seedOptions()}]);
+    const addOptions={download_location:destination,add_paused:false,auto_managed:false,move_completed:false,...this.seedOptions()};
+    const added=magnet?await this.request('core.add_torrent_magnet',[magnet,addOptions]):await this.request('core.add_torrent_file',[`${id}.torrent`,Buffer.from(bytes).toString('base64'),addOptions]);
     if(String(added||'').toLowerCase()!==id)throw new Error('Deluge did not acknowledge submission');
     await this.request('label.set_torrent',[id,'magarr']);
     await this.applySeedPolicy(id);
@@ -214,12 +216,5 @@ export class DelugeClient {
   async preserveForever(hash){
     if(this.seedRatio!==null||this.seedTimeMinutes!==null)throw new Error('Client seed policy is not unlimited');
     return this.enforceSeedPolicy(hash);
-  }
-  async removeAfterImport(hash,torrent){
-    const id=String(hash||'').toLowerCase();
-    if(!hashOk(id)||String(torrent?.hash||'').toLowerCase()!==id||decideDelugeRemoval(this,torrent)!=='remove')throw new Error('Torrent removal is not allowed');
-    const previous=this._removal;this._removal={hash:id};
-    try{const removed=await this.request('core.remove_torrent',[id,true]);if(removed!==true)throw new Error('Deluge did not remove the torrent');}
-    finally{this._removal=previous;}
   }
 }

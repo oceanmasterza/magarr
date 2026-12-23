@@ -27,24 +27,33 @@ function publication(id, title, publisher = null, aliases = []) {
     title,
     publisher,
     title_search: [title, ...aliases].join('\n').toLowerCase(),
+    aliases_json: aliases.length ? JSON.stringify(aliases) : null,
     source: 'mainstream',
   };
 }
 
-test('title search is a case-insensitive substring, capped at 50, with the public item shape', () => {
+test('title search is a case-insensitive substring, capped at 200, ranked, with the public item shape', () => {
   const rows = [];
-  for (let index = 1; index <= 60; index += 1) {
+  for (let index = 1; index <= SEARCH_LIMIT + 10; index += 1) {
     rows.push(publication(`flower-${String(index).padStart(2, '0')}`, `Flower ${String(index).padStart(2, '0')}`, index === 1 ? null : 'Example Press'));
   }
   rows.push(publication('percent', '100% Monthly'));
   rows.push(publication('gamer', 'PC Gamer', 'Future', ['Personal Computer Gamer']));
   const found = searchPublications(rows, '  FLOWER ');
   assert.equal(found.query, 'FLOWER');
-  assert.equal(found.total, 60);
+  // The hosted endpoint and this module share one cap; the app asks for up to 500 titles per search.
+  assert.equal(SEARCH_LIMIT, 200);
+  assert.equal(found.total, SEARCH_LIMIT + 10);
   assert.equal(found.items.length, SEARCH_LIMIT);
-  assert.equal(SEARCH_LIMIT, 50);
-  assert.deepEqual(found.items[0], {id: 'flower-01', title: 'Flower 01', publisher: null, source: 'mainstream'});
-  assert.deepEqual(Object.keys(found.items[0]), ['id', 'title', 'publisher', 'source']);
+  assert.deepEqual(found.items[0], {id: 'flower-01', title: 'Flower 01', publisher: null, source: 'mainstream', aliases: []});
+  assert.deepEqual(Object.keys(found.items[0]), ['id', 'title', 'publisher', 'source', 'aliases']);
+  // An exact title outranks titles that start with the words; alias and inner matches follow and fall past the cap here.
+  rows.push(publication('exact', 'Flower'), publication('alias', 'Bloom', null, ['Flower']), publication('inner', 'A Flower Review'));
+  const ranked = searchPublications(rows, 'flower');
+  assert.deepEqual(ranked.items.slice(0, 3).map(item => item.id), ['exact', 'flower-01', 'flower-02']);
+  assert.equal(ranked.items.some(item => item.id === 'inner' || item.id === 'alias'), false);
+  assert.deepEqual(searchPublications(rows, 'bloom').items, [{id: 'alias', title: 'Bloom', publisher: null, source: 'mainstream', aliases: ['Flower']}]);
+  assert.equal(ranked.total, SEARCH_LIMIT + 13);
   assert.equal(searchPublications(rows, 'gamer').items[0].title, 'PC Gamer');
   assert.deepEqual(searchPublications(rows, '%').items.map(item => item.id), ['percent']);
   assert.deepEqual(searchPublications(rows, '   '), {query: '', total: 0, items: []});
@@ -93,7 +102,10 @@ test('mainstream seed searches real titles and publisher supplements stay tied t
   assert.ok(bundle.editions.length >= 6);
   assert.ok(bundle.issues.length >= 219);
   assert.equal(searchPublications(bundle.publications, 'flower').total, 0);
-  assert.deepEqual(searchPublications(bundle.publications, 'gamer').items, [{id: 'pilot-pc-gamer', title: 'PC Gamer', publisher: 'Future', source: 'mainstream'}]);
+  const [gamer, ...others] = searchPublications(bundle.publications, 'gamer').items;
+  assert.deepEqual(others, []);
+  assert.deepEqual({...gamer, aliases: null}, {id: 'pilot-pc-gamer', title: 'PC Gamer', publisher: 'Future', source: 'mainstream', aliases: null});
+  assert.ok(Array.isArray(gamer.aliases) && gamer.aliases.every(alias => typeof alias === 'string'));
   assert.equal(searchPublications(bundle.publications, 'magpi').items[0].title, 'Raspberry Pi Official Magazine');
   assert.equal(searchPublications(bundle.publications, 'linux').items[0].publisher, null);
   const files = {};
@@ -138,7 +150,12 @@ test('mysql credentials are named and absent values stay blocked', async () => {
   const htaccess = await read('../site/catalogue/v1/.htaccess');
   const loader = await read('../scripts/load-mainstream-catalogue.mjs');
   assert.match(php, /INSTR\(title_search, :q\) > 0/);
-  assert.match(php, /LIMIT 50/);
+  // The PHP endpoint applies the same cap, ranking and item shape as searchPublications and searchDatabase.
+  assert.ok(php.includes(`LIMIT ${SEARCH_LIMIT}'`));
+  assert.ok(php.includes(`array_slice($hits, 0, ${SEARCH_LIMIT})`));
+  assert.doesNotMatch(php, /LIMIT 50\b/);
+  assert.match(php, /SELECT id, title, publisher, aliases_json FROM publications/);
+  assert.match(php, /'aliases' => magarr_aliases\(/);
   assert.match(php, /'mainstream'/);
   assert.match(php, /Access-Control-Allow-Origin: \*/);
   assert.doesNotMatch(php, /deploy\.local/);
@@ -148,7 +165,10 @@ test('mysql credentials are named and absent values stay blocked', async () => {
   assert.doesNotMatch(loader, /console\.log\(config\)/);
   const encoded = recordsPhp([{id: 'one', title: 'One', publisher: null, title_search: 'one'}]);
   const payload = Buffer.from(encoded.match(/base64_decode\('([^']+)'\)/)[1], 'base64').toString('utf8');
-  assert.deepEqual(JSON.parse(payload), [{id: 'one', title: 'One', publisher: null, title_search: 'one'}]);
+  // The generated record list carries aliases so the PHP fallback returns the same item shape.
+  assert.deepEqual(JSON.parse(payload), [{id: 'one', title: 'One', publisher: null, title_search: 'one', aliases_json: null}]);
+  const aliased = recordsPhp([{id: 'two', title: 'Two', publisher: 'P', title_search: 'two\nii', aliases_json: '["II"]'}]);
+  assert.deepEqual(JSON.parse(Buffer.from(aliased.match(/base64_decode\('([^']+)'\)/)[1], 'base64').toString('utf8'))[0].aliases_json, '["II"]');
 });
 
 test('catalogue rows reject a broken edition link', () => {

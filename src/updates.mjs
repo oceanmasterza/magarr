@@ -50,7 +50,14 @@ export class UpdateChecker {
  start(){
   if(this.started||!this.publicKey)return;this.started=true;
   const generation=(this.generation||0)+1;this.generation=generation;
-  const run=async()=>{await this.check();if(!this.started||this.generation!==generation)return;this.state.nextCheckAt=new Date(this.clock()+this.intervalMs).toISOString();this.timer=setTimeout(run,this.intervalMs);this.timer.unref();};
+  let failures=0;
+  const run=async()=>{
+   try{await this.check();}catch{/* one failed check must not end the series */}
+   if(!this.started||this.generation!==generation)return;
+   // A computer that starts or wakes before its network is up asks again after an hour, then less often.
+   failures=this.state.status==='unavailable'?failures+1:0;const delay=failures?Math.min(this.intervalMs,3600000*2**(failures-1)):this.intervalMs;
+   this.state.nextCheckAt=new Date(this.clock()+delay).toISOString();this.timer=setTimeout(run,delay);this.timer.unref();
+  };
   void run();
  }
  async stop(){this.started=false;this.generation=(this.generation||0)+1;clearTimeout(this.timer);this.timer=null;this.state.nextCheckAt=null;if(this.pending)await this.pending;}

@@ -3535,6 +3535,119 @@
         ]
       }
     },
+    "/api/v1/jobs/{id}/fail": {
+      "post": {
+        "tags": [
+          "Queue"
+        ],
+        "summary": "Marks one torrent job as failed, blocklists its release and searches again.",
+        "operationId": "post_api_v1_jobs_id_fail",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Response body."
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Job id, 1 to 128 letters, digits, or hyphens.",
+            "schema": {
+              "type": "string",
+              "description": "Job id, 1 to 128 letters, digits, or hyphens.",
+              "example": "job-id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/jobs/{id}/import": {
+      "post": {
+        "tags": [
+          "Queue"
+        ],
+        "summary": "Imports one downloaded file that is waiting for review into the confirmed issue.",
+        "operationId": "post_api_v1_jobs_id_import",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Response body."
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "example": {
+                  "issueId": "issue-id",
+                  "confirmed": true
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Job id, 1 to 128 letters, digits, or hyphens.",
+            "schema": {
+              "type": "string",
+              "description": "Job id, 1 to 128 letters, digits, or hyphens.",
+              "example": "job-id"
+            }
+          }
+        ]
+      }
+    },
     "/api/v1/download-progress": {
       "get": {
         "tags": [
@@ -4036,6 +4149,60 @@
                 "type": "object",
                 "additionalProperties": true,
                 "example": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/manual-import/preview": {
+      "post": {
+        "tags": [
+          "Library"
+        ],
+        "summary": "Inspects a file chosen by hand and returns where it would be copied.",
+        "operationId": "post_api_v1_manual_import_preview",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Response body."
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "example": {
+                  "issueId": "issue-id",
+                  "relativePath": "Magazine folder/issue.pdf"
+                }
               }
             }
           }
@@ -8030,6 +8197,71 @@
         }
       }
     },
+    "/api/v1/direct-downloads/{id}/remove": {
+      "post": {
+        "tags": [
+          "Direct downloads"
+        ],
+        "summary": "Removes one finished, failed or cancelled direct download from the list. Files on disk are kept.",
+        "operationId": "post_api_v1_direct_downloads_id_remove",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Response body."
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "A JSON object is required. Its fields are not read for this action.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Direct download id with the direct- prefix and a 36-character id.",
+            "schema": {
+              "type": "string",
+              "description": "Direct download id with the direct- prefix and a 36-character id.",
+              "example": "direct-00000000-0000-4000-8000-000000000000"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "example": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/irc-downloads": {
       "get": {
         "tags": [
@@ -8162,6 +8394,59 @@
                 "type": "object",
                 "additionalProperties": true,
                 "example": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/irc-downloads/search": {
+      "post": {
+        "tags": [
+          "IRC"
+        ],
+        "summary": "Searches the IRC network for a document.",
+        "operationId": "post_api_v1_irc_downloads_search",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Response body."
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "example": {
+                  "query": "synthetic magazine"
+                }
               }
             }
           }
@@ -10471,7 +10756,7 @@
         "tags": [
           "System"
         ],
-        "summary": "Downloads one secure backup file.",
+        "summary": "Downloads one backup: an encrypted file as it is, a snapshot as a ZIP.",
         "operationId": "get_api_v1_backups_filename",
         "responses": {
           "200": {
@@ -10484,6 +10769,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -10505,10 +10793,60 @@
             "name": "filename",
             "in": "path",
             "required": true,
-            "description": "File name. The route only matches names that start with secure-backup-.",
+            "description": "Backup name as listed by GET /api/v1/backups: a snapshot (backup-<digits>) or an encrypted file (secure-backup-<digits>.magarr).",
             "schema": {
               "type": "string",
-              "description": "File name. The route only matches names that start with secure-backup-.",
+              "description": "Backup name as listed by GET /api/v1/backups: a snapshot (backup-<digits>) or an encrypted file (secure-backup-<digits>.magarr).",
+              "example": "secure-backup-example.bin"
+            }
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Deletes one backup. Nothing outside that backup is removed.",
+        "operationId": "delete_api_v1_backups_filename",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Response body."
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "filename",
+            "in": "path",
+            "required": true,
+            "description": "Backup name as listed by GET /api/v1/backups: a snapshot (backup-<digits>) or an encrypted file (secure-backup-<digits>.magarr).",
+            "schema": {
+              "type": "string",
+              "description": "Backup name as listed by GET /api/v1/backups: a snapshot (backup-<digits>) or an encrypted file (secure-backup-<digits>.magarr).",
               "example": "secure-backup-example.bin"
             }
           }

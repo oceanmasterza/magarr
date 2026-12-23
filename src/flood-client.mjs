@@ -1,6 +1,7 @@
 import {mapSourcePath} from './path-mapping.mjs';
 import {readBoundedResponse} from './bounded-response.mjs';
-import {decideFloodRemoval,describeFlood,directoryMatches,floodGoalTags,floodTagLimits,normalizeFloodPolicy} from './flood-policy.mjs';
+import {magnetInfo} from './torrent.mjs';
+import {describeFlood,directoryMatches,floodGoalTags,floodTagLimits,normalizeFloodPolicy} from './flood-policy.mjs';
 
 const hashOk=value=>typeof value==='string'&&/^[a-f0-9]{40}$/i.test(value);
 const backends=new Set(['Deluge','Neptune','qBittorrent','rTorrent','Transmission']);
@@ -25,21 +26,21 @@ function same(actual,expected){return JSON.stringify(actual)===JSON.stringify(ex
 export class FloodClient {
   constructor({baseUrl='http://127.0.0.1:3000',username='',password='',...policy}={},fetcher=fetch){
     const seed=normalizeFloodPolicy(policy);
-    this.baseUrl=baseUrl.replace(/\/$/,'');this.username=username;this.password=password;this.fetcher=fetcher;this.cookie='';this.versionOk=false;this.backend='';this.tagsSupported=false;this.loginPending=null;this._adding=null;this._policy=null;this._removal=null;
+    this.baseUrl=baseUrl.replace(/\/$/,'');this.username=username;this.password=password;this.fetcher=fetcher;this.cookie='';this.versionOk=false;this.backend='';this.tagsSupported=false;this.loginPending=null;this._adding=null;this._policy=null;
     Object.assign(this,seed);
   }
+  completedRoot(){return this.directory?this.mapSavePath(this.directory):'';}
   mapSavePath(savePath,fallback=[]){
     const own=Array.isArray(this.remoteMappings)?this.remoteMappings:[];
     const extra=Array.isArray(fallback)?fallback.filter(item=>!own.some(mapping=>mapping.remote===item.remote)):[];
     return mapSourcePath(savePath,[...own,...extra]);
   }
-  removalDecision(first,second){const torrent=second&&typeof second==='object'?second:first;if(typeof first==='string'&&torrent?.hash&&torrent.hash.toLowerCase()!==first.toLowerCase())return 'refuse';return decideFloodRemoval(this,torrent);}
   goalTags(existing=[]){
     const kept=[...new Set(existing.filter(tag=>typeof tag==='string'&&tag&&tag.length<=200&&!tag.includes(',')&&!owned(tag)))].sort();
     return [...floodGoalTags(this),...kept];
   }
   addBody(){
-    const body={files:[this._adding.payload],destination:this._adding.directory,isBasePath:false,isCompleted:false,isSequential:false,isInitialSeeding:false,start:true};
+    const body={...(this._adding.magnet?{urls:[this._adding.magnet]}:{files:[this._adding.payload]}),destination:this._adding.directory,isBasePath:false,isCompleted:false,isSequential:false,isInitialSeeding:false,start:true};
     if(this.tagsSupported)body.tags=floodGoalTags(this);
     return body;
   }
@@ -47,17 +48,13 @@ export class FloodClient {
     if(typeof route!=='string'||!route||route.includes('..')||route.startsWith('/'))throw new Error('Flood operation forbidden by retention policy');
     const contents=/^torrents\/([a-f0-9]{40})\/contents$/i.exec(route);
     if(method==='GET'&&body==null&&(route==='client/connection-test'||route==='client/capabilities'||route==='torrents'||contents))return;
-    if(method==='POST'&&route==='torrents/add-files'){
+    if(method==='POST'&&(route==='torrents/add-files'&&!this._adding?.magnet||route==='torrents/add-urls'&&magnetInfo(this._adding?.magnet))){
       if(!this._adding||!same(body,this.addBody()))throw new Error('Flood submission must set the magazine tag, download directory, and seed policy');
       return;
     }
     if(method==='PATCH'&&route==='torrents/tags'){
       const expected={hashes:[this._policy?.hash],tags:this._policy?.tags};
       if(!this.tagsSupported||!this._policy||!same(body,expected))throw new Error('Flood seed policy must match this client');
-      return;
-    }
-    if(method==='POST'&&route==='torrents/delete'){
-      if(!this._removal||!same(body,{hashes:[this._removal.hash],deleteData:true}))throw new Error('Flood removal forbidden until one imported magazine torrent meets its seed goal');
       return;
     }
     throw new Error('Flood operation forbidden by retention policy');
@@ -86,14 +83,15 @@ export class FloodClient {
   }
   async http(route,{method='GET',body}={}){
     await this.ensureAuth();
+    let used='';
     const send=async()=>{
       const headers={Accept:'application/json'};
-      if(this.cookie)headers.Cookie=this.cookie;
+      if(this.cookie)headers.Cookie=used=this.cookie;
       if(body!==undefined)headers['Content-Type']='application/json';
       return this.fetcher(endpoint(this.baseUrl,route),{method,headers,body:body===undefined?undefined:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(30000)});
     };
     let response=await send();
-    if(response.status===401&&method==='GET'){await response.body?.cancel();this.cookie='';await this.ensureAuth();response=await send();}
+    if(response.status===401&&method==='GET'){await response.body?.cancel();if(this.cookie===used)this.cookie='';await this.ensureAuth();response=await send();}
     if(response.status===401)throw new Error('Flood authentication failed');
     if(!response.ok)throw new Error(`Flood ${route} HTTP ${response.status}`);
     const text=response.body?(await readBoundedResponse(response,16*1024*1024)).toString('utf8'):'';
@@ -162,7 +160,7 @@ export class FloodClient {
   async get(hash){if(!hashOk(hash))throw new Error('Invalid infohash');return (await this.listTorrents([hash]))[0]||null;}
   async files(hash){const torrent=await this.get(hash);if(!torrent)throw new Error('Flood torrent is missing');return torrent.files;}
   limitsMatch(item){
-    if(!item||!directoryMatches(this,item))return false;
+    if(!item||this.directory&&!directoryMatches(this,item))return false;
     if(!this.tagsSupported)return true;
     return item.label==='magarr'&&item.magarrRatio===this.seedRatio&&item.magarrMinutes===this.seedTimeMinutes;
   }
@@ -171,7 +169,7 @@ export class FloodClient {
     let item=await this.get(id);
     if(!item)throw new Error('Flood torrent is missing');
     if(this.tagsSupported&&item.label!=='magarr')throw new Error('Flood tag verification failed');
-    if(!directoryMatches(this,item))throw new Error('Flood directory verification failed');
+    if(this.directory&&!directoryMatches(this,item))throw new Error('Flood directory verification failed');
     if(!this.tagsSupported){if(!this.limitsMatch(item))throw new Error('Flood seed policy verification failed');return item;}
     const tags=this.goalTags(item.tags);
     if(this.limitsMatch(item))return item;
@@ -186,7 +184,9 @@ export class FloodClient {
       throw new Error('Flood seed policy verification failed');
     }finally{this._policy=previous;}
   }
-  async submit(bytes,{hash,savePath}={}){
+  async submitMagnet(magnet,options={}){if(!magnetInfo(magnet))throw new Error('Invalid magnet link');return this.submit(null,{...options,magnet});}
+  async submit(bytes,{hash,savePath,magnet}={}){
+    if(magnet!==undefined&&magnetInfo(magnet)?.infoHash!==String(hash).toLowerCase())throw new Error('Magnet does not match the job infohash');
     if(!hashOk(hash))throw new Error('Invalid infohash');
     if(!this.versionOk)await this.probe();
     const destination=this.directory||savePath;
@@ -197,13 +197,13 @@ export class FloodClient {
       if(!directoryMatches({directory:destination},existing))throw new Error('Flood torrent belongs to another directory');
       return {existing:true};
     }
-    const payload=Buffer.from(bytes).toString('base64');
+    const payload=magnet?'magnet':Buffer.from(bytes).toString('base64');
     if(!payload||payload.length>12*1024*1024)throw new Error('Torrent metadata too large');
-    const previous=this._adding;this._adding={directory:destination,payload};
+    const previous=this._adding;this._adding={directory:destination,payload,magnet};
     let added;
-    try{added=await this.request('torrents/add-files',{method:'POST',body:this.addBody()});}
+    try{added=await this.request(magnet?'torrents/add-urls':'torrents/add-files',{method:'POST',body:this.addBody()});}
     finally{this._adding=previous;}
-    if(!Array.isArray(added)||!added.some(item=>String(item).toLowerCase()===id))throw new Error('Flood did not acknowledge submission');
+    if(!magnet&&(!Array.isArray(added)||!added.some(item=>String(item).toLowerCase()===id)))throw new Error('Flood did not acknowledge submission');
     let created=null;
     for(let attempt=0;attempt<8;attempt++){
       created=await this.get(id);
@@ -221,15 +221,5 @@ export class FloodClient {
   async preserveForever(hash){
     if(this.seedRatio!==null||this.seedTimeMinutes!==null)throw new Error('Client seed policy is not unlimited');
     return this.enforceSeedPolicy(hash);
-  }
-  async removeAfterImport(hash,torrent){
-    const id=String(hash||'').toLowerCase();
-    if(!hashOk(id)||String(torrent?.hash||'').toLowerCase()!==id||decideFloodRemoval(this,torrent)!=='remove')throw new Error('Torrent removal is not allowed');
-    const current=await this.get(id);
-    if(!current||!this.limitsMatch(current)||decideFloodRemoval(this,current)!=='remove')throw new Error('Torrent removal is not allowed');
-    const previous=this._removal;this._removal={hash:id.toUpperCase()};
-    try{await this.request('torrents/delete',{method:'POST',body:{hashes:[id.toUpperCase()],deleteData:true}});}
-    finally{this._removal=previous;}
-    if(await this.get(id))throw new Error('Flood did not remove the torrent');
   }
 }

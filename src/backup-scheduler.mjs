@@ -36,14 +36,14 @@ export class BackupScheduler{
   if(this.clock()<this.nextAttempt)return {status:'skipped'};
   try{
    const {effective}=await this.uiSettings.get();if(!effective.backupIntervalDays)return {status:'skipped'};
-   const {items}=await this.uiSettings.backups(),latest=Math.max(0,...items.map(i=>Date.parse(i.createdAt)||0));
+   const {items}=await this.uiSettings.backups(),latest=Math.max(0,...items.map(i=>Date.parse(i.createdAt)||0).filter(at=>at<=this.clock()+day));
    if(this.clock()-latest<effective.backupIntervalDays*day)return {status:'skipped'};
    await this.uiSettings.backup();
    await pruneBackups(path.join(this.uiSettings.root,'runtime','backups'),effective.backupRetentionDays,this.clock());
    this.lastError=null;return {status:'succeeded'};
   }catch{this.lastError='Automatic backup failed; check disk space and permissions.';this.nextAttempt=this.clock()+3600000;return {status:'failed'};}
  }
- start(){this.timer=setInterval(()=>this.tick(),60000);this.timer.unref();void this.tick();}
+ start(){const run=()=>this.tick().catch(()=>{});this.timer=setInterval(run,60000);this.timer.unref();run();}
  async stop(){clearInterval(this.timer);if(this.pending)await this.pending;}
 }
 

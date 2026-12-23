@@ -1,6 +1,8 @@
 import {validateCustomFormats,matchCustomFormats} from './custom-formats.mjs';
 export const defaultProfile=Object.freeze({schemaVersion:1,id:'magazine-pdf',name:'Magazine PDF',formats:['pdf'],minBytes:1048576,maxBytes:268435456,preferredTerms:['truepdf','retail'],rejectedTerms:[],minimumScore:0,upgradeCutoff:30,allowUpgrades:true});
-export function validateProfile(profile) {
+export function validateProfile(profile) {checkProfile(profile);return structuredClone(profile);}
+// The checks alone: scoring runs them for every release and does not need the copy.
+function checkProfile(profile) {
   const keys=Object.keys(defaultProfile);
   if(!profile||typeof profile!=='object'||Object.keys(profile).some(k=>!keys.includes(k)&&!['customFormats','formatOrder','formatCutoff','minimumUpgradeScore','formatGroups'].includes(k))||keys.some(k=>!Object.hasOwn(profile,k)))throw new Error('Invalid quality profile fields');
   validateCustomFormats(profile.customFormats);
@@ -21,18 +23,19 @@ export function validateProfile(profile) {
   if(!Number.isSafeInteger(profile.minBytes)||!Number.isSafeInteger(profile.maxBytes)||profile.minBytes<0||profile.maxBytes<profile.minBytes||profile.maxBytes>2147483648)throw new Error('Invalid size limits');
   for(const key of ['preferredTerms','rejectedTerms'])if(!Array.isArray(profile[key])||profile[key].length>50||profile[key].some(t=>typeof t!=='string'||!t.trim()||t.length>100))throw new Error('Invalid quality terms');
   if(!Number.isInteger(profile.minimumScore)||profile.minimumScore<0||profile.minimumScore>1000||!Number.isInteger(profile.upgradeCutoff)||profile.upgradeCutoff<profile.minimumScore||profile.upgradeCutoff>1000||typeof profile.allowUpgrades!=='boolean')throw new Error('Invalid quality cutoffs');
-  return structuredClone(profile);
 }
 const normalize=text=>String(text||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 export function maximumPreferenceScore(profile){
-  validateProfile(profile);
+  checkProfile(profile);
   return new Set(profile.preferredTerms.map(normalize).filter(Boolean)).size*10+(profile.customFormats||[]).reduce((total,f)=>total+Math.max(0,f.score),0);
 }
 const hasTerm=(title,term)=>` ${title} `.includes(` ${normalize(term)} `);
 export function evaluateQuality(release,profile=defaultProfile) {
-  validateProfile(profile);
+  checkProfile(profile);
   const title=normalize(release.title),reasons=[];
-  const formats=['pdf','epub','cbz','cbr'].filter(f=>hasTerm(title,f)||(f==='pdf'&&hasTerm(title,'truepdf')));
+  const named=['pdf','epub','cbz','cbr'].filter(f=>hasTerm(title,f)||(f==='pdf'&&hasTerm(title,'truepdf')));
+  // Scene magazine names ("...HYBRID.MAGAZINE.eBook-GROUP") are PDFs and seldom say so. The downloaded file is still inspected.
+  const formats=named.length||!/\b(?:hybrid|retail) magazine\b|\bmagazine ebook\b/.test(title)?named:['pdf'];
   const format=formats.length===1?formats[0]:null;
   let eligible=true,review=false,score=0;
   if(formats.length!==1){review=true;reasons.push(formats.length?'conflicting-formats':'format-unverified');}
@@ -49,16 +52,16 @@ export function evaluateQuality(release,profile=defaultProfile) {
 // Explicit order is lowest to highest. Legacy profiles intentionally have no
 // relative format preference, even if their formats array has a particular order.
 export function formatPreferenceRank(format,profile=defaultProfile){if(!profile.formats.includes(format))return null;if(!profile.formatOrder)return 0;let rank=0;const visited=new Set();for(const item of profile.formatOrder){if(visited.has(item))continue;const group=profile.formatGroups?.find(g=>g.includes(item))||[item];if(group.includes(format))return rank;for(const member of group)visited.add(member);rank++;}return null;}
-export function compareQualityPreferences(left,right,profile=defaultProfile){validateProfile(profile);const a=formatPreferenceRank(left.format,profile),b=formatPreferenceRank(right.format,profile);if(profile.formatOrder&&a!==b)return (a??-1)-(b??-1);return (Number.isFinite(left.score)?left.score:-Infinity)-(Number.isFinite(right.score)?right.score:-Infinity);}
+export function compareQualityPreferences(left,right,profile=defaultProfile){checkProfile(profile);const a=formatPreferenceRank(left.format,profile),b=formatPreferenceRank(right.format,profile);if(profile.formatOrder&&a!==b)return (a??-1)-(b??-1);return (Number.isFinite(left.score)?left.score:-Infinity)-(Number.isFinite(right.score)?right.score:-Infinity);}
 export function qualityCutoffStatus(existing,profile=defaultProfile){
- validateProfile(profile);const rank=formatPreferenceRank(existing.format,profile),cutoffRank=profile.formatOrder?formatPreferenceRank(profile.formatCutoff,profile):0;
+ checkProfile(profile);const rank=formatPreferenceRank(existing.format,profile),cutoffRank=profile.formatOrder?formatPreferenceRank(profile.formatCutoff,profile):0;
  const formatMet=profile.formatOrder?(rank===null?null:rank>=cutoffRank):true,scoreMet=Number.isFinite(existing.score)?existing.score>=profile.upgradeCutoff:null;
  return {formatMet,scoreMet,met:formatMet===null||scoreMet===null?null:formatMet&&scoreMet,formatRank:rank,formatCutoffRank:cutoffRank,scoreCutoff:profile.upgradeCutoff};
 }
 // Preference only: callers must separately establish issue identity, eligibility
 // and payload verification. This is also used before downloading a release.
 export function preferenceUpgradeDecision(candidate,existing,profile=defaultProfile){
- validateProfile(profile);const result=(allowed,reason)=>({allowed,reason});
+ checkProfile(profile);const result=(allowed,reason)=>({allowed,reason});
  if(!profile.allowUpgrades)return result(false,'upgrades-disabled');
  if(!Number.isFinite(candidate.score)||!Number.isFinite(existing.score))return result(false,'quality-score-missing');
  if(candidate.eligible===false||candidate.review===true||candidate.format&&!profile.formats.includes(candidate.format)||candidate.score<profile.minimumScore)return result(false,'candidate-quality-unresolved');
@@ -74,7 +77,7 @@ export function preferenceUpgradeDecision(candidate,existing,profile=defaultProf
  return result(true,'quality-score-improvement');
 }
 export function upgradeDecision(candidate,existing,profile=defaultProfile) {
-  validateProfile(profile);
+  checkProfile(profile);
   const retained={torrentAction:'retain',sourceAction:'retain',existingLibraryAction:'retain',importMode:'copy'};
   const result=(action,reason)=>({action,reason,...retained});
   if(!candidate.issueId||candidate.issueId!==existing.issueId)return result('review','issue-identity-mismatch');

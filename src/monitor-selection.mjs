@@ -1,11 +1,14 @@
 export const monitorModes=['all','future','missing','existing','latest','first','none'];
+// A forecast issue is an estimated cover period nobody has verified. It can be wanted and searched for,
+// and is never reported as verified.
+export const monitorableIssueStatuses=['publisher-verified','user-verified','forecast'];
 export const monitorIssueKinds=['regular','special','supplement','combined'];
 export function normalizeMonitorIssueKinds(value=['regular']){if(!Array.isArray(value)||!value.length||value.length>4||new Set(value).size!==value.length||value.some(kind=>!monitorIssueKinds.includes(kind)))throw Error('Invalid monitor issue kinds');return monitorIssueKinds.filter(kind=>value.includes(kind));}
 export function selectMonitoredIssues(parent,issues,jobs=[]){
- const kinds=normalizeMonitorIssueKinds(parent.issueKinds),eligible=issues.filter(i=>i.document.editionId===parent.editionId&&['publisher-verified','user-verified'].includes(i.document.status)&&kinds.includes(i.document.kind));
+ const kinds=normalizeMonitorIssueKinds(parent.issueKinds),eligible=issues.filter(i=>i.document.editionId===parent.editionId&&monitorableIssueStatuses.includes(i.document.status)&&kinds.includes(i.document.kind));
  const owned=new Set(jobs.filter(j=>j.state==='imported').map(j=>j.issueId));
  if(parent.mode==='none')return [];
- if(parent.mode==='future')return eligible.filter(i=>!parent.baselineIds.includes(i.id)).map(i=>i.id);
+ if(parent.mode==='future'){const baseline=new Set(parent.baselineIds);return eligible.filter(i=>!baseline.has(i.id)).map(i=>i.id);}
  if(parent.mode==='missing')return eligible.filter(i=>!owned.has(i.id)).map(i=>i.id);
  if(parent.mode==='existing')return eligible.filter(i=>owned.has(i.id)).map(i=>i.id);
  if(['latest','first'].includes(parent.mode)){
@@ -32,6 +35,6 @@ export function selectMonitoredIssues(parent,issues,jobs=[]){
 }
 export function monitorSelectionDiagnostics(parent,issues,selectedIssueIds){
  if(!['first','latest'].includes(parent.mode))return null;
- const kinds=normalizeMonitorIssueKinds(parent.issueKinds),eligible=issues.filter(i=>i.document.editionId===parent.editionId&&['publisher-verified','user-verified'].includes(i.document.status)&&kinds.includes(i.document.kind)),dated=eligible.filter(i=>/^\d{4}(?:-\d{2}){1,2}$/.test(i.document.coverDate||''));
+ const kinds=normalizeMonitorIssueKinds(parent.issueKinds),eligible=issues.filter(i=>i.document.editionId===parent.editionId&&monitorableIssueStatuses.includes(i.document.status)&&kinds.includes(i.document.kind)),dated=eligible.filter(i=>/^\d{4}(?:-\d{2}){1,2}$/.test(i.document.coverDate||''));
  return {scope:dated.length?'known-cover-periods':'consistent-issue-numbers',excludedUndated:dated.length?eligible.length-dated.length:0,selectionUncertain:eligible.length>0&&!selectedIssueIds.length,notice:dated.length?'Selects among known cover periods only; undated issues are excluded. Overlapping periods do not establish first/latest order.':'Without dates, selection requires complete consistent numbering within one volume; ties are not resolved arbitrarily.'};
 }

@@ -34,14 +34,20 @@ export class AcquisitionService {
       if(options.automatic&&this.search.delayPolicy&&!this.search.delayPolicy.evaluate(candidate,quality).ready)throw Object.assign(Error('Automatic download delay pending'),{status:409,code:'download_delay_pending'});
       const plan=inspectionOnly?{}:planAcquisition(this.jobs.all(),match.issueId,candidate.release,profile,options),existing=plan.existing;
       if(existing)return {id:existing.id,issueId:existing.issueId,state:existing.state,existing:true};
-      const bytes=await this.client.fetchTorrent(candidate.release),metadata=inspectTorrent(bytes);
-      if(metadata.files.length!==1||!supportedDocument(metadata.files[0].name)||documentFormat(metadata.files[0].name)!==quality.format||metadata.totalSize<profile.minBytes||metadata.totalSize>profile.maxBytes)throw new Error('Invalid torrent payload; single document matching the selected format required');
+      // A magnet-only release has no file list before download: check the indexer's size and let the client fetch the metadata.
+      const fetched=await this.client.fetchTorrent(candidate.release),magnet=Buffer.isBuffer(fetched)?null:fetched,bytes=magnet?null:fetched,metadata=magnet?{infoHash:String(magnet?.infoHash),name:candidate.release.title,files:[],totalSize:candidate.release.size??null,private:false,magnet:true}:inspectTorrent(bytes);
+      if(magnet){if(typeof magnet.magnet!=='string'||!/^[a-f0-9]{40}$/.test(metadata.infoHash)||typeof this.qbit.submitMagnet!=='function'||Number.isSafeInteger(candidate.release.size)&&(candidate.release.size<profile.minBytes||candidate.release.size>profile.maxBytes))throw new Error('Invalid magnet release; size outside the selected profile or magnet unsupported');}
+      else if(metadata.files.length!==1||!supportedDocument(metadata.files[0].name)||documentFormat(metadata.files[0].name)!==quality.format||metadata.totalSize<profile.minBytes||metadata.totalSize>profile.maxBytes)throw new Error('Invalid torrent payload; single document matching the selected format required');
       const old=this.jobs.get(metadata.infoHash);
-      if(old){if(!inspectionOnly&&old.issueId!==match.issueId)throw new Error('Invalid torrent issue conflict');return {id:old.id,issueId:old.issueId,state:old.state,existing:true};}
+      // A release the user marked failed stays refused by infohash until its block is removed. A job that
+      // failed for a passing reason, such as an unreachable client, may be grabbed again.
+      const blocks=this.search.blocklist,byHash=typeof blocks?.hasInfoHash==='function';
+      if(byHash&&blocks.hasInfoHash(metadata.infoHash)||old?.state==='failed'&&old.failure?.manual===true&&!(byHash&&old.failure.infoHashBlocked===true))throw Object.assign(new Error('Release is blocklisted'),{status:409,code:'release_blocklisted'});
+      if(old&&old.state!=='failed'){if(!inspectionOnly&&old.issueId!==match.issueId)throw new Error('Invalid torrent issue conflict');return {id:old.id,issueId:old.issueId,state:old.state,existing:true};}
       const runtime=path.join(this.root,'runtime'),downloadRoot=this.downloadRoot,libraryRoot=this.rootFolders?await this.rootFolders.resolveIssue(match.issueId,this.search.metadata):this.libraryRoot;await mkdir(runtime,{recursive:true});await mkdir(downloadRoot,{recursive:true});
-      const torrentPath=path.join(runtime,metadata.infoHash+'.torrent');
-      try{await writeFile(torrentPath,bytes,{flag:'wx'});}catch(error){if(error.code!=='EEXIST')throw error;if(inspectTorrent(await readFile(torrentPath)).infoHash!==metadata.infoHash)throw new Error('Invalid cached torrent');}
-      const job={id:metadata.infoHash,issueId:match.issueId,protocol:'torrent',state:'prepared',title:candidate.release.title,indexerId:candidate.release.indexerId,metadata,torrentPath,downloadRoot,libraryRoot,createdAt:new Date().toISOString()};
+      const torrentPath=magnet?null:path.join(runtime,metadata.infoHash+'.torrent');
+      if(!magnet)try{await writeFile(torrentPath,bytes,{flag:'wx'});}catch(error){if(error.code!=='EEXIST')throw error;if(inspectTorrent(await readFile(torrentPath)).infoHash!==metadata.infoHash)throw new Error('Invalid cached torrent');}
+      const job={id:metadata.infoHash,issueId:match.issueId,protocol:'torrent',state:'prepared',title:candidate.release.title,releaseTitle:candidate.release.title,releaseSize:Number.isSafeInteger(candidate.release.size)&&candidate.release.size>0?candidate.release.size:null,indexerId:candidate.release.indexerId,metadata,torrentPath,downloadRoot,libraryRoot,createdAt:new Date().toISOString()};
       job.qualityProfile=structuredClone(profile);
       if(inspectionOnly)job.inspectionOnly=true;
       if(plan.upgrade)job.upgrade=plan.upgrade;
@@ -50,7 +56,7 @@ export class AcquisitionService {
       this.jobs.save(job,inspectionOnly?'Explicit inspection-only download; no catalogue identity or automatic import authorized':candidate.review?'Explicit user release mapping recorded; release prepared':'Reviewed release prepared');
       job.state='submitting';this.jobs.save(job,'Submission intent persisted before client call');
       try{
-        await this.qbit.submit(bytes,{hash:job.id,savePath:downloadRoot});
+        if(magnet)await this.qbit.submitMagnet(magnet.magnet,{hash:job.id,savePath:downloadRoot});else await this.qbit.submit(bytes,{hash:job.id,savePath:downloadRoot});
         const current=await this.qbit.get(job.id);
         if(current){if(typeof this.qbit.enforceSeedPolicy==='function')await this.qbit.enforceSeedPolicy(job.id);else await this.qbit.preserveForever(job.id);job.state='downloading';this.jobs.save(job,'Torrent present; placement and seed policy verified');}
       }catch{

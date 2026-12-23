@@ -9,6 +9,7 @@ export function createTorrentRouter({registry,jobs}){
  const client=hash=>registry.forJob(torrentJob(jobs,hash));
  return {
   submit(bytes,options={}){return client(options.hash).submit(bytes,options);},
+  submitMagnet(magnet,options={}){return client(options.hash).submitMagnet(magnet,options);},
   get(hash){return client(hash).get(hash);},
   files(hash){return client(hash).files(hash);},
   preserveForever(hash){return client(hash).preserveForever(hash);},

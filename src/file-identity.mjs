@@ -65,27 +65,34 @@ function issueNumber(text) {
   return String(Number(match[1]));
 }
 
-function phrases(issue) {
-  return [issue?.publicationTitle, ...(issue?.aliases || [])].filter(value => typeof value === 'string' && normalize(value).length >= 2);
-}
-
-function publicationIdFor(text, issues) {
-  const normalized = normalize(text);
-  let bestLength = 0;
-  let ids = [];
+// Every issue of a magazine repeats its titles, so each title is prepared once instead of once per issue.
+function titlesOf(issues) {
+  const titles = new Map();
   for (const issue of issues) {
-    for (const phrase of phrases(issue)) {
-      const alias = normalize(phrase);
-      const atStart = normalized === alias || normalized.startsWith(`${alias} `);
-      const inside = normalized.includes(` ${alias} `) || normalized.endsWith(` ${alias}`);
-      if (!atStart && !inside) continue;
-      if (alias.length > bestLength) {
-        bestLength = alias.length;
-        ids = [issue.publicationId];
-      } else if (alias.length === bestLength && !ids.includes(issue.publicationId)) ids.push(issue.publicationId);
+    for (const phrase of [issue?.publicationTitle, ...(issue?.aliases || [])]) {
+      if (typeof phrase !== 'string') continue;
+      if (!titles.has(phrase)) titles.set(phrase, {alias: normalize(phrase), publicationIds: new Set()});
+      titles.get(phrase).publicationIds.add(issue.publicationId);
     }
   }
-  return ids.length === 1 ? ids[0] : null;
+  return [...titles.values()].filter(title => title.alias.length >= 2);
+}
+
+function publicationIdFor(text, titles) {
+  const normalized = normalize(text);
+  let bestLength = 0;
+  let ids = new Set();
+  for (const {alias, publicationIds} of titles) {
+    if (alias.length < bestLength || !normalized.includes(alias)) continue;
+    const atStart = normalized === alias || normalized.startsWith(`${alias} `);
+    const inside = normalized.includes(` ${alias} `) || normalized.endsWith(` ${alias}`);
+    if (!atStart && !inside) continue;
+    if (alias.length > bestLength) {
+      bestLength = alias.length;
+      ids = new Set(publicationIds);
+    } else for (const id of publicationIds) ids.add(id);
+  }
+  return ids.size === 1 ? [...ids][0] : null;
 }
 
 function sameDate(parsed, issue) {
@@ -96,8 +103,7 @@ function withinMonth(parsed, issue) {
   return Boolean(parsed?.precision === 'day' && issue?.datePrecision === 'month' && issue.coverDate && parsed.value?.startsWith(`${issue.coverDate}-`));
 }
 
-function sameNumber(text, issue) {
-  const number = issueNumber(text);
+function sameNumber(number, issue) {
   if (!number || issue?.number == null || issue.number === '') return false;
   return number === String(Number(issue.number));
 }
@@ -121,20 +127,17 @@ export function extractFileSignals({name = '', text = '', pages = null} = {}) {
   };
 }
 
-function signalsFor(issue, file, filenamePublication, metadataPublication) {
+function signalsFor(issue, file, {filenamePublication, metadataPublication, filenameDate, metadataDate, filenameNumber, metadataNumber}) {
   const signals = [];
   const isbn = digitsOf(issue.isbn);
   if (isbn && file.isbns.includes(isbn)) signals.push('isbn');
   const issn = issue.issn || issue.issnL;
-  const filenameDate = parseCoverDate(file.name);
-  const metadataDate = parseCoverDate([file.title, file.subject, file.keywords].filter(Boolean).join(' '));
-  const metadataText = [file.title, file.subject, file.keywords].filter(Boolean).join(' ');
   if (issn && file.issns.includes(issn) && (sameDate(filenameDate, issue) || sameDate(metadataDate, issue))) signals.push('issn-date');
-  if (issn && file.issns.includes(issn) && (sameNumber(file.name, issue) || sameNumber(metadataText, issue))) signals.push('issn-number');
+  if (issn && file.issns.includes(issn) && (sameNumber(filenameNumber, issue) || sameNumber(metadataNumber, issue))) signals.push('issn-number');
   if (filenamePublication === issue.publicationId && sameDate(filenameDate, issue)) signals.push('filename-date');
-  if (filenamePublication === issue.publicationId && sameNumber(file.name, issue)) signals.push('filename-number');
+  if (filenamePublication === issue.publicationId && sameNumber(filenameNumber, issue)) signals.push('filename-number');
   if (metadataPublication === issue.publicationId && sameDate(metadataDate, issue)) signals.push('metadata-date');
-  if (metadataPublication === issue.publicationId && sameNumber(metadataText, issue)) signals.push('metadata-number');
+  if (metadataPublication === issue.publicationId && sameNumber(metadataNumber, issue)) signals.push('metadata-number');
   if (filenamePublication === issue.publicationId && withinMonth(filenameDate, issue)) signals.push('date-within-month');
   const candidate = filenamePublication === issue.publicationId || metadataPublication === issue.publicationId || signals.includes('isbn') || signals.some(signal => signal.startsWith('issn-'));
   if (candidate && Number.isInteger(issue.pages) && Number.isInteger(file.pages)) signals.push(issue.pages === file.pages ? 'pages' : 'pages-conflict');
@@ -163,10 +166,18 @@ export function identifyFile({name = '', text = '', pages = null, issues = []} =
     return {decision: 'review', issueId: null, reasons: ['pack-requires-review'], signals: [], file};
   }
   const list = Array.isArray(issues) ? issues : [];
-  const filenamePublication = publicationIdFor(file.name, list);
-  const metadataPublication = publicationIdFor([file.title, file.subject, file.keywords].filter(Boolean).join(' '), list);
+  const titles = titlesOf(list);
+  const metadataText = [file.title, file.subject, file.keywords].filter(Boolean).join(' ');
+  const named = {
+    filenamePublication: publicationIdFor(file.name, titles),
+    metadataPublication: publicationIdFor(metadataText, titles),
+    filenameDate: parseCoverDate(file.name),
+    metadataDate: parseCoverDate(metadataText),
+    filenameNumber: issueNumber(file.name),
+    metadataNumber: issueNumber(metadataText),
+  };
   const scored = list.map(issue => {
-    const signals = signalsFor(issue, file, filenamePublication, metadataPublication);
+    const signals = signalsFor(issue, file, named);
     return {issue, signals, strength: strength(signals)};
   }).filter(item => item.strength > 0 || item.signals.includes('pages-conflict') || item.signals.includes('title-conflict'));
   const conflicting = scored.filter(item => item.signals.includes('pages-conflict') || item.signals.includes('title-conflict'));

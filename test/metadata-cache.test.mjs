@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,rm,readFile,mkdir,symlink} from 'node:fs/promises';
+import {mkdtemp,rm,readFile,writeFile,readdir,mkdir,symlink} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {MetadataCache} from '../src/metadata-cache.mjs';
@@ -14,3 +14,25 @@ test('Google pages cache per credential and archive volume IDs without raw key p
 test('discovery uses persistent source cache across instances and short negative expiry',async()=>{let now=1000,calls=0;const cache=new MetadataCache({clock:()=>now});const html='<script id="__NUXT_DATA__">'+JSON.stringify([{titles:1,specialIssues:1,regularIssues:1},[]])+'</script>';const options={metadataCache:cache,clock:()=>now,record:{settings:{enabledGoogleBooks:false}},fetcher:async()=>{calls++;return new Response(html);}};try{cache.save({expectedRevision:0,settings:{negativeTtlMinutes:1}});const first=new PublicationDiscovery(options);await first.search({query:'magazine'});await new PublicationDiscovery(options).search({query:'magazine'});assert.equal(calls,1);now+=61000;await first.search({query:'magazine'});assert.equal(calls,2);}finally{cache.close();}});
 test('local UI rate limits do not persist as provider quota cooldowns',async()=>{const cache=new MetadataCache();try{await assert.rejects(cache.wrap('p','x',async()=>{throw Object.assign(Error('local limit'),{status:429,quota:false});}));assert.equal(cache.status().cooldowns.length,0);}finally{cache.close();}});
 test('cache refuses a linked runtime parent before opening SQLite',async()=>{const directory=await mkdtemp(path.join(os.tmpdir(),'magarr-cache-link-'));try{const target=path.join(directory,'target'),link=path.join(directory,'runtime');await mkdir(target);await symlink(target,link,process.platform==='win32'?'junction':'dir');assert.throws(()=>new MetadataCache({filename:path.join(link,'metadata.sqlite')}),/linked_metadata_cache/);}finally{await rm(directory,{recursive:true,force:true});}});
+
+test('a damaged cache is set aside and rebuilt, at start and while running',async()=>{
+ const directory=await mkdtemp(path.join(os.tmpdir(),'magarr-cache-')),filename=path.join(directory,'metadata-cache.sqlite'),lines=[];let cache;
+ try{
+  await writeFile(filename,'this is not a database, it lost its first page in a power cut');cache=new MetadataCache({filename,log:line=>lines.push(line)});
+  assert.equal(await cache.wrap('p','key',async()=>({items:[1]})).then(value=>value.items[0]),1);assert.equal(cache.get('p','key').items[0],1);
+  assert.equal(lines.length,1);assert.doesNotMatch(lines[0],/[\\/]/);assert.equal((await readdir(directory)).filter(name=>/\.damaged-\d+$/.test(name)).length,1);
+  const prepare=cache.db.prepare.bind(cache.db);let broken=true;cache.db.prepare=sql=>{if(broken){broken=false;throw Object.assign(Error('database disk image is malformed'),{code:'ERR_SQLITE_ERROR',errcode:11});}return prepare(sql);};
+  assert.equal(cache.get('p','key'),undefined);assert.equal(lines.length,2);cache.put('p','key',{items:[2]});assert.equal(cache.get('p','key').items[0],2);
+ }finally{cache?.close();await rm(directory,{recursive:true,force:true});}
+});
+test('a cache that cannot be written still returns the fetched answer',async()=>{
+ const cache=new MetadataCache(),prepare=cache.db.prepare.bind(cache.db);
+ cache.db.prepare=sql=>{if(/^(INSERT|DELETE|UPDATE)/.test(sql))throw Object.assign(Error('database or disk is full'),{code:'ERR_SQLITE_ERROR',errcode:13});return prepare(sql);};
+ assert.deepEqual(await cache.wrap('p','key',async()=>({items:[1]})),{items:[1]});assert.equal(cache.pending.size,0);cache.db.prepare=prepare;cache.close();
+});
+test('the cache stays within its size, giving up the answers that expire first',()=>{
+ let now=1;const cache=new MetadataCache({clock:()=>now,maxBytes:2*1024*1024});
+ try{cache.put('p','lasting',{items:[1]},{permanent:true});for(let i=0;i<200;i++){now+=61000;cache.put('p','k'+i,{body:'z'.repeat(50000)});}
+  const {n}=cache.db.prepare('SELECT count(*) AS n FROM metadata_entries').get();assert.ok(n<50,'entries '+n);assert.ok(cache.get('p','k199'));assert.equal(cache.get('p','k0'),undefined);assert.ok(cache.get('p','lasting'));}
+ finally{cache.close();}
+});

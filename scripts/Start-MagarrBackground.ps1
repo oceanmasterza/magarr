@@ -1,4 +1,4 @@
-param([string]$PdfInfo)
+param([string]$PdfInfo,[ValidateRange(0,600)][int]$ServiceWaitSeconds=90)
 $ErrorActionPreference='Stop'
 $applicationRoot=Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'Background-Process.ps1')
@@ -8,11 +8,29 @@ if(!(Test-MagarrSamePath $launchRoot $applicationRoot)){
     exit 0
 }
 $service=Get-MagarrInstalledService $applicationRoot
-if($service -and ($service.Status -eq 'Running' -or $service.Status -eq 'StartPending')){Write-Output 'Magarr is already running as a Windows service.';exit 0}
 # Radarr runs as the logged-in user, which is what can read a user rclone mount.
 # A stopped Magarr service stays installed. This process does not register or start it.
 $running=Get-MagarrBackgroundProcess $applicationRoot
-if($running){Write-Output ('Magarr background process is already running (PID '+$running.Id+').');exit 0}
+$state=Get-MagarrServiceStartState $service
+$decision=Get-MagarrUserStartDecision $state.Status $state.StartMode $state.ExitCode ([bool]$running)
+if($decision -eq 'wait'){
+    # At sign-in Windows may not have started the automatic service yet. A user copy
+    # started now would hold the runtime lock and the service would fail when it starts.
+    $deadline=[DateTime]::UtcNow.AddSeconds($ServiceWaitSeconds)
+    while($decision -eq 'wait' -and [DateTime]::UtcNow -lt $deadline){
+        Start-Sleep -Milliseconds 1000
+        $service.Refresh()
+        $state=Get-MagarrServiceStartState $service
+        $decision=Get-MagarrUserStartDecision $state.Status $state.StartMode $state.ExitCode ([bool]$running)
+    }
+    if($decision -eq 'wait'){
+        if($state.Status -eq 'StopPending'){throw 'The Magarr service is still stopping. No second copy was started.'}
+        Write-Output 'The Magarr service has not started. Running Magarr as the signed-in user for this session. The service was not changed.'
+        $decision='user'
+    }
+}
+if($decision -eq 'service'){Write-Output 'Magarr is already running as a Windows service.';exit 0}
+if($decision -eq 'background'){Write-Output ('Magarr background process is already running (PID '+$running.Id+').');exit 0}
 Assert-MagarrInstallTarget $applicationRoot Magarr 8786
 Set-Location -LiteralPath $applicationRoot
 $node=Join-Path $applicationRoot 'runtime/service-node/node.exe'
@@ -31,13 +49,19 @@ $stamp=[guid]::NewGuid().ToString('N')
 $stdout=Join-Path $applicationRoot ('runtime/background-'+$stamp+'.stdout.log')
 $stderr=Join-Path $applicationRoot ('runtime/background-'+$stamp+'.stderr.log')
 $process=Start-Process -FilePath $node -ArgumentList ('"'+$scriptPath+'"') -WorkingDirectory $applicationRoot -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+# Windows PowerShell reports ExitCode only for a process whose handle was opened while it ran.
+$null=$process.Handle
 $record=[ordered]@{owner='Magarr-background-v1';processId=$process.Id;startedAt=$process.StartTime.ToUniversalTime().ToString('o');executable=$node;script=$scriptPath;port=$port;urlBase=$urlBase;stdout=$stdout;stderr=$stderr}
 $record | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $applicationRoot 'runtime/background-process.json') -Encoding utf8
 $ready=$false
 for($attempt=0;$attempt -lt 40;$attempt++){
     Start-Sleep -Milliseconds 250
     $process.Refresh()
-    if($process.HasExited){throw "Magarr exited during startup. Inspect $stderr. No download client was stopped."}
+    if($process.HasExited){
+        # 76 is instanceOwnedExitCode in src/instance-lock.mjs: another Magarr process owns this folder.
+        if($process.ExitCode -eq 76){Write-Output 'Magarr is already running for this folder. No second copy was started and nothing was stopped.';exit 0}
+        throw "Magarr exited during startup. Inspect $stderr. No download client was stopped."
+    }
     if((Get-Content -LiteralPath $stdout -Raw) -match 'Magarr API listening' -and (Test-MagarrReady $applicationRoot $port $urlBase)){$ready=$true;break}
 }
 if(!$ready){throw 'Magarr has not reported readiness. Its process and logs are retained; use Stop-MagarrBackground.ps1 if needed.'}

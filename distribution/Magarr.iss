@@ -34,6 +34,7 @@ UsePreviousSetupType=no
 UsePreviousGroup=no
 
 [Files]
+Source: "QuietTasks.ps1"; DestDir: "{tmp}"; Flags: deleteafterinstall
 Source: "{#PayloadDir}\scripts\Setup-Package.ps1"; Flags: dontcopy
 Source: "{#PayloadDir}\scripts\Background-Process.ps1"; Flags: dontcopy
 Source: "{#PayloadDir}\*"; DestDir: "{tmp}\magarr-payload"; Flags: recursesubdirs createallsubdirs deleteafterinstall
@@ -42,14 +43,19 @@ Source: "{#PayloadDir}\*"; DestDir: "{tmp}\magarr-payload"; Flags: recursesubdir
 Name: "service"; Description: "Run Magarr as a Windows Service (recommended)"; GroupDescription: "How Magarr runs:"; Flags: checkedonce
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: checkedonce
 Name: "launchui"; Description: "Open Magarr in your browser when setup finishes"; GroupDescription: "When setup finishes:"; Flags: checkedonce
-Name: "telegram"; Description: "Install Telegram support (downloads a private Python runtime - can take several minutes)"; GroupDescription: "Optional features:"; Flags: unchecked
+Name: "telegram"; Description: "Install Telegram runtime (enable the plugin later in Settings > Plugins)"; GroupDescription: "Optional features:"; Flags: unchecked
 
 [Icons]
 Name: "{group}\Magarr"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\scripts\Open-Magarr.ps1"" -AlsoTray"; WorkingDir: "{app}"; IconFilename: "{app}\assets\magarr.ico"; IconIndex: 0; Comment: "Open Magarr in your browser"
 Name: "{commondesktop}\Magarr"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\scripts\Open-Magarr.ps1"" -AlsoTray"; WorkingDir: "{app}"; Tasks: desktopicon; IconFilename: "{app}\assets\magarr.ico"; IconIndex: 0; Comment: "Open Magarr in your browser"
 Name: "{group}\Magarr Tray"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\scripts\Start-MagarrTray.ps1"""; WorkingDir: "{app}"; IconFilename: "{app}\assets\magarr.ico"; IconIndex: 0; Comment: "Magarr tray icon. Click opens Magarr in the browser"
-Name: "{commonstartup}\Magarr"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\scripts\Start-MagarrTray.ps1"""; WorkingDir: "{app}"; IconFilename: "{app}\assets\magarr.ico"; IconIndex: 0; Comment: "Magarr tray icon. Click opens Magarr in the browser"
+Name: "{commonstartup}\Magarr"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\scripts\Start-MagarrTray.ps1"""; WorkingDir: "{app}"; IconFilename: "{app}\assets\magarr.ico"; IconIndex: 0; Comment: "Magarr tray icon. Click opens Magarr in the browser"; Check: not ServiceOwnsMagarr
 Name: "{group}\Uninstall Magarr"; Filename: "{uninstallexe}"; IconFilename: "{app}\assets\magarr.ico"; IconIndex: 0
+
+[InstallDelete]
+; Sonarr installs either the Windows service or a Startup shortcut, never both.
+; With the service, an earlier Startup entry is removed so sign-in cannot start a second copy.
+Type: files; Name: "{commonstartup}\Magarr.lnk"; Check: ServiceOwnsMagarr
 
 [Run]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\scripts\Open-Magarr.ps1"" -AlsoTray"; Description: "Open Magarr in your browser"; Flags: nowait postinstall skipifsilent; Tasks: launchui; Check: ShouldOpenMagarr
@@ -469,6 +475,15 @@ begin
   Result := Trim(String(LineAnsi));
 end;
 
+function ServiceOwnsMagarr: Boolean;
+begin
+  { One owner per installation. The service task, or a Magarr service that is
+    already registered and that Setup keeps, starts Magarr at boot. In that case
+    no Startup shortcut is created. The Start menu entries still open the UI and tray. }
+  Result := WizardIsTaskSelected('service') or
+    RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\Magarr');
+end;
+
 function ShouldOpenMagarr: Boolean;
 begin
   Result := SetupExitCode = 0;
@@ -488,6 +503,7 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Started: DWORD;
+  QuietExitCode: Integer;
   Detail: String;
 begin
   if CurStep <> ssPostInstall then Exit;
@@ -519,7 +535,13 @@ begin
     SetupProcessRunning := False;
     SetupProgressPage.Hide;
   end;
-  if SetupExitCode = 0 then EnsureAddRemoveRegistration;
+  if SetupExitCode = 0 then begin
+    EnsureAddRemoveRegistration;
+    if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+      '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ExpandConstant('{tmp}\QuietTasks.ps1') + '"',
+      '', SW_HIDE, ewWaitUntilTerminated, QuietExitCode) or (QuietExitCode <> 0) then
+      Log('Could not configure windowless startup for optional scheduled tasks.');
+  end;
   Detail := ReadSetupSidecar('.notice');
   if Detail <> '' then
     SuppressibleMsgBox(Detail, mbInformation, MB_OK, IDOK);

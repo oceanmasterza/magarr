@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { TextIndex } from './text-index.mjs';
 
 const tiers = new Set(['current', 'historic']);
 const precisions = new Set(['unknown', 'year', 'month', 'day']);
@@ -106,6 +107,13 @@ function tokens(value) {
   return String(value || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
 }
 
+// The title's words between single spaces, so " word " finds a whole word. Most titles are plain ASCII,
+// which needs no decomposition.
+function wordLine(title) {
+  if (typeof title === 'string' && /^[\x00-\x7f]*$/.test(title)) return ` ${title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;
+  return ` ${tokens(title).join(' ')} `;
+}
+
 function queryWords(query) {
   if (typeof query !== 'string') return null;
   const words = tokens(query);
@@ -186,6 +194,8 @@ function issueRow(record) {
 }
 
 function transact(db, fn) {
+  // Part of a larger write: the caller commits or rolls back.
+  if (db.isTransaction) return fn();
   db.exec('BEGIN IMMEDIATE');
   try {
     fn();
@@ -262,16 +272,18 @@ export class MagazineCatalogue {
     const limit = Number.isInteger(options) ? options : options?.limit;
     const substring = !Number.isInteger(options) && options?.substring === true;
     const cap = Number.isInteger(limit) && limit >= 1 && limit <= 1000 ? limit : 25;
-    const matches = [];
-    for (const row of this.db.prepare('SELECT * FROM catalogue_titles ORDER BY updated_at DESC, id ASC').all()) {
-      const parts = tokens(row.title);
-      const found = new Set(parts);
-      const ok = substring ? words.every(word => parts.join(' ').includes(word)) : words.every(word => found.has(word));
-      if (!ok) continue;
-      matches.push(titleFromRow(row));
-      if (matches.length === cap) break;
-    }
-    return matches;
+
+    const wanted = (substring ? words : words.map(word => ` ${word} `)).sort((a, b) => b.length - a.length);
+    this.titleIndex ??= new TextIndex(this.db, {
+      table: 'catalogue_titles',
+      all: 'SELECT rowid AS row, title FROM catalogue_titles ORDER BY updated_at DESC, id ASC',
+      one: 'SELECT rowid AS row, title FROM catalogue_titles WHERE rowid=?',
+      lines: row => [wordLine(row.title)],
+      entry: row => row.row,
+    });
+    const {ordered, fresh} = this.titleIndex.select([{column: 0, needle: wanted[0], accept: line => wanted.every(word => line(0).includes(word))}], {limit: cap});
+    this.titleRows ??= this.db.prepare('SELECT * FROM catalogue_titles WHERE rowid IN (SELECT value FROM json_each(?)) ORDER BY updated_at DESC, id ASC LIMIT ?');
+    return this.titleRows.all(JSON.stringify([...ordered, ...fresh]), cap).map(titleFromRow);
   }
 
   titleByIssn(issn) {

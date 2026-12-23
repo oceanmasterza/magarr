@@ -37,8 +37,8 @@ export function normalizeAria2Policy(input={}){
   if(seedRatio!==null)formatAria2Ratio(seedRatio);
   if(seedTimeMinutes!==null)formatAria2Minutes(seedTimeMinutes);
   if(input.removeCompleted!==undefined&&typeof input.removeCompleted!=='boolean')throw fail('invalid_seed_policy');
-  const removeCompleted=input.removeCompleted===true;
-  if(removeCompleted&&seedRatio===null&&seedTimeMinutes===null)throw fail('seed_goal_required');
+  // Retention: Magarr never removes a torrent or its data, so a stored removeCompleted is ignored.
+  const removeCompleted=false;
   let remoteMappings=input.remoteMappings??[];
   try{remoteMappings=validateMappings(remoteMappings);}catch{throw fail('invalid_remote_mapping');}
   return {directory,seedRatio,seedTimeMinutes,removeCompleted,remoteMappings:structuredClone(remoteMappings)};
@@ -84,13 +84,3 @@ export function directoryMatches(policy,download){
   return !!wanted&&!!actual&&wanted===actual;
 }
 
-export function decideAria2Removal(policy,download){
-  if(!policy?.removeCompleted)return 'retain';
-  if(!download||typeof download!=='object')return 'wait';
-  if(!directoryMatches(policy,download))return 'refuse';
-  if(!(Number(download.progress)===1&&Number(download.amount_left)===0))return 'wait';
-  if(['warning','downloading','queued','unknown'].includes(download.activity))return 'wait';
-  const torrent=typeof download.hash==='string'&&/^[a-f0-9]{40}$/i.test(download.hash);
-  if(torrent&&!download.seeding)return 'wait';
-  return aria2GoalsMet(download)?'remove':'wait';
-}

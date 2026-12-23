@@ -11,6 +11,7 @@ export function renderReleaseResults(host,data,{indexers=[],renderActions=()=>{}
  const reset=el('button','Reset filters and sorting');reset.type='button';controls.append(reset);const count=el('p');count.setAttribute('role','status');
  panel.append(controls,count);
  for(const [flag,message]of [['partialFailure','Some indexers failed. Only responding indexers are represented.'],['limited','The result limit was reached. Narrow your search.'],['sourcePolicyExcluded','Your indexer policies excluded all selected sources.']])if(data[flag])panel.append(el('p',message));
+ for(const source of Array.isArray(data.sources)?data.sources:[])if(source&&source.status&&source.status!=='responded')panel.append(el('p',(source.name||(source.id?'Indexer '+source.id:'Indexer'))+': '+source.status+(source.code?' ('+source.code+')':'')));
  if(data.invalidResults)panel.append(el('p',data.invalidResults+' malformed provider results were excluded.'));
  const table=el('table');table.className='arr-table';const head=el('thead'),heading=el('tr'),body=el('tbody');head.append(heading);table.append(head,body);panel.append(table);host.replaceChildren(panel);
  let sortKey=null,descending=false;
@@ -22,5 +23,6 @@ export function renderReleaseResults(host,data,{indexers=[],renderActions=()=>{}
   if(sortKey){const getter=columns.find(c=>c[0]===sortKey)[2];visible=visible.map((item,index)=>({item,index})).sort((a,b)=>{const x=getter(a.item),y=getter(b.item);if(x===null||x===undefined)return y===null||y===undefined?a.index-b.index:1;if(y===null||y===undefined)return -1;const compared=typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),undefined,{numeric:true});return (descending?-compared:compared)||a.index-b.index;}).map(row=>row.item);}
   for(const [key,th]of headings)th.setAttribute('aria-sort',key===sortKey?(descending?'descending':'ascending'):'none');body.replaceChildren(...visible.map(item=>rows.get(item)));count.textContent=items.length?visible.length?visible.length+' of '+items.length+' releases':'All '+items.length+' releases are hidden by the applied filters.':'No matching releases returned.';
  }
- text.oninput=draw;for(const node of [pack,format])node.onchange=draw;reset.onclick=()=>{text.value='';for(const node of [pack,format])node.value='';sortKey=null;descending=false;draw();};draw();return {panel,refresh:draw};
+ // With nothing returned there is nothing to filter or sort: show the sentence only, not an empty table.
+ table.hidden=controls.hidden=!items.length;text.oninput=draw;for(const node of [pack,format])node.onchange=draw;reset.onclick=()=>{text.value='';for(const node of [pack,format])node.value='';sortKey=null;descending=false;draw();};draw();return {panel,refresh:draw};
 }

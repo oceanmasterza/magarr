@@ -29,12 +29,14 @@ export async function resolveDownload(value,{request,pixeldrainKey='',signal}={}
  if(source.provider==='mega')throw failure('mega_transfer_adapter_required');
  if(source.provider!=='mediafire')return {...source,headers:source.provider==='pixeldrain'&&pixeldrainKey?{Authorization:'Bearer '+pixeldrainKey}:{}};
  const response=await request(source.url,{signal,maxBytes:2*1024*1024});
- if(response.statusCode!==200){response.destroy();throw failure('host_page_unavailable');}
+ if(response.statusCode!==200){response.destroy();throw failure([404,410].includes(response.statusCode)?'host_file_not_found':response.statusCode===429?'host_rate_limited':'host_page_unavailable');}
  let text='',bytes=0;for await(const part of response){bytes+=part.length;if(bytes>2*1024*1024){response.destroy();throw failure('host_page_too_large');}text+=part.toString('utf8');}
  const tags=text.match(/<a\b[^>]*>/gi)||[];
  const tag=tags.find(value=>/\bid\s*=\s*["']downloadButton["']/i.test(value));
- const target=tag?.match(/\bhref\s*=\s*["']([^"']+)["']/i)?.[1]?.replace(/&amp;/g,'&');
- if(!target)throw failure('host_requires_browser_review');
+ // Some MediaFire pages leave href inert and carry the same address Base64-encoded; it still has to pass the host check below.
+ const scrambled=tag?.match(/\bdata-scrambled-url\s*=\s*["']([A-Za-z0-9+\/=]+)["']/i)?.[1];
+ const target=scrambled?Buffer.from(scrambled,'base64').toString('utf8'):tag?.match(/\bhref\s*=\s*["']([^"']+)["']/i)?.[1]?.replace(/&amp;/g,'&');
+ if(!target||!/^https:\/\//i.test(target))throw failure('host_requires_browser_review');
  const url=directUrl(target);
  if(!/^download[a-zA-Z0-9-]*\.mediafire\.com$/.test(url.hostname))throw failure('unexpected_host_download');
  return {...source,url:url.href,headers:{}};

@@ -2,6 +2,8 @@ assessment/private/
 assessment/upstream/
 downloads/
 telegram-downloads/
+relay-downloads/
+irc-downloads/
 library/
 *.user
 __pycache__/

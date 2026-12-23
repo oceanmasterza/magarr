@@ -1,3 +1,10 @@
+import {validIssn} from './magazine-identity.mjs';
+function reviewedIssn(value){
+ if(!value)return {};
+ const issn=String(value).trim().toUpperCase();
+ if(!validIssn(issn)||issn==='0000-0000')throw fail('Invalid ISSN');
+ return {issn};
+}
 import {randomUUID} from 'node:crypto';
 const fail=message=>Object.assign(Error(message),{status:400,code:message});
 function text(value,label,max=200){if(typeof value!=='string'||!value.trim()||value.trim().length>max)throw fail('Invalid '+label);return value.trim();}
@@ -9,7 +16,7 @@ export function addPublication(metadata,input){
  let evidence='Created through Add New';if(input.source){const source=text(input.source,'source URL',2000);let url;try{url=new URL(source);}catch{throw fail('Invalid source URL');}if(url.protocol!=='https:'||url.username||url.password)throw fail('Invalid source URL');evidence='User reviewed magazine discovery source: '+url.href;}
  const publicationId='publication-'+randomUUID(),editionId='edition-'+randomUUID();
  const aliases=input.aliases??[];if(!Array.isArray(aliases)||aliases.length>30||aliases.some(a=>typeof a!=='string'||!a.trim()||a.length>200))throw fail('Invalid aliases');
- metadata.insertBatch([{kind:'publication',id:publicationId,document:{title,aliases:aliases.map(a=>a.trim()),publisher:input.publisher?text(input.publisher,'publisher'):null,status:'local-created'}},{kind:'edition',id:editionId,document:{publicationId,label,language,market:input.market?text(input.market,'market',20):null,status:'local-created'}}],{provider:'local-user',record:evidence,retrievedAt:new Date().toISOString()});
+ metadata.insertBatch([{kind:'publication',id:publicationId,document:{title,aliases:aliases.map(a=>a.trim()),publisher:input.publisher?text(input.publisher,'publisher'):null,status:'local-created'}},{kind:'edition',id:editionId,document:{publicationId,label,language,...reviewedIssn(input.issn),market:input.market?text(input.market,'market',20):null,status:'local-created'}}],{provider:'local-user',record:evidence,retrievedAt:new Date().toISOString()});
  return {publicationId,editionId};
 }
 export function addIssue(metadata,input){
@@ -27,5 +34,5 @@ export function addEdition(metadata,input){
  if(!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(language))throw fail('Invalid language code');
  const market=input.market?text(input.market,'market',20):null;
  if(metadata.list('edition').some(e=>e.document.publicationId===publicationId&&e.document.label.toLowerCase()===label.toLowerCase()))throw Object.assign(Error('Edition already exists'),{status:409,code:'Edition already exists'});
- const id='edition-'+randomUUID();metadata.insertBatch([{kind:'edition',id,document:{publicationId,label,language,market,status:'local-created'}}],{provider:'local-user',record:'Created through publication details',retrievedAt:new Date().toISOString()});return metadata.get('edition',id);
+ const id='edition-'+randomUUID();metadata.insertBatch([{kind:'edition',id,document:{publicationId,label,language,...reviewedIssn(input.issn),market,status:'local-created'}}],{provider:'local-user',record:'Created through publication details',retrievedAt:new Date().toISOString()});return metadata.get('edition',id);
 }

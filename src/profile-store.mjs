@@ -2,14 +2,18 @@ import {DatabaseSync} from 'node:sqlite';
 import {defaultProfile,validateProfile} from './quality.mjs';
 import {initializeSettingsSchema} from './settings-schema.mjs';
 import {validateCustomFormats} from './custom-formats.mjs';
+import {RowCache,copyJson,parseDocument} from './row-cache.mjs';
 export class ProfileStore {
   constructor(filename){
     this.db=new DatabaseSync(filename);
     initializeSettingsSchema(this.db,'profiles');
     this.db.exec('CREATE TABLE IF NOT EXISTS custom_format_library(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL,document TEXT NOT NULL)');
     this.db.prepare('INSERT OR IGNORE INTO profiles VALUES(?,?,?)').run(defaultProfile.id,1,JSON.stringify(defaultProfile));
+    this.cache=new RowCache(this.db,{table:'profiles',key:'id',decode:row=>({revision:row.revision,document:parseDocument(row.document)})});
   }
-  list(){return this.db.prepare('SELECT * FROM profiles ORDER BY id').all().map(row=>({revision:row.revision,document:JSON.parse(row.document)}));}
+  // A damaged profile is left out, so work that uses the other profiles continues. Its revision is a separate
+  // column, so save() still refuses to replace it as if it were new.
+  list(){return this.cache.entries().map(entry=>copyJson(entry.value));}
   formatLibrary(){const row=this.db.prepare('SELECT revision,document FROM custom_format_library WHERE id=1').get();return row?{revision:row.revision,items:JSON.parse(row.document)}:{revision:0,items:[]};}
   saveFormatLibrary({items,expectedRevision}){
     if(!Array.isArray(items)||items.some(item=>!item||Object.keys(item).some(key=>!['id','name','mode','conditions'].includes(key))))throw Error('Invalid shared formats');

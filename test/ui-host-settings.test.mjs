@@ -12,7 +12,7 @@ test('URL base scopes assets, authenticated APIs and cookies while escaping the 
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const base='http://127.0.0.1:'+server.address().port;
  try{
   const redirect=await fetch(base+'/',{redirect:'manual'});assert.equal(redirect.status,308);assert.equal(redirect.headers.get('location'),'/apps/magarr/');
-  const html=await (await fetch(base+'/apps/magarr/')).text();assert.ok(html.includes('src="/apps/magarr/app.js"'));assert.ok(html.includes('content="Home &quot;&lt;script&gt;&quot;"'));assert.equal((await fetch(base+'/apps/magarr/app.js')).status,200);
+  const html=await (await fetch(base+'/apps/magarr/')).text();const script=/src="(\/apps\/magarr\/v-[\w-]+\/app\.js)"/.exec(html)[1];assert.equal((await fetch(base+script)).status,200);assert.ok(html.includes('content="Home &quot;&lt;script&gt;&quot;"'));assert.equal((await fetch(base+'/apps/magarr/app.js')).status,200);
   assert.equal((await fetch(base+'/api/v1/status',{headers:{Authorization:'Bearer '+token}})).status,404);
   assert.equal((await fetch(base+'/apps/magarr/api/v1/status')).status,401);
   const result=await fetch(base+'/apps/magarr/api/v1/session',{method:'POST',headers:{Authorization:'Bearer '+token}});assert.equal(result.status,200);assert.match(result.headers.get('set-cookie'),/Path=\/apps\/magarr\/api\/v1/);

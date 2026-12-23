@@ -48,3 +48,14 @@ export function inspectTorrent(bytes) {
   if (!Number.isSafeInteger(totalSize)) throw new Error('Invalid total torrent size');
   return { infoHash: createHash('sha1').update(infoSlice).digest('hex'), name, files, totalSize, private: info.private === 1 };
 }
+
+// Reads the infohash from a magnet link: 40 hex characters or 32 base32 characters.
+export function magnetInfo(uri) {
+  if (typeof uri !== 'string' || uri.length > 16384 || !/^magnet:\?/i.test(uri) || /[\s\x00-\x1f\x7f]/.test(uri)) return null;
+  const value = uri.match(/[?&]xt=urn:btih:([A-Za-z0-9]+)(?=&|$)/)?.[1];
+  if (!value) return null;
+  if (/^[a-fA-F0-9]{40}$/.test(value)) return { magnet: uri, infoHash: value.toLowerCase() };
+  if (!/^[A-Za-z2-7]{32}$/.test(value)) return null;
+  let bits = ''; for (const char of value.toUpperCase()) bits += 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(char).toString(2).padStart(5, '0');
+  return { magnet: uri, infoHash: Buffer.from(bits.match(/.{8}/g).map(byte => Number.parseInt(byte, 2))).toString('hex') };
+}

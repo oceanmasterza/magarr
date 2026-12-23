@@ -1,7 +1,12 @@
 param(
-    [string]$SourcePng = (Join-Path $PSScriptRoot '..\web\magarr-icon.png')
+    [string]$SourcePng
 )
 $ErrorActionPreference = 'Stop'
+if (!$SourcePng) {
+    # The website keeps the full-size artwork. The web client ships a small copy, which is all a source package has.
+    $SourcePng = Join-Path $PSScriptRoot '..\site\img\magarr-icon.png'
+    if (!(Test-Path -LiteralPath $SourcePng)) { $SourcePng = Join-Path $PSScriptRoot '..\web\magarr-icon.png' }
+}
 Add-Type -AssemblyName System.Drawing
 
 function Set-U16([byte[]]$Buffer, [int]$Index, [uint16]$Value) {

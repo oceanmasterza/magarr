@@ -26,7 +26,7 @@ test('concurrent stale writes fail atomically and do not produce history',()=>{
   const s=seeded();try {
     s.override('issue','magpi-137',{number:'137A'},source,1);
     assert.throws(()=>s.override('issue','magpi-137',{number:'137B'},source,1),/revision conflict/);
-    assert.equal(s.get('issue','magpi-137').document.number,'137A');assert.equal(s.changes().length,4);
+    assert.equal(s.get('issue','magpi-137').document.number,'137A');assert.equal(s.changes().length,4);assert.deepEqual(s.changes(0,2,true),s.changes().slice(-2));
   }finally{s.close();}
 });
 test('metadata rejects orphan identities, invented precision, invalid days and unsupported fields',()=>{

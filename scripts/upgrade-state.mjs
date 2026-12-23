@@ -12,7 +12,7 @@ async function realDirectory(dir){
 }
 const runtimeExists=await realDirectory(runtime);
 if(!await realDirectory(state))throw Error('Upgrade state directory is missing');
-const release=runtimeExists?acquireInstanceLock(path.join(runtime,'instance.sqlite')):()=>{};
+const release=runtimeExists?acquireInstanceLock(path.join(runtime,'instance.sqlite'),{owner:{mode:'upgrade'}}):()=>{};
 try{
  if(action==='backup'){
   const name='state-backup-'+randomUUID(),destination=path.join(state,name);

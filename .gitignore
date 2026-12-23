@@ -15,6 +15,7 @@ _temp/
 runtime/
 tmp/
 output/
+config/metadata-server.json
 .magarr-installer/
 
 node_modules/

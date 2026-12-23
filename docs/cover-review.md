@@ -1,6 +1,6 @@
 # Reviewing uncertain PDF imports
 
-Open Library Import and expand Cover OCR and vision server. Test the connection before enabling automatic analysis. When enabled, the bulk scan requests suggestions for unresolved PDFs. Reviewed content matches remain selected. You can also use Read front cover with AI on an individual row.
+Open Library Import and expand Cover reading. Test the connection before enabling automatic analysis. When enabled, the bulk scan requests suggestions for unresolved PDFs. Reviewed content matches remain selected. You can also use Read front cover with AI on an individual row.
 
 The local GPU integration sends a rendered first page to the configured OCR and vision workers. The PDF stays on its source drive. Magarr checks the text layer of up to 300 pages locally for publication statements and printed ISSNs. Scans without a text layer can have less evidence. The optional Windows barcode helper examines a separate 2,000-pixel first-page image for a serial EAN-13. Ordinary retail codes and ISBNs are excluded.
 
@@ -18,7 +18,7 @@ The optional Windows barcode reader uses a separate Python environment at runtim
 
 ## Magazine identity database
 
-Open **Library Import → Cover OCR and vision server → Magazine identity database**. A blank search lists your confirmations. Find other records by title, publisher, masthead text or ISSN, with or without the hyphen. Results are limited to 50 at a time.
+Open **Library Import → Cover reading → Magazine identity database**. A blank search lists your confirmations. Find other records by title, publisher, masthead text or ISSN, with or without the hyphen. Results are limited to 50 at a time.
 
 Use **Remember a magazine identity** in the database panel or below a cover result to enter the canonical title, edition, publisher, aliases, distinctive masthead text and any confirmed ISSNs. Separate aliases with semicolons and identifiers with commas. Keep print and digital editions separate. Check the confirmation box and save. Rerun recognition to use the new information. To correct a saved identity, remove your record and save the corrected details. This does not change publication metadata or import any files.
 

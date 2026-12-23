@@ -16,7 +16,7 @@ import {MagazineAdd} from '../src/magazine-add.mjs';
 import {MagazineAddWorkflow} from '../src/magazine-add-workflow.mjs';
 import {createCachedMetadataFetch} from '../src/cached-metadata-fetch.mjs';
 import {MetadataCache,remoteMetadataTtlHours} from '../src/metadata-cache.mjs';
-import {AddTitleSearch} from '../src/add-title-search.mjs';import {TitleDatabase} from '../src/mainstream-database.mjs';
+import {AddTitleSearch} from '../src/add-title-search.mjs';import {TitleDatabase} from '../src/mainstream-database.mjs';import {MetadataClient} from '../src/metadata-client.mjs';import {CoverCheck} from '../src/cover-check.mjs';
 import {editionCompletion} from '../src/metadata-completion.mjs';
 import {MagazineIdentity} from '../src/magazine-identity.mjs';
 import {MagazineMetadata} from '../src/magazine-metadata.mjs';
@@ -156,7 +156,9 @@ const monitorWorker=new MonitorWorker({failedPolicy:settings,store:monitors,meta
 const rss=new RssSync({failedPolicy:settings,monitors,metadata,profiles,jobs,search,acquisition});
 const manualImporter=new ManualImporter({rootFolders,metadata,jobs,downloadRoot:settings.downloadRoot,libraryRoot:settings.libraryRoot,pdfinfo:settings.pdfinfo,rarInspector:settings.rarInspector,minimumFreeSpaceMiB:importSpaceMiB,metadataSidecars:settings.metadataSidecars,namingTemplate:settings.namingTemplate,sourceMappings:settings.sourceMappings,extraFiles:settings.extraFiles});
 const directDownloads=await DirectDownloads.fromRoot({root:applicationRoot,jobs,metadata,importer:manualImporter,inspect:file=>inspectDocument(file,settings.pdfinfo,settings.rarInspector),downloadRoot:settings.downloadRoot});
-const coverRecognition=await CoverRecognition.fromRoot({root:applicationRoot,metadata,manualImporter,pdfinfo:settings.pdfinfo});
+const metadataServer=await MetadataClient.fromRoot(applicationRoot);
+const coverRecognition=await CoverRecognition.fromRoot({root:applicationRoot,metadata,manualImporter,pdfinfo:settings.pdfinfo,server:metadataServer});
+const coverCheck=new CoverCheck({jobs,metadata,coverRecognition});
 const ircDownloads=await IrcDownloads.fromRoot({root:applicationRoot,jobs,metadata,importer:manualImporter,inspect:file=>inspectDocument(file,settings.pdfinfo,settings.rarInspector),downloadRoot:settings.downloadRoot});
 const relayDownloads=await RelayDownloads.fromRoot({root:applicationRoot,jobs,metadata,importer:manualImporter,inspect:file=>inspectDocument(file,settings.pdfinfo,settings.rarInspector),downloadRoot:settings.downloadRoot});
 manualImporter.registerSourceRoot(path.join(applicationRoot,'relay-downloads'));
@@ -178,7 +180,7 @@ const tags=new TagStore(metadata);
 const plugins=await createPlugins(applicationRoot,{relay:relayDownloads,telegram});
 // The title database shipped with the app answers title searches in about a millisecond; without it the ingest file beside the catalogue is scanned.
 const shippedTitles=TitleDatabase.shipped(applicationRoot);
-const addTitleSearch=new AddTitleSearch({titleDatabase:shippedTitles.available()?shippedTitles:undefined,catalogue:catalogueService.catalogue,readMainstream:()=>readFile(path.join(applicationRoot,'site/catalogue/mainstream-v1.json'),'utf8'),metadata,publicationDiscovery,magazineIdentity,discoveryProviders,search,telegram,metadataCache});
+const addTitleSearch=new AddTitleSearch({metadataServer,titleDatabase:shippedTitles.available()?shippedTitles:undefined,catalogue:catalogueService.catalogue,readMainstream:()=>readFile(path.join(applicationRoot,'site/catalogue/mainstream-v1.json'),'utf8'),metadata,publicationDiscovery,magazineIdentity,discoveryProviders,search,telegram,metadataCache});
 Object.defineProperty(addTitleSearch,'telegram',{get:()=>plugins.enabled('telegram')?telegram:null});
 const magazineAdd=new MagazineAdd({tags,discovery:addTitleSearch,retailDiscovery:publicationDiscovery,publicationIssues,magazineIdentity,metadata,profiles,rootFolders,libraryRoot:settings.libraryRoot});
 const magazineAddWorkflow=await MagazineAddWorkflow.fromRoot(applicationRoot,{tags,covers,drafts:magazineAdd,metadata,monitors,profiles,jobs,magazineMetadata,rootFolders});
@@ -189,7 +191,7 @@ const acquisitionHistory=new AcquisitionHistory({jobs,metadata});
 const libraryReorganize=new LibraryReorganize({jobs,metadata,rootFolders,namingTemplate:settings.namingTemplate,minimumFreeSpaceMiB:importSpaceMiB});
 rootFolders.libraryReorganize=libraryReorganize;
 const packs=new PackAcquisition({search,jobs,client,downloadClients,qbit:routedQbit,metadata,rootFolders,downloadRoot:settings.downloadRoot,libraryRoot:settings.libraryRoot,inspect:file=>inspectDocument(file,settings.pdfinfo,settings.rarInspector),sourceMappings:settings.sourceMappings,minimumFreeSpaceMiB:importSpaceMiB,namingTemplate:settings.namingTemplate,metadataSidecars:settings.metadataSidecars,extraFiles:settings.extraFiles});
-const apiOptions={plugins,coverRecognition,packs,downloadClients,sourcePolicy,libraryReorganize,acquisitionHistory,taskCommands,downloadProgress,rootFolders,magazineAdd,magazineAddWorkflow,metadata,jobs,profiles,search,acquisition,monitors,manualImporter,publisherRefresh,connectionCheck,telegram,connect,rss,importLists,systemLog,libraryScan,delayProfiles,outboundProxy,metadataReconciliation,discoveryProviders,catalogueService,publicationDiscovery,addTitleSearch,publicationIssues,magazineIdentity,magazineMetadata,metadataCache,directDownloads,directFeeds,ircDownloads,relayDownloads,opds,updates,passwordAuth,shutdown:stop,restart,sessions,settings,uiSettings,covers,token,tokenStore};
+const apiOptions={metadataServer,plugins,coverRecognition,packs,downloadClients,sourcePolicy,libraryReorganize,acquisitionHistory,taskCommands,downloadProgress,rootFolders,magazineAdd,magazineAddWorkflow,metadata,jobs,profiles,search,acquisition,monitors,manualImporter,publisherRefresh,connectionCheck,telegram,connect,rss,importLists,systemLog,libraryScan,delayProfiles,outboundProxy,metadataReconciliation,discoveryProviders,catalogueService,publicationDiscovery,addTitleSearch,publicationIssues,magazineIdentity,magazineMetadata,metadataCache,directDownloads,directFeeds,ircDownloads,relayDownloads,opds,updates,passwordAuth,shutdown:stop,restart,sessions,settings,uiSettings,covers,token,tokenStore};
 const server=createApi(apiOptions),secureServer=settings.sslEnabled?createApi({...apiOptions,tlsOptions:await loadTlsOptions(settings)}):null;
 const worker=new TorrentWorker({jobs,metadata,monitors,qbit:routedQbit,pdfinfo:settings.pdfinfo,rarInspector:settings.rarInspector,minimumFreeSpaceMiB:importSpaceMiB,metadataSidecars:settings.metadataSidecars,namingTemplate:settings.namingTemplate,sourceMappings:settings.sourceMappings,extraFiles:settings.extraFiles});
 const sab={queue:async()=>new SabClient(await connections.sab()).queue(),history:async()=>new SabClient(await connections.sab()).history()};
@@ -200,6 +202,7 @@ taskCommands.instrument(rss,'tick',{id:'rss-sync',name:'RSS synchronization',int
  taskCommands.instrument(updates,'check',{id:'check-updates',name:'Check for updates',intervalSeconds:86400,enabled:()=>!!updates.publicKey,resultStatus:r=>r?.status==='unavailable'?'failed':r?.status==='not_configured'?'skipped':'succeeded'});
  taskCommands.instrument(backupScheduler,'tick',{id:'backup-check',name:'Scheduled backup check',intervalSeconds:60,resultStatus:r=>r?.status||'skipped'});
  taskCommands.instrument(monitorWorker,'tick',{id:'monitored-search',name:'Process scheduled issue searches',intervalSeconds:30,enabled:()=>monitors.publications().some(m=>m.enabled)||monitors.list().some(m=>monitors.isEnabled(m))});
+ taskCommands.instrument(coverCheck,'tick',{id:'cover-check',name:'Check imported covers',intervalSeconds:60,enabled:()=>coverRecognition.checksImports(),resultStatus:r=>r?.checked?'succeeded':'skipped'});
  taskCommands.instrument(worker,'tick',{id:'torrent-reconciliation',name:'Reconcile torrent downloads',intervalSeconds:30});
  taskCommands.instrument(sabWorker,'tick',{id:'usenet-reconciliation',name:'Reconcile Usenet downloads',intervalSeconds:30});
  taskCommands.instrument(catalogueService,'tick',{id:'catalogue-refresh',name:'Refresh magazine catalogue',intervalSeconds:60,resultStatus:r=>r?.refreshed?'succeeded':'skipped'});
@@ -212,7 +215,7 @@ server.listen(port,settings.bindAddress,async()=>{
  console.log(`Magarr API listening at http://127.0.0.1:${port}; local token file: runtime/api-token`);
  // One feature that cannot start must not keep the others from starting.
  for(const [name,start] of [['system log',()=>systemLog.record('info','startup')],['direct downloads',()=>directDownloads.start()],['direct feeds',()=>directFeeds.start()],['IRC downloads',()=>ircDownloads.start()],['plugins',()=>plugins.start()],['issue metadata',()=>magazineMetadata.start()],['catalogue',()=>catalogueService.start()],
-  ['updates',()=>updates.start()],['backups',()=>backupScheduler.start()],['torrent packs',()=>packs.start()],['notifications',()=>connect.start()],['RSS',()=>rss.start()],['import lists',()=>importLists.start()]])
+  ['updates',()=>updates.start()],['backups',()=>backupScheduler.start()],['cover checks',()=>coverCheck.start()],['torrent packs',()=>packs.start()],['notifications',()=>connect.start()],['RSS',()=>rss.start()],['import lists',()=>importLists.start()]])
   try{start();}catch(error){console.error('Could not start '+name+' ('+(error?.code||error?.name||'error')+').');}
  // An interrupted addition may wait for a library folder on a share that is not up yet, so it does not hold up the start.
  magazineAddWorkflow.resume().catch(()=>console.error('Interrupted magazine additions could not be resumed.'));
@@ -227,7 +230,7 @@ async function stop(){
  if(closing)return;closing=true;
  try{systemLog.record('info','shutdown');}catch{}
  await Promise.all([closeServer(server),closeServer(secureServer)]);
- const late=await stopAll([['catalogue',()=>catalogueService.stop()],...Object.entries({'issue metadata':magazineMetadata,Relay:relayDownloads,'IRC downloads':ircDownloads,'direct feeds':directFeeds,'direct downloads':directDownloads,'torrent packs':packs,'library scan':libraryScan,'import lists':importLists,RSS:rss,notifications:connect,backups:backupScheduler,updates,Telegram:telegram,'monitored searches':monitorWorker,'torrent downloads':worker,'Usenet downloads':sabWorker}).map(([name,part])=>[name,()=>part.stop()])]);
+ const late=await stopAll([['catalogue',()=>catalogueService.stop()],['metadata server',()=>metadataServer.close()],['cover checks',()=>coverCheck.stop()],...Object.entries({'issue metadata':magazineMetadata,Relay:relayDownloads,'IRC downloads':ircDownloads,'direct feeds':directFeeds,'direct downloads':directDownloads,'torrent packs':packs,'library scan':libraryScan,'import lists':importLists,RSS:rss,notifications:connect,backups:backupScheduler,updates,Telegram:telegram,'monitored searches':monitorWorker,'torrent downloads':worker,'Usenet downloads':sabWorker}).map(([name,part])=>[name,()=>part.stop()])]);
  if(!late.length)late.push(...await stopAll([['running tasks',()=>taskCommands.drain()]],{deadlineMs:10000}));
  // Stopping twice would wait again for work that is already known to hang. SQLite recovers an open database at the next start.
  if(!late.length)await stopAll([['issue metadata',()=>magazineMetadata.close()],...[catalogueService,magazineAddWorkflow,metadataCache,sessions,telegramStore,monitors,metadata,jobs,profiles].map(store=>['database',()=>store.close()])],{deadlineMs:5000});

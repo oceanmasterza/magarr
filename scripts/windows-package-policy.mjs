@@ -28,9 +28,9 @@ const relayFiles=['engine.mjs','store.mjs','validation.mjs','credentials.mjs','d
 export const fixedInputs=[...relayFiles.map(n=>'src/relay/'+n),...scripts.map(n=>'scripts/'+n),'.gitignore','LICENSE','package.json','package-lock.json','global.json',
  'Start-Magarr.ps1','THIRD-PARTY-NOTICES.txt','assessment/upstream-manifest.json','assessment/bridge-dependencies.json',
  'data/verified-issues.json','data/mainstream-catalogue.json','data/title-database.sqlite','site/catalogue/mainstream-v1.json','distribution/README.md','distribution/Magarr.iss','distribution/QuietTasks.ps1','distribution/magarr.ico'];
-const tracked=/^(?:src\/[\w-]+\.mjs|web\/[\w-]+\.(?:m?js|css|html|png|ico)|test\/arr-bridge\.test\.mjs|schemas\/[\w.-]+\.json|licenses\/[\w./-]+|config\/(?:connections\.example\.json|dotnet-sdk\.json|pilot-policy\.json|telegram-requirements\.txt|telegram-runtime\.json)|dotnet\/(?:ServiceHost|ArrBridge)\/[\w.-]+\.(?:cs|csproj|Config))$/;
+const tracked=/^(?:src\/[\w-]+\.mjs|web\/[\w-]+\.(?:m?js|css|html|png|ico)|test\/arr-bridge\.test\.mjs|schemas\/[\w.-]+\.json|licenses\/[\w./-]+|config\/(?:connections\.example\.json|dotnet-sdk\.json|pilot-policy\.json|telegram-requirements\.txt|telegram-runtime\.json|metadata-server\.json)|dotnet\/(?:ServiceHost|ArrBridge)\/[\w.-]+\.(?:cs|csproj|Config))$/;
 
-const approvedName=name=>tracked.test(name)&&!/(?:support-review|^src\/(?:NzbDrone|Sonarr)|\/(?:private|\.env|credentials|secrets)(?:[./]|$))/i.test(name);
+const approvedName=name=>tracked.test(name)&&!/(?:support-review|^src\/metadata-server\.mjs$|^src\/(?:NzbDrone|Sonarr)|\/(?:private|\.env|credentials|secrets)(?:[./]|$))/i.test(name);
 
 // The start script reads this helper only inside a developer's own Python
 // environment (runtime/cover-barcode). Setup creates no such environment.
@@ -109,6 +109,8 @@ export function privateReference(text,hosts=process.env.MAGARR_PRIVATE_HOSTS){
  for(const host of String(hosts||'').toLowerCase().split(',').map(value=>value.trim()).filter(value=>/^[a-z0-9.-]{4,253}$/.test(value)))if(lower.includes(host))return host;
  return null;
 }
+// The one file that names our own server's address, on purpose. See Setup-MetadataServer.ps1.
+export const serverAddressFile='config/metadata-server.json';
 // Throws the name of the first file the server needs that the list lacks.
 export function checkRuntimeNeeds(names,base=root){
  const packaged=new Set(names),needs=runtimeNeeds(base);

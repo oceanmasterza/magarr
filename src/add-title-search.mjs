@@ -105,8 +105,8 @@ function settleWithin(jobs, ms) {
 }
 
 export class AddTitleSearch {
-  constructor({catalogue = null, titleDatabase, titleCovers, readMainstream = null, fetchCatalogue = null, metadata = null, publicationDiscovery = null, magazineIdentity = null, discoveryProviders = null, search = null, telegram = null, metadataCache = null, clock = Date.now, budgetMs = 8000, catalogueTimeoutMs = 2500, retryDelayMs = 2100, sleep = ms => new Promise(resolve => { setTimeout(resolve, ms).unref?.(); })} = {}) {
-    Object.assign(this, {catalogue, readMainstream, fetchCatalogue, metadata, publicationDiscovery, magazineIdentity, discoveryProviders, telegram, metadataCache, clock, budgetMs, catalogueTimeoutMs, retryDelayMs, sleep});
+  constructor({catalogue = null, metadataServer = null, titleDatabase, titleCovers, readMainstream = null, fetchCatalogue = null, metadata = null, publicationDiscovery = null, magazineIdentity = null, discoveryProviders = null, search = null, telegram = null, metadataCache = null, clock = Date.now, budgetMs = 8000, catalogueTimeoutMs = 2500, retryDelayMs = 2100, sleep = ms => new Promise(resolve => { setTimeout(resolve, ms).unref?.(); })} = {}) {
+    Object.assign(this, {catalogue, metadataServer, readMainstream, fetchCatalogue, metadata, publicationDiscovery, magazineIdentity, discoveryProviders, telegram, metadataCache, clock, budgetMs, catalogueTimeoutMs, retryDelayMs, sleep});
     this.releaseSearch = search;
     // The ingested title database sits beside the catalogue store unless one is supplied.
     this.titleDatabase = titleDatabase === undefined ? TitleDatabaseSearch.beside(catalogue?.db) : titleDatabase;
@@ -209,6 +209,17 @@ export class AddTitleSearch {
     } catch {
       return {items: [], source: {name, status: 'failed', returned: 0}};
     }
+  }
+
+  // Titles from the Magarr metadata server this build was made for. It is asked first, and the
+  // title database shipped with the app answers when it cannot be reached.
+  async serverTitles(query) {
+    const found = await this.metadataServer.searchTitles(query, {limit: addTitleResultLimit});
+    return {items: found.items.map(row => typeof row?.id === 'string' ? candidate('Magarr server', stableId('srv', row.id), row.title, {
+      ...row,
+      recordType: 'catalogue-title',
+      coverage: 'Magarr metadata server. Review the edition before adding.',
+    }) : null).filter(Boolean)};
   }
 
   catalogueId(row, title) {
@@ -424,6 +435,7 @@ export class AddTitleSearch {
       jobs.push(job);
       return job;
     };
+    const serverJob = this.metadataServer?.available() ? slot('server', () => this.serverTitles(query)) : null;
     const mainstreamJob = slot('mainstream', () => this.mainstream(query));
     const indexerJob = typeof this.releaseSearch?.discoverReleases === 'function' ? slot('indexers', () => this.cached('indexers', key, () => this.loadIndexers(query))) : null;
     const wikidataJob = typeof this.magazineIdentity?.search === 'function' ? slot('wikidata', () => this.cached('wikidata', key, () => this.loadWikidata(query))) : null;
@@ -471,6 +483,7 @@ export class AddTitleSearch {
       sources.push({name, status: value.partialFailure ? 'failed' : 'responded', returned: (value.items || []).length});
     };
 
+    if (serverJob) take('Magarr server', serverJob);
     if (mainstreamJob.done && mainstreamJob.value?.source) {
       fromLocal(mainstreamJob.value);
       if (mainstreamJob.value.source.status === 'failed') errors[errors.length - 1].code = 'catalogue_unavailable';

@@ -2,12 +2,12 @@ import {mkdir,readdir,readFile,writeFile,lstat} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
-import {windowsInputs,fixedInputs,sourceBytes,checkModuleGraph,checkRuntimeNeeds,privateReference} from './windows-package-policy.mjs';
+import {windowsInputs,fixedInputs,sourceBytes,checkModuleGraph,checkRuntimeNeeds,privateReference,serverAddressFile} from './windows-package-policy.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const destination=path.join(root,'output','public-source-candidate-'+Date.now());
 const windows=process.argv.includes('--windows');
 const names=[...fixedInputs];
-const excluded=new Set(['src/support-review.mjs','test/support-review.test.mjs','test/usefultrash-results.test.mjs','test/fixtures/usefultrash-negative-releases.json']);
+const excluded=new Set(['src/support-review.mjs','test/support-review.test.mjs','test/usefultrash-results.test.mjs','test/fixtures/usefultrash-negative-releases.json',serverAddressFile]);
 const upstreamDirectory=/^(NzbDrone(\..+)?|Sonarr\..+|ServiceHelpers|Libraries|Targets)$/;
 const upstreamFile=/^(Sonarr\.sln(\.DotSettings)?|stylecop\.json|NuGet\.Config|Directory\.Build\.(props|targets)|\.globalconfig|omnisharp\.json|postgres\.runsettings|coverlet\.runsettings)$/;
 async function collect(directory){for(const entry of await readdir(path.join(root,directory),{withFileTypes:true})){if(directory==='src'&&(entry.isDirectory()?upstreamDirectory:upstreamFile).test(entry.name))continue;const name=directory+'/'+entry.name;if(excluded.has(name))continue;if(entry.isSymbolicLink())throw Error('Source links are not allowed');if(entry.isDirectory())await collect(name);else if(entry.isFile())names.push(name);}}
@@ -38,7 +38,7 @@ for(const name of [...new Set(names)].sort()){
  const bytes=windows?await sourceBytes(name):await readFile(path.join(root,name)),text=bytes.toString('utf8');
  if(secrets.filter(s=>s.length>=8).some(s=>text.includes(s)))throw Error('Private credential detected in source candidate');
  if(process.env.USERNAME&&text.toLowerCase().includes('c:\\users\\'+process.env.USERNAME.toLowerCase()+'\\'))throw Error('Personal home path detected');
- if(windows&&privateReference(text))throw Error('Company host or LAN address in '+name);
+ if(windows&&name!==serverAddressFile&&privateReference(text))throw Error('Company host or LAN address in '+name);
  sources.push({name,bytes});
 }
 await mkdir(destination,{recursive:false});

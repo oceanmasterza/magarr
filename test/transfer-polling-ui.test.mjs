@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {renderDirectDownloads} from '../web/direct-downloads.js';
 import {renderIrcDownloads} from '../web/irc-downloads.js';
+import {renderRelayDownloads} from '../web/relay-downloads.js';
 import {renderTelegram} from '../web/telegram.js';
 import {renderTaskCommands} from '../web/task-commands.js';
 
@@ -12,6 +13,7 @@ class Node{
  replaceWith(node){node.parent=this.parent;this.parent.children.splice(this.parent.children.indexOf(this),1,node);}
  remove(){const at=this.parent?.children.indexOf(this)??-1;if(at>=0)this.parent.children.splice(at,1);}
  addEventListener(){}
+ scrollIntoView(){}
  querySelectorAll(){return [];}
  get textContent(){return this.own+this.children.map(child=>typeof child==='string'?child:child.textContent).join('');}
  set textContent(value){this.own=String(value);this.children=[];}
@@ -93,7 +95,7 @@ test('Telegram downloads refresh in place and only while they can be seen',t=>{
   document.hidden=true;asked();await elapse(t,3000);assert.equal(asked('telegram/jobs'),0);document.hidden=false;
   up=false;let attempts=0;for(let step=0;step<20;step++){await elapse(t,3000);attempts+=asked('telegram/jobs');}
   assert.equal(attempts,4);
-  up=true;jobs.items[0].state='completed';await elapse(t,30000);assert.match(root.textContent,/completed/);
+  up=true;jobs.items[0].state='completed';await elapse(t,30000);assert.match(root.textContent,/Completed/);
   for(const node of root.children)node.isConnected=false;asked();await elapse(t,60000);assert.equal(asked('telegram/jobs'),0);
  });
 });
@@ -110,4 +112,16 @@ test('the task list keeps its buttons while nothing changed and recovers from a 
  for(let second=0;second<12;second++)await elapse(t,1000);assert.equal(reads,3);
  up=true;await elapse(t,30000);assert.doesNotMatch(host.textContent,/not responding/);
  view.stop();
+});
+
+test('Relay progress changes in place, waits while the tab is hidden and slows down while Magarr is away',t=>{
+ let up=true;const status={settings:{revision:1,mode:'integrated',enabled:true},items:[{id:'a',title:'A.pdf',state:'downloading',receivedBytes:1024,totalBytes:4096}]};
+ return page(t,route=>{if(!up)throw new TypeError('Failed to fetch');return json(route==='relay-downloads'?status:route==='plugins'?{relay:true}:route==='issues'?issues:{items:[],networks:[]});},async(root,asked)=>{
+  await renderRelayDownloads(root,'');
+  const cancel=named(root,'Cancel A.pdf');assert.ok(cancel);status.items[0].receivedBytes=2048;await elapse(t,1000);
+  assert.match(root.textContent,/50%/);assert.equal(named(root,'Cancel A.pdf'),cancel);
+  document.hidden=true;asked();await elapse(t,3000);assert.equal(asked('relay-downloads'),0);document.hidden=false;
+  up=false;asked();up=false;let attempts=0;for(let second=0;second<30;second++){await elapse(t,1000);attempts+=asked('relay-downloads');}
+  assert.ok(attempts>=4&&attempts<=5,String(attempts));
+ });
 });

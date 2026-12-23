@@ -1,3 +1,4 @@
+import {client,request,retryDelay} from './api-client.js';
 import {errorCodeMessage} from './api-errors.js';
 const messages={
  relay_plugin_disabled:'Relay is turned off. Turn on Relay XDCC in Settings → Plugins.',
@@ -144,7 +145,7 @@ const networkStates={connected:['Connected','good'],connecting:['Connecting','in
 
 export async function renderRelayDownloads(root,token,options={}){
  const base=document.querySelector('meta[name=magarr-base]')?.content||'',authorization=token?{Authorization:'Bearer '+token}:{};
- const call=async(path,method='GET',body)=>{const response=await fetch(base+'/api/v1/'+path,{method,credentials:'same-origin',headers:{'Content-Type':'application/json',...authorization},...(body?{body:JSON.stringify(body)}:{})});let value={};try{value=await response.json();}catch{}if(!response.ok)throw Object.assign(Error(value.error?say(value.error)+(value.detail?' '+value.detail+'.':''):'Relay did not answer (HTTP '+response.status+'). Reload the page and try again.'),{code:value.error||''});return value;};
+ const call=async(path,method='GET',body)=>{const response=await (path==='issues'?client.read:request)(base+'/api/v1/'+path,{method,credentials:'same-origin',headers:{'Content-Type':'application/json',...authorization},...(body?{body:JSON.stringify(body)}:{})});let value={};try{value=await response.json();}catch{}if(!response.ok)throw Object.assign(Error(value.error?say(value.error)+(value.detail?' '+value.detail+'.':''):'Relay did not answer (HTTP '+response.status+'). Reload the page and try again.'),{code:value.error||''});return value;};
  const api=(route='',method,body)=>call('relay-downloads'+route,method,body);
  const panel=el('section',undefined,'card irc-relay');root.append(panel);
  let generation=0;
@@ -265,15 +266,20 @@ export async function renderRelayDownloads(root,token,options={}){
   };
 
   // Jobs, drawn like the Queue.
-  const jobs=table(['Filename','Status','Progress','Speed','Time left','Actions']),jobsEmpty=emptyState('No Relay downloads yet. A download you queue under Add download appears here with its progress.'),jobSection=el('section',undefined,'irc-block');jobSection.append(el('h3','Relay downloads'),jobs.wrap,jobsEmpty);let drawn='';
+  const jobs=table(['Filename','Status','Progress','Speed','Time left','Actions']),jobsEmpty=emptyState('No Relay downloads yet. A download you queue under Add download appears here with its progress.'),jobSection=el('section',undefined,'irc-block');jobSection.append(el('h3','Relay downloads'),jobs.wrap,jobsEmpty);let drawn='',failures=0,liveCells=new Map();
+  const cellsFor=job=>[progressCell(job.receivedBytes,job.totalBytes),el('td',job.state==='downloading'&&job.speed?size(job.speed)+'/s':'','cell-nowrap'),el('td',job.state==='downloading'&&job.eta?duration(job.eta):'','cell-nowrap')];
   async function draw(force=false){
-   let status;try{status=await api();}catch(error){if(force)tell(error.message,'danger');return;}
-   const snapshot=JSON.stringify(status.items);if(snapshot===drawn||current!==generation)return;drawn=snapshot;jobs.body.replaceChildren();
+   let status;try{status=await api();failures=0;}catch(error){failures++;if(force)tell(error.message,'danger');return;}
+   if(current!==generation)return;
+   // Progress alone changes only the numbers, so a button that is about to be pressed stays where it is.
+   const snapshot=JSON.stringify(status.items.map(job=>[job.id,job.title,job.state,job.relayState,job.workerError,job.workerMessage,job.remoteStatus]));
+   if(snapshot===drawn&&!force){for(const job of status.items){const fresh=cellsFor(job);liveCells.get(job.id)?.forEach((cell,index)=>cell.replaceWith(fresh[index]));liveCells.set(job.id,fresh);}return;}
+   drawn=snapshot;liveCells=new Map();jobs.body.replaceChildren();
    for(const job of status.items){
     const row=el('tr'),name=el('td',job.title,'cell-truncate'),waiting=job.state==='downloading'&&remoteStates[job.relayState],state=waiting?[waiting,'info']:jobStates[job.state]||[job.state,''],stateCell=el('td'),actions=el('td',undefined,'cell-actions');name.title=job.title||'';stateCell.append(pill(state[0],state[1]));
     const detail=job.workerError?say(/^[a-z0-9_]+$/i.test(job.workerError)?job.workerError:job.workerMessage||job.workerError):job.state==='downloading'?job.remoteStatus:'';if(detail)stateCell.append(el('p',detail,'help-text'));
     for(const action of jobActions[job.state]||[]){const [glyph,title,done]=actionIcons[action],act=iconButton(glyph,title+' '+job.title);act.onclick=async()=>{act.disabled=true;try{await api('/'+job.id+'/'+action,'POST',{});tell(job.title+': '+done,'success');await draw(true);}catch(error){tell(job.title+': '+error.message,'danger');act.disabled=false;}};actions.append(act);}
-    row.append(name,stateCell,progressCell(job.receivedBytes,job.totalBytes),el('td',job.state==='downloading'&&job.speed?size(job.speed)+'/s':'','cell-nowrap'),el('td',job.state==='downloading'&&job.eta?duration(job.eta):'','cell-nowrap'),actions);jobs.body.append(row);
+    const numbers=cellsFor(job);liveCells.set(job.id,numbers);row.append(name,stateCell,...numbers,actions);jobs.body.append(row);
    }
    jobs.wrap.hidden=!status.items.length;jobsEmpty.hidden=!!status.items.length;
   }
@@ -285,7 +291,7 @@ export async function renderRelayDownloads(root,token,options={}){
   else notify(notice,'Enter the Relay URL and API key under Advanced → Relay engine, then press Save Changes.','warning');
   if(integrated&&notice.className==='alert success')notify(notice,'');
   await draw();if(savedMessage)notify(notice,savedMessage,'success');
-  let seen=false,waits=0;const poll=async()=>{if(current!==generation)return;if(panel.isConnected){seen=true;await draw();}else if(seen||++waits>30)return;setTimeout(poll,1000);};setTimeout(poll,1000);
+  let seen=false,waits=0;const poll=async()=>{if(current!==generation)return;if(panel.isConnected){seen=true;if(!document.hidden)await draw();}else if(seen||++waits>30)return;setTimeout(poll,retryDelay(1000,failures));};setTimeout(poll,1000);
  }
  await build();
  return panel;

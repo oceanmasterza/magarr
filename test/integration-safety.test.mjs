@@ -14,6 +14,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {TextIndex} from '../src/text-index.mjs';
 import {Covers} from '../src/covers.mjs';
 import {JobStore} from '../src/jobs.mjs';
+import {AcquisitionHistory} from '../src/acquisition-history.mjs';
 import {Connect} from '../src/connect.mjs';
 import {createSecureBackup,restoreSecureBackup} from '../src/secure-backup.mjs';
 
@@ -95,4 +96,15 @@ test('an encrypted backup with a damaged job can still be restored',async t=>{
  const password='a long restore password',envelope=await createSecureBackup(runtime,path.join(root,'stage'),password),destination=path.join(root,'restored');
  await restoreSecureBackup(envelope,password,path.join(root,'restore-stage'),destination);
  const db=new DatabaseSync(path.join(destination,'magarr.sqlite'));try{const rows=new Map(db.prepare('SELECT id,document FROM jobs').all().map(row=>[row.id,row.document]));assert.equal(rows.get('bad'),'{');assert.equal(JSON.parse(rows.get('busy')).state,'failed');}finally{db.close();}
+});
+
+test('acquisition history lists events of a damaged job and filters by magazine without copying every issue',async t=>{
+ const root=await mkdtemp(path.join(tmpdir(),'magarr-history-')),metadata=new MetadataStore(path.join(root,'metadata.sqlite')),jobs=new JobStore(path.join(root,'magarr.sqlite'));
+ t.after(async()=>{metadata.close();jobs.close();await rm(root,{recursive:true,force:true});});
+ metadata.insertBatch(['a','b'].flatMap(id=>[{kind:'publication',id:'p-'+id,document:{title:'Title '+id}},{kind:'edition',id:'e-'+id,document:{publicationId:'p-'+id,label:'E',language:'en'}},{kind:'issue',id:'i-'+id,document:{editionId:'e-'+id,coverLabel:'One',datePrecision:'unknown',kind:'regular',status:'publisher-verified'}}]),{provider:'t',record:'r',retrievedAt:'2026-01-01'});
+ for(const id of ['a','b'])jobs.save({id:'job-'+id,issueId:'i-'+id,state:'imported',title:'Release '+id},'Document inspected; SHA-256 verified');
+ jobs.db.exec("UPDATE jobs SET document='{' WHERE id='job-b';DELETE FROM event_snapshots WHERE event_id IN (SELECT id FROM events WHERE job_id='job-b')");
+ const history=new AcquisitionHistory({jobs,metadata}),list=metadata.list.bind(metadata);metadata.list=kind=>{assert.notEqual(kind,'issue');return list(kind);};
+ assert.deepEqual(history.list().items.map(item=>[item.jobId,item.publicationTitle]).sort(),[['job-a','Title a'],['job-b',null]]);
+ assert.deepEqual(history.list({publicationId:'p-a'}).items.map(item=>item.jobId),['job-a']);assert.deepEqual(history.list({publicationId:'p-b'}).items,[]);
 });

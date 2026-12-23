@@ -139,3 +139,16 @@ test('the check records its result once and leaves the imported job as it was',a
  assert.match(jobs.history('j1').at(-1).event,/^Cover check: confirmed as The Flower Arranger, Spring 2026/);
  jobs.close();
 });
+
+test('a new or outdated installation uses the Magarr server, and a saved choice is kept',async()=>{
+ const {mkdtemp,mkdir,writeFile,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),path=await import('node:path');
+ const root=await mkdtemp(path.join(tmpdir(),'magarr-cover-settings-')),directory=path.join(root,'runtime','connection-secrets');
+ try{
+  await mkdir(directory,{recursive:true});
+  const load=async(record,available=true)=>{const file=path.join(directory,'cover-recognition.json');if(record)await writeFile(file,JSON.stringify(record));else await rm(file,{force:true});return (await CoverRecognition.fromRoot({root,server:{available:()=>available}})).status();};
+  const fresh=await load(null);assert.equal(fresh.endpoint,'magarr-server');assert.equal(fresh.enabled&&fresh.checkImports&&fresh.automaticFallback,true);
+  assert.equal((await load(null,false)).enabled,false);
+  assert.equal((await load({enabled:true,endpoint:'https://10.0.0.5:11440',revision:4})).endpoint,'magarr-server');
+  const kept=await load({enabled:false,endpoint:'https://covers.example',revision:2});assert.equal(kept.endpoint,'https://covers.example');assert.equal(kept.enabled,false);
+ }finally{await rm(root,{recursive:true,force:true});}
+});

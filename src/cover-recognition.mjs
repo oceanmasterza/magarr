@@ -48,7 +48,9 @@ export class CoverRecognition{
  if(identities)identities.syncLibrary(options.metadata);
  // A new installation uses the Magarr server when its build has one. A saved choice is always kept.
  const fresh=options.server?.available()?{enabled:true,automaticFallback:true,checkImports:true,endpoint:metadataServerEndpoint}:{};
- return new CoverRecognition({root,identities,...options,settings:record||fresh,persist:record=>file.write(record)});}
+ // The first cover service used port 11440 and is gone, so an upgrade moves its users to the Magarr server.
+ const retired=Boolean(fresh.enabled)&&/:11440(?:\/|$)/.test(record?.endpoint||'');
+ return new CoverRecognition({root,identities,...options,settings:retired?{...record,...fresh}:record||fresh,persist:record=>file.write(record)});}
  constructor({root,identities,server=null,metadata,manualImporter,pdfinfo,settings={},fetchImpl=fetch,renderer=renderCover,persist=async()=>{}}){Object.assign(this,{root,identities,server,metadata,manualImporter,pdfinfo,fetchImpl,renderer,persist});this.revision=settings.revision||0;this.configure(settings);}
  async save(input){if(this.saving||input.expectedRevision!==this.revision)throw Object.assign(Error('revision_conflict'),{status:409,code:'revision_conflict'});this.saving=true;try{const settings=validateCoverRecognitionSettings({...this.settings,...input,token:input.clearToken===true?'':input.token?input.token:this.settings.token}),revision=this.revision+1;await this.persist({...settings,revision});this.configure(settings);this.revision=revision;return this.status();}finally{this.saving=false;}}
  configure(settings){this.settings=validateCoverRecognitionSettings(settings);this.cache.clear();this.previews.clear();}

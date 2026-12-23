@@ -35,7 +35,7 @@ export async function inspectPdf(filename,pdfinfo) {
   const handle=await open(filename,'r');let header=Buffer.alloc(8);
   try {await handle.read(header,0,8,0);}finally{await handle.close();}
   if(!header.toString('ascii').startsWith('%PDF-'))throw new Error('File is not a PDF');
-  if(!pdfinfo)throw new Error('PDF inspection executable is not configured');
+  if(!pdfinfo)throw Object.assign(new Error('PDF inspection executable is not configured'),{status:409,code:'pdf_inspector_missing'});
   const {stdout}=await exec(pdfinfo,[filename],{windowsHide:true,timeout:30000,maxBuffer:1024*1024});
   const pages=Number(stdout.match(/^Pages:\s+(\d+)/m)?.[1]);
   if(!pages || !Number.isInteger(pages))throw new Error('PDF page count could not be verified');

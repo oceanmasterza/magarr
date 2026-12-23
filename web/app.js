@@ -704,7 +704,7 @@ async function magazineCalendar(root){
  };
  configureDate();
  const basis=el('select');basis.setAttribute('aria-label','Calendar date source');for(const [value,title]of [['cover','Cover dates'],['release','Release dates']]){const option=el('option',title);option.value=value;basis.append(option);}basis.value=localStorage.getItem('magarr-calendar-basis')==='release'?'release':'cover';
- bar.append(previous,today,input,next,mode,filter,basis);root.append(bar,el('p','Cover dates retain their recorded precision. Release dates show confirmed or explicitly estimated dates only; unknown release dates are excluded.','muted'));const list=el('div');root.append(list);
+ bar.append(previous,today,next,input,mode,filter,basis);root.append(bar,el('p','Cover dates retain their recorded precision. Release dates show confirmed or explicitly estimated dates only; unknown release dates are excluded.','muted'));const list=el('div');root.append(list);
  const parentById=new Map(parents.items.map(p=>[p.editionId,p]));
  const byTitle=new Map(pubs.items.map(p=>[p.id,p]));
  const publicationByEdition=new Map(editions.items.map(e=>[e.id,byTitle.get(e.document.publicationId)]));

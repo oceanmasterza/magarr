@@ -7,7 +7,7 @@ const messages={
  search_result_expired:'This search result expired. Search again and pick the release from the new results.',
  invalid_issue_selection:'Select between 1 and 100 issues.',
  connection_not_configured:'Nothing is set up for this yet. Add an indexer under Settings → Indexers, or a download client under Settings → Download clients, then try again.',
- invalid_manual_import_request:'Choose a file and the issue it belongs to, then try again.',
+ invalid_manual_import_request:'Choose a file and the issue it belongs to, then try again.',pdf_inspector_missing:'Magarr cannot check PDF files because the PDF inspector (Poppler pdfinfo) is not set up. Run Magarr setup again, or enter the PDF inspector path under Settings → General, then try again. The file was left where it is.',
  unknown_download_client:'This download client is not saved yet. Save it, then test it.',
  telegram_plugin_disabled:'Telegram is turned off. Enable it in Settings → Plugins.',
  relay_plugin_disabled:'Relay is turned off. Enable it in Settings → Plugins.',

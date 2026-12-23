@@ -54,9 +54,10 @@ test('bridge times out a silent adapter and rejects unreadable or oversized outp
  const started=Date.now();
  await assert.rejects(bridge.request('history',{mode:'hang'}),code('telegram_timeout'));
  assert.ok(Date.now()-started<3500);
- await assert.rejects(bridge.request('history',{mode:'garbage'}),code('telegram_invalid_response'));
- await assert.rejects(bridge.request('history',{mode:'array'}),code('telegram_invalid_response'));
+ // Only the silent adapter uses the short limit: on a busy machine a fresh process can take longer than 300 ms to answer at all.
  const wide=bridgeFor(await temp());
+ await assert.rejects(wide.request('history',{mode:'garbage'}),code('telegram_invalid_response'));
+ await assert.rejects(wide.request('history',{mode:'array'}),code('telegram_invalid_response'));
  await assert.rejects(wide.request('history',{mode:'oversize',bytes:9*1024*1024}),code('telegram_response_too_large'));
  assert.equal(bridge.active,null);assert.equal(wide.active,null);
 });

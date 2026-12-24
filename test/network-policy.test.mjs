@@ -25,3 +25,15 @@ test('LAN binding accepts the address the connection arrived on, and only that, 
  for(const host of ['192.168.1.21:8786','192.168.1.20:8787','192.168.1.20','attacker.invalid:8786'])assert.throws(()=>requestOrigin(arrived(host),8786,{bindAddress:'0.0.0.0'},{}),/Host denied/,host);
  assert.throws(()=>requestOrigin(arrived('192.168.1.20:8786'),8786,{},{}),/Host denied/);
 });
+test('sign-in attempts are counted against the visitor: the forwarded address only when a trusted proxy added it',async()=>{
+ const {clientAddress}=await import('../src/network-policy.mjs');
+ const from=(address,forwarded)=>({headers:forwarded===undefined?{}:{'x-forwarded-for':forwarded},socket:{remoteAddress:address}});
+ assert.equal(clientAddress(from('::ffff:192.168.1.10')),'192.168.1.10');
+ assert.equal(clientAddress(from('192.168.1.10','203.0.113.9')),'192.168.1.10','a visitor cannot choose the address');
+ assert.equal(clientAddress(from('192.168.1.10','203.0.113.9'),{trustedProxies:['192.168.1.2']}),'192.168.1.10');
+ const proxied={trustedProxies:['192.168.1.2']};
+ assert.equal(clientAddress(from('192.168.1.2','198.51.100.7'),proxied),'198.51.100.7');
+ assert.equal(clientAddress(from('::ffff:192.168.1.2','10.9.9.9, 198.51.100.7'),proxied),'198.51.100.7','what the visitor sent stands to the left');
+ assert.equal(clientAddress(from('192.168.1.2','198.51.100.7, ::ffff:198.51.100.8'),proxied),'198.51.100.8');
+ for(const header of [undefined,'','unknown','198.51.100.7, not an address'])assert.equal(clientAddress(from('192.168.1.2',header),proxied),'192.168.1.2');
+});

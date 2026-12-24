@@ -15,6 +15,9 @@ function sig(r){return [...r.aliases,r.title,r.masthead].filter(Boolean);}
 export class IdentityStore{
  constructor(filename){
   this.db=new DatabaseSync(filename);
+  try{this.prepare();}catch(error){try{this.db.close();}catch{/* already closed */}throw error;}
+ }
+ prepare(){
   this.db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS records(id TEXT PRIMARY KEY,source TEXT NOT NULL,doc TEXT NOT NULL,updated TEXT NOT NULL); CREATE INDEX IF NOT EXISTS record_source ON records(source);');
   this.put=this.db.prepare("INSERT INTO records VALUES(?,?,?,datetime('now')) ON CONFLICT(id) DO UPDATE SET doc=excluded.doc,updated=excluded.updated WHERE records.doc<>excluded.doc");
  }

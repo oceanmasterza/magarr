@@ -2,6 +2,8 @@ import {LocalCatalogueSearch} from './local-catalogue-search.mjs';
 import {SourceSearch} from './source-search.mjs';
 import {systemHealth,failingSources} from './system-health.mjs';
 import {tagUsage,refuseRemovingUsedTags} from './tag-usage.mjs';
+import {recoveryNotices} from './store-recovery.mjs';
+import {dataFolderSpace} from './folder-space.mjs';
 import {profileReferences} from './profile-references.mjs';
 import {exportMagazineCalendar,calendarDays} from './calendar-export.mjs';
 import {MagazineDelete} from './magazine-delete.mjs';
@@ -13,7 +15,7 @@ import https from 'node:https';
 import {TagStore} from './tags.mjs';
 import {exportCustomFormats,importCustomFormats} from './custom-format-transfer.mjs';
 import {uiHostSettings} from './ui-host-settings.mjs';
-import {requestOrigin} from './network-policy.mjs';
+import {requestOrigin,clientAddress} from './network-policy.mjs';
 import {StaticAsset,deploymentVersion,entityTag,matchesTag,sendJson} from './http-responses.mjs';
 import {allowedMethods} from './api-routes.mjs';
 import {describeFailure} from './lifecycle.mjs';
@@ -154,7 +156,7 @@ export function createApi({indexerRegistry=null,sourceHealth=null,metadataServer
   const assetByPath=new Map([...contentByPath].map(([route,content])=>[route,new StaticAsset(assets[route][1],content)]));
   const failures={minute:0,count:0};
   // System → Status and the On Health Issue / On Health Restored notifications read the same report.
-  const healthReport=async()=>{const [info,roots]=await Promise.all([uiSettings.system(),rootFolders?rootFolders.status():Promise.resolve({items:[]})]);return systemHealth({damagedRecords:metadata?.damagedRecords?.().length||0,roots:roots.items,disks:info.disks,jobs:jobs?.all()||[],clients:downloadClients?.status().items||[],tasks:taskCommands?.list().items||[],profileCount:profiles?.list().length||0,minimumFreeSpaceMiB:settings?.minimumFreeSpaceMiB||0,pdfInspector:settings&&'pdfinfo' in settings?Boolean(settings.pdfinfo):undefined,failingConnections:connect?.failing?.()||[],titleServer:metadataServer?.lastState?.(),failingClients:failingSources({health:sourceHealth?.clients,prefix:'client:',names:Object.fromEntries((downloadClients?.status().items||[]).map(item=>[item.id,item.name]))}),failingIndexers:failingSources({health:sourceHealth?.indexers,prefix:'indexer:',names:{...indexerRegistry?.names(),prowlarr:'Prowlarr'}}),noDownloadClient:!!downloadClients&&!!sourceHealth&&!downloadClients.status().items.some(item=>item.enabled),noIndexer:!!indexerRegistry&&!indexerRegistry.status().items.length&&!connectionCheck?.connections?.configured?.includes('prowlarr')});};
+  const healthReport=async()=>{const [info,roots,dataFolder]=await Promise.all([uiSettings.system(),rootFolders?rootFolders.status():Promise.resolve({items:[]}),uiSettings.root?dataFolderSpace(uiSettings.root):null]);return systemHealth({dataFolder,recovered:uiSettings.root?recoveryNotices(uiSettings.root):[],damagedRecords:metadata?.damagedRecords?.().length||0,roots:roots.items,disks:info.disks,jobs:jobs?.all()||[],clients:downloadClients?.status().items||[],tasks:taskCommands?.list().items||[],profileCount:profiles?.list().length||0,minimumFreeSpaceMiB:settings?.minimumFreeSpaceMiB||0,pdfInspector:settings&&'pdfinfo' in settings?Boolean(settings.pdfinfo):undefined,failingConnections:connect?.failing?.()||[],titleServer:metadataServer?.lastState?.(),failingClients:failingSources({health:sourceHealth?.clients,prefix:'client:',names:Object.fromEntries((downloadClients?.status().items||[]).map(item=>[item.id,item.name]))}),failingIndexers:failingSources({health:sourceHealth?.indexers,prefix:'indexer:',names:{...indexerRegistry?.names(),prowlarr:'Prowlarr'}}),noDownloadClient:!!downloadClients&&!!sourceHealth&&!downloadClients.status().items.some(item=>item.enabled),noIndexer:!!indexerRegistry&&!indexerRegistry.status().items.length&&!connectionCheck?.connections?.configured?.includes('prowlarr')});};
   if(connect&&uiSettings&&!connect.health)connect.health=healthReport;
   const server=(tlsOptions?handler=>https.createServer(tlsOptions,handler):handler=>http.createServer(handler))(async(req,res)=>{
     let pathname='';
@@ -195,12 +197,12 @@ export function createApi({indexerRegistry=null,sourceHealth=null,metadataServer
           if(!local&&!bearer&&!sessions.validate(cookieValue,sessionKey()))throw fail(403,'local_setup_required');
           await passwordAuth.setup(await body(req));return finishAuthentication();
         }
-        if(url.pathname.endsWith('/request')){await body(req);return send(200,await passwordAuth.requestRecovery(req.socket.remoteAddress));}
-        await passwordAuth.completeRecovery(await body(req),req.socket.remoteAddress);return finishAuthentication();
+        if(url.pathname.endsWith('/request')){await body(req);return send(200,await passwordAuth.requestRecovery(clientAddress(req,settings)));}
+        await passwordAuth.completeRecovery(await body(req),clientAddress(req,settings));return finishAuthentication();
       }
       if(req.method==='POST'&&url.pathname==='/api/v1/auth/login'&&passwordAuth&&sessions){
         if(req.headers.origin!==origin)throw fail(403,'invalid_origin');
-        if(!await passwordAuth.verify(await body(req),req.socket.remoteAddress))throw fail(401,'authentication_required');
+        if(!await passwordAuth.verify(await body(req),clientAddress(req,settings)))throw fail(401,'authentication_required');
         const session=sessions.create(sessionKey());res.setHeader('Set-Cookie',sessionCookie(port,session.value,session.expiresAt,secure,urlBase));return send(200,{authenticated:true,expiresAt:session.expiresAt});
       }
       
@@ -348,7 +350,7 @@ export function createApi({indexerRegistry=null,sourceHealth=null,metadataServer
       }
       if(url.pathname==='/api/v1/auth/settings'&&passwordAuth&&sessions){
         if(req.method==='GET')return send(200,passwordAuth.settings());
-        if(req.method==='PUT'){const input=await body(req);const result=bearer?await passwordAuth.configure(input):passwordAuth.settings().enabled?await passwordAuth.change(input,req.socket.remoteAddress):await passwordAuth.setup(input);sessions.revokeAll();const session=sessions.create(sessionKey());res.setHeader('Set-Cookie',sessionCookie(port,session.value,session.expiresAt,secure,urlBase));return send(200,result);}
+        if(req.method==='PUT'){const input=await body(req);const result=bearer?await passwordAuth.configure(input):passwordAuth.settings().enabled?await passwordAuth.change(input,clientAddress(req,settings)):await passwordAuth.setup(input);sessions.revokeAll();const session=sessions.create(sessionKey());res.setHeader('Set-Cookie',sessionCookie(port,session.value,session.expiresAt,secure,urlBase));return send(200,result);}
         throw fail(405,'method_not_allowed');
       }
       if(req.method==='GET'&&url.pathname==='/api/v1/system-status'&&uiSettings){const info=await uiSettings.system();if(rootFolders){const roots=await rootFolders.status();info.disks=info.disks.filter(d=>d.label==='Downloads').concat(roots.items.map(r=>({label:r.label,path:r.path,free:r.freeSpace,total:r.totalSpace,unavailable:!r.available})));}return send(200,info);}

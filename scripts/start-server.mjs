@@ -96,6 +96,9 @@ import {execFile,spawn} from 'node:child_process';
 import {existsSync} from 'node:fs';
 import {scheduleProcessRestart} from '../src/process-restart.mjs';
 import {watchProcess,closeServer,stopAll,openStore} from '../src/lifecycle.mjs';
+import {removeUnfinishedBackups} from '../src/backup-leftovers.mjs';
+import {pruneRunFiles} from '../src/runtime-leftovers.mjs';
+import {openReplaceable,restoreSavedCopy,keepSavedCopy,addRecoveryNotice,emptiedStores,readOnlyStores,startOptional,waitForFile} from '../src/store-recovery.mjs';
 import {promisify} from 'node:util';
 const applicationRoot=fileURLToPath(new URL('../',import.meta.url));
 process.chdir(applicationRoot);
@@ -108,14 +111,22 @@ await mkdir('runtime',{recursive:true});
 const releaseInstance=acquireInstanceLockOrExit('runtime/instance.sqlite',{owner:{mode:process.env.MAGARR_SERVICE==='1'?'service':'user'}});
 process.on('exit',releaseInstance);
 try{await applyPendingRestore(applicationRoot);}catch(error){if(error.code!=='restore_rolled_back')throw error;console.error('Restore rolled back; previous runtime retained.');}
+// Runs beside the rest of the start. A backup that this run makes is newer than the time given here.
+removeUnfinishedBackups(applicationRoot,{before:Date.now()}).catch(()=>console.error('Unfinished backups could not be removed.'));
+pruneRunFiles(applicationRoot).catch(()=>console.error('Output files of earlier runs could not be removed.'));
 // Windows needs about half a second for each permission check. They run beside the rest of the start;
 // `protection` is awaited before the session store opens and before anything listens.
-const filename='runtime/api-token';let token;
-try{token=(await readFile(filename,'utf8')).trim();}catch(error){if(error.code!=='ENOENT')throw error;token=randomBytes(32).toString('hex');await writeFile(filename,token,{flag:'wx',mode:0o600});}
+const filename='runtime/api-token';let token,firstStart=false;
+for(const name of [filename,'runtime/settings.json','runtime/connections.json'])await waitForFile(name);
+try{token=(await readFile(filename,'utf8')).trim();}catch(error){if(error.code!=='ENOENT')throw error;firstStart=true;token=randomBytes(32).toString('hex');await writeFile(filename,token,{flag:'wx',mode:0o600});}
+// A key file that lost its content is of no use to any program that had the key. Written in place, so the file keeps its permissions.
+if(!/^[\x21-\x7e]{32,512}$/.test(token)){token=randomBytes(32).toString('hex');await writeFile(filename,token,{mode:0o600});console.error('The API key file was damaged. A new API key was made.');addRecoveryNotice({kind:'api-key',file:'api-token'});}
 try{await writeFile('runtime/sessions.sqlite','',{flag:'wx',mode:0o600});}catch(error){if(error.code!=='EEXIST')throw error;}
 const protect=(script,...options)=>promisify(execFile)(path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe'),['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',path.join(applicationRoot,'scripts',script),...options],{windowsHide:true,timeout:30000});
 const protection=process.platform==='win32'?Promise.all([protect('Protect-ApiToken.ps1','-Ensure'),protect('Protect-SessionStore.ps1')]):Promise.resolve();
 protection.catch(()=>{});// reported where it is awaited
+// A settings file that cannot be read gives way to the last copy that loaded.
+for(const kind of ['settings','connections'])restoreSavedCopy(applicationRoot,kind);
 const settings=await loadRuntimeConfig(applicationRoot);
 const importSpaceMiB=importReserveMiB(settings);
 const outboundProxy=await OutboundProxy.fromRoot(applicationRoot);outboundProxy.apply();
@@ -123,23 +134,25 @@ settings.rarInspector=await findRarInspector(settings.rarInspector);
 const supportedFormats=['pdf','epub','cbz',...(settings.rarInspector?['cbr']:[])];
 // Live holder: Settings saves call connections.apply(), and every service below reads it per call.
 const connections=liveConnections(await loadConnections(applicationRoot));
+for(const kind of ['settings','connections'])try{keepSavedCopy(applicationRoot,kind);}catch{console.error('A copy of '+kind+'.json could not be kept.');}
 
 const tokenStore=ApiToken.forRoot(applicationRoot,token);
+const emptied=emptiedStores('runtime',['metadata','magarr','profiles','monitors']);readOnlyStores('runtime',['metadata','magarr','profiles','monitors']);
 const metadata=openStore('runtime/metadata.sqlite',file=>new MetadataStore(file)),jobs=openStore('runtime/magarr.sqlite',file=>new JobStore(file));
 const rootFolders=await RootFolders.fromRoot(applicationRoot,{metadata,jobs,libraryRoot:settings.libraryRoot,downloadRoot:settings.downloadRoot,forbiddenRoots:['src','web','scripts','test','config','data','output','dotnet','.git'].map(d=>path.join(applicationRoot,d))});
-const opds=await OpdsLibrary.fromRoot(applicationRoot,{rootFolders,metadata,jobs,libraryRoot:settings.libraryRoot});
-const metadataCache=new MetadataCache({filename:path.join(applicationRoot,'runtime/metadata-cache.sqlite')});
+const opds=await startOptional(applicationRoot,'opds.json',()=>OpdsLibrary.fromRoot(applicationRoot,{rootFolders,metadata,jobs,libraryRoot:settings.libraryRoot}));
+const metadataCache=openReplaceable(path.join(applicationRoot,'runtime/metadata-cache.sqlite'),filename=>new MetadataCache({filename}),{label:'The metadata cache'});
 const cachedMetadataFetch=createCachedMetadataFetch({metadataCache});
 const metadataReconciliation=new MetadataReconciliation(metadata,{fetcher:cachedMetadataFetch});
 const magazineIdentity=new MagazineIdentity();const identitySearch=magazineIdentity.search.bind(magazineIdentity);magazineIdentity.search=options=>metadataCache.wrap('wikidata',JSON.stringify(options.query.trim().toLowerCase()),()=>{magazineIdentity.cache.clear();return identitySearch(options);},{ttlHours:remoteMetadataTtlHours});
 const magazineMetadata=await MagazineMetadata.fromRoot({root:applicationRoot,metadata,jobs,metadataCache});
 const publicationIssues=new PublicationIssues();const issuePreview=publicationIssues.preview.bind(publicationIssues);publicationIssues.preview=options=>{const cached=metadataCache.get('pocketmags-issue',options.sourceUrl);return metadataCache.wrap('pocketmags-issue',options.sourceUrl,async()=>{publicationIssues.cache.clear();return {...await issuePreview(options),coverMetadataVersion:1};},{force:cached!==undefined&&cached.coverMetadataVersion!==1});};
 const publicationDiscovery=await PublicationDiscovery.fromRoot(applicationRoot,{metadataCache});
-const discoveryProviders=await DiscoveryProviders.fromRoot(applicationRoot);
+const discoveryProviders=await startOptional(applicationRoot,'discovery-providers.json',()=>DiscoveryProviders.fromRoot(applicationRoot));
 const catalogueService=await CatalogueService.fromRoot(applicationRoot,{metadata,publicationIssues,publicationDiscovery,magazineIdentity});
 const libraryScan=new LibraryScan({rootFolders,jobs,metadata,catalogue:catalogueService.catalogue,libraryRoot:settings.libraryRoot,pdfinfo:settings.pdfinfo,rarInspector:settings.rarInspector,libraryWatch:settings.libraryWatch});
 const systemLog=new SystemLog(jobs.db,settings);
-const connect=await Connect.fromRoot(applicationRoot,jobs.db,{metadata,tags:new TagStore(metadata),instanceName:uiHostSettings(settings).instanceName});
+const connect=await startOptional(applicationRoot,'connect.json',()=>Connect.fromRoot(applicationRoot,jobs.db,{metadata,tags:new TagStore(metadata),instanceName:uiHostSettings(settings).instanceName}));
 const profiles=openStore('runtime/profiles.sqlite',file=>new ProfileStore(file));
 const delayProfiles=new DelayProfiles(jobs.db,profiles,Date.now,{metadata,tags:new TagStore(metadata)});
 const prowlarrClient={indexers:async protocol=>new ProwlarrClient(await connections.prowlarr()).indexers(protocol),search:async(...args)=>new ProwlarrClient(await connections.prowlarr()).search(...args),fetchTorrent:async(...args)=>new ProwlarrClient(await connections.prowlarr()).fetchTorrent(...args),getNzb:async(...args)=>new ProwlarrClient(await connections.prowlarr()).getNzb(...args)};
@@ -168,28 +181,33 @@ const sabAcquisition=new SabAcquisition({downloadClients,publicationTags,rootFol
 let acquisitionBusy=false;
 const acquisition={submit:async (id,options)=>{if(acquisitionBusy)throw Object.assign(new Error('submission_busy'),{status:409,code:'submission_busy'});acquisitionBusy=true;try{return await(search.results.get(id)?.protocol==='usenet'?sabAcquisition.submit(id,options):torrentAcquisition.submit(id,options));}finally{acquisitionBusy=false;}}};
 const monitors=openStore('runtime/monitors.sqlite',file=>new MonitorStore(file));
-const importLists=await ImportLists.fromRoot(applicationRoot,metadata,monitors.db);
+// A main database that is an empty file is not a new installation: Setup and the first start both leave real databases.
+// Without the download history every issue would look missing and be downloaded again, so the automatic searches
+// stay off for this run and the health page says why.
+const historyLost=!firstStart&&emptied.includes('magarr')&&metadata.list('issue').length>0;
+if(!firstStart)for(const name of emptied){console.error(name+'.sqlite was an empty file when Magarr started. Restore a backup.');addRecoveryNotice({kind:'emptied',file:name+'.sqlite',searchesOff:historyLost&&name==='magarr'});}
+const importLists=await startOptional(applicationRoot,'import-lists.json',()=>ImportLists.fromRoot(applicationRoot,metadata,monitors.db));
 const publisherRefresh=new PublisherRefresh({metadata,monitors,jobs,fetchImpl:cachedMetadataFetch});
 const monitorWorker=new MonitorWorker({failedPolicy:settings,store:monitors,metadata,profiles,jobs,search,acquisition,publisherRefresh});
 const rss=new RssSync({failedPolicy:settings,monitors,metadata,profiles,jobs,search,acquisition});
 const manualImporter=new ManualImporter({rootFolders,metadata,jobs,downloadRoot:settings.downloadRoot,libraryRoot:settings.libraryRoot,pdfinfo:settings.pdfinfo,rarInspector:settings.rarInspector,minimumFreeSpaceMiB:importSpaceMiB,metadataSidecars:settings.metadataSidecars,namingTemplate:settings.namingTemplate,sourceMappings:settings.sourceMappings,extraFiles:settings.extraFiles});
-const directDownloads=await DirectDownloads.fromRoot({root:applicationRoot,jobs,metadata,importer:manualImporter,inspect:file=>inspectDocument(file,settings.pdfinfo,settings.rarInspector),downloadRoot:settings.downloadRoot});
+const directDownloads=await startOptional(applicationRoot,'direct-downloads.json',()=>DirectDownloads.fromRoot({root:applicationRoot,jobs,metadata,importer:manualImporter,inspect:file=>inspectDocument(file,settings.pdfinfo,settings.rarInspector),downloadRoot:settings.downloadRoot}));
 const metadataServer=await MetadataClient.fromRoot(applicationRoot);
 const coverRecognition=await CoverRecognition.fromRoot({root:applicationRoot,metadata,manualImporter,pdfinfo:settings.pdfinfo,server:metadataServer});
 const coverCheck=new CoverCheck({jobs,metadata,coverRecognition});
-const ircDownloads=await IrcDownloads.fromRoot({root:applicationRoot,jobs,metadata,importer:manualImporter,inspect:file=>inspectDocument(file,settings.pdfinfo,settings.rarInspector),downloadRoot:settings.downloadRoot});
+const ircDownloads=await startOptional(applicationRoot,'irc-downloads.json',()=>IrcDownloads.fromRoot({root:applicationRoot,jobs,metadata,importer:manualImporter,inspect:file=>inspectDocument(file,settings.pdfinfo,settings.rarInspector),downloadRoot:settings.downloadRoot}));
 const relayDownloads=await RelayDownloads.fromRoot({root:applicationRoot,jobs,metadata,importer:manualImporter,inspect:file=>inspectDocument(file,settings.pdfinfo,settings.rarInspector),downloadRoot:settings.downloadRoot});
 manualImporter.registerSourceRoot(path.join(applicationRoot,'relay-downloads'));
-const directFeeds=await DirectFeeds.fromRoot(applicationRoot,directDownloads);
+const directFeeds=await startOptional(applicationRoot,'direct-feeds.json',()=>DirectFeeds.fromRoot(applicationRoot,directDownloads));
 const connectionCheck=new ConnectionCheck({connections});
-const telegramStore=openStore('runtime/telegram.sqlite',file=>new TelegramStore(file,{magazinesOnly:true,defaultRoot:path.join(applicationRoot,'telegram-downloads'),forbiddenRoots:[settings.downloadRoot,settings.libraryRoot,...['runtime','downloads','src','web','scripts','test','data','config','docs','licenses','schemas','assessment','output','dotnet','.git'].map(dir=>path.join(applicationRoot,dir))]}));
+const telegramStore=openReplaceable(path.join(applicationRoot,'runtime','telegram.sqlite'),file=>new TelegramStore(file,{magazinesOnly:true,defaultRoot:path.join(applicationRoot,'telegram-downloads'),forbiddenRoots:[settings.downloadRoot,settings.libraryRoot,...['runtime','downloads','src','web','scripts','test','data','config','docs','licenses','schemas','assessment','output','dotnet','.git'].map(dir=>path.join(applicationRoot,dir))]}),{label:'Telegram'});
 const telegram=new TelegramService({store:telegramStore,bridge:new TelegramBridge(applicationRoot),onDownloaded:file=>manualImporter.queueDownloaded({...file,protocol:'telegram'})});
 manualImporter.registerSourceRoot(()=>telegramStore.settings().downloadRoot);
 const updates=await UpdateChecker.fromRoot(new URL('../',import.meta.url));connect.version=updates.currentVersion;
 const passwordAuth=await PasswordAuth.fromRoot(applicationRoot);
 // Refuse to go on until Windows has verified who can read the token and the session store.
 await protection;
-const sessions=openStore('runtime/sessions.sqlite',file=>new SessionStore(file));
+const sessions=openReplaceable(path.join(applicationRoot,'runtime','sessions.sqlite'),file=>new SessionStore(file),{label:'Sign-in',inPlace:true});
 sessions.bindToken(passwordAuth.sessionKey(token));
 const uiSettings=new UiSettings(applicationRoot),backupScheduler=new BackupScheduler({uiSettings});
 uiSettings.downloadClients=downloadClients;uiSettings.connections=connections;uiSettings.cards=downloadClients.adopts===true;
@@ -246,11 +264,11 @@ server.listen(port,settings.bindAddress,async()=>{
  console.log(`Magarr API listening at http://127.0.0.1:${port}; local token file: runtime/api-token`);
  // One feature that cannot start must not keep the others from starting.
  for(const [name,start] of [['system log',()=>systemLog.record('info','startup')],['direct downloads',()=>directDownloads.start()],['direct feeds',()=>directFeeds.start()],['IRC downloads',()=>ircDownloads.start()],['plugins',()=>plugins.start()],['issue metadata',()=>magazineMetadata.start()],['catalogue',()=>catalogueService.start()],
-  ['updates',()=>updates.start()],['backups',()=>backupScheduler.start()],['cover checks',()=>coverCheck.start()],['torrent packs',()=>packs.start()],['notifications',()=>connect.start()],['RSS',()=>rss.start()],['import lists',()=>importLists.start()]])
+  ['updates',()=>updates.start()],['backups',()=>backupScheduler.start()],['cover checks',()=>coverCheck.start()],['torrent packs',()=>packs.start()],['notifications',()=>connect.start()],['RSS',()=>historyLost||rss.start()],['import lists',()=>importLists.start()]])
   try{start();}catch(error){console.error('Could not start '+name+' ('+(error?.code||error?.name||'error')+').');}
  // An interrupted addition may wait for a library folder on a share that is not up yet, so it does not hold up the start.
  magazineAddWorkflow.resume().catch(()=>console.error('Interrupted magazine additions could not be resumed.'));
- monitorWorker.start().catch(()=>console.error('Monitor initialization failed.'));
+ if(!historyLost)monitorWorker.start().catch(()=>console.error('Monitor initialization failed.'));
  worker.start().catch(()=>console.error('Torrent worker initialization failed; inspect local jobs.'));
  sabWorker.start().catch(()=>console.error('SAB worker initialization failed.'));
 });

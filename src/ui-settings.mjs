@@ -1,4 +1,5 @@
 import {sealRestore,queueRestore} from './restore-application.mjs';
+import {keepSavedCopy} from './store-recovery.mjs';
 import {inPrivateFolder,writeFileAtomic} from './private-json.mjs';
 import {readFile,writeFile,copyFile,mkdir,readdir,lstat} from 'node:fs/promises';
 import {folderSpace} from './folder-space.mjs';
@@ -114,6 +115,8 @@ export class UiSettings {
    try{copyFileSync(filename,filename+'.backup-'+Date.now());}catch(e){if(e.code!=='ENOENT')throw e;}
    try{const prefix=kind+'.json.backup-',copies=readdirSync(path.dirname(filename)).filter(name=>name.startsWith(prefix)&&/^\d+$/.test(name.slice(prefix.length))).sort((a,b)=>Number(b.slice(prefix.length))-Number(a.slice(prefix.length)));for(const name of copies.slice(keptSettingsCopies))unlinkSync(path.join(path.dirname(filename),name));}catch{/* An old copy that cannot be removed does not stop the save. */}
    await writeFileAtomic(filename,JSON.stringify(document,null,2)+'\n');
+   // The saved state is the one a damaged file goes back to; older copies beyond the newest ten are removed.
+   try{keepSavedCopy(this.root,kind);}catch{/* the save itself succeeded */}
    // With the live holder attached (start-server.mjs), saved connections apply now: the next
    // indexer or client call reads them. Without it they wait for a restart as before.
    // Media Management applies now where the running parts can take it (start-server.mjs).

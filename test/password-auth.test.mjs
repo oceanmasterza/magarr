@@ -68,3 +68,14 @@ test('each rejected account field has its own reason and nothing is saved',async
  await refusal(()=>auth.completeRecovery({token:'t',username:'reader',password:'short',passwordConfirmation:'short'},'a'),'password_too_short');
  assert.equal(saved,1);
 });
+test('behind a trusted proxy, wrong passwords of one visitor do not lock out the others',async()=>{
+ const auth=new PasswordAuth(),sessions=new SessionStore(':memory:'),server=createApi({token,passwordAuth:auth,sessions,settings:{trustedProxies:['127.0.0.1']}});await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;
+ const login=(input,forwarded)=>fetch(base+'/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json',Origin:base,...(forwarded?{'X-Forwarded-For':forwarded}:{})},body:JSON.stringify(input)});
+ try{
+  await auth.configure({username:'admin',password});
+  for(let i=0;i<5;i++)assert.equal((await login({username:'admin',password:'wrong password '+i},'203.0.113.5, 198.51.100.7')).status,401);
+  assert.equal((await login({username:'admin',password},'198.51.100.7')).status,429,'that visitor waits');
+  assert.equal((await login({username:'admin',password},'198.51.100.8')).status,200,'another visitor signs in');
+  assert.equal((await login({username:'admin',password},'198.51.100.8, 198.51.100.7')).status,429,'an address the visitor sent does not help');
+ }finally{await new Promise(r=>server.close(r));sessions.close();}
+});

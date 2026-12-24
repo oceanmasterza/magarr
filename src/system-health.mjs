@@ -2,7 +2,7 @@ import {failureText} from './source-health.mjs';
 // Download clients and indexers that failed at least twice in a row, with their names. One failed poll is not shown.
 export function failingSources({health,prefix,names={}}={}){return health?health.list(prefix).filter(row=>row.failures>=2).map(row=>({id:row.id.slice(prefix.length),name:names[row.id.slice(prefix.length)],reason:row.reason,detail:row.detail})).filter(row=>typeof row.name==='string'&&row.name):[];}
 // Read-only health checks. Connectivity is explicitly excluded unless tested on demand.
-export function systemHealth({roots=[],disks=[],jobs=[],clients=[],tasks=[],profileCount=0,damagedRecords=0,minimumFreeSpaceMiB=0,pdfInspector,failingConnections=[],titleServer=null,failingClients=[],failingIndexers=[],noDownloadClient=false,noIndexer=false,checkedAt=new Date().toISOString()}={}){
+export function systemHealth({roots=[],disks=[],jobs=[],clients=[],tasks=[],profileCount=0,damagedRecords=0,recovered=[],dataFolder=null,minimumFreeSpaceMiB=0,pdfInspector,failingConnections=[],titleServer=null,failingClients=[],failingIndexers=[],noDownloadClient=false,noIndexer=false,checkedAt=new Date().toISOString()}={}){
  const items=[],add=(id,severity,message,target,wiki)=>items.push({id,severity,message,target,wikiUrl:'https://magarr.media/wiki/health-checks.html#'+wiki});
  for(const root of roots){if(!root.available)add('root:'+root.id,'error',root.label+' is unavailable.','#settings/media','root-folder-unavailable');else if(Number.isFinite(root.freeSpace)&&root.freeSpace<minimumFreeSpaceMiB*1048576)add('space:'+root.id,'warning',root.label+' is below the configured free-space reserve.','#settings/media','free-space');}
  for(const disk of disks.filter(d=>d.label==='Downloads')){if(disk.unavailable)add('download-path','error','The download folder is unavailable.','#settings/media','download-folder-unavailable');else if(Number.isFinite(disk.free)&&disk.free<minimumFreeSpaceMiB*1048576)add('download-space','warning','The download folder is below the configured free-space reserve.','#settings/media','free-space');}
@@ -15,6 +15,19 @@ export function systemHealth({roots=[],disks=[],jobs=[],clients=[],tasks=[],prof
  if(noIndexer)add('no-indexer','warning','No indexer is available.','#settings/indexers','no-indexer');
  const pending=clients.filter(c=>c.restartRequired).length;if(pending)add('clients-restart','warning',pending+(pending===1?' download client change needs':' download client changes need')+' a restart.','#settings/clients','download-client-restart');
  if(damagedRecords)add('damaged-records','error',damagedRecords+' saved magazine records are damaged and hidden. Restore a backup taken before the damage.','#backups','damaged-records');
+ // Every save goes to this disk. With less than 100 MB a backup or a larger save can fail half-way.
+ if(dataFolder&&Number.isFinite(dataFolder.free)&&dataFolder.free<104857600)add('data-space','error','The disk with the Magarr data folder has less than 100 MB free. Changes and backups can fail until space is freed.','#system','data-folder-space');
+ // What start-up did to data files it could not use (store-recovery.mjs).
+ for(const notice of recovered){
+  const id='file:'+(notice.keptAs||notice.file);
+  if(notice.kind==='replaced')add(id,'warning',notice.file+' was damaged and a new one was started. The damaged file is kept as '+notice.keptAs+'.','#backups','data-file-damaged');
+  else if(notice.kind==='cleared')add(id,'warning',notice.file+' was damaged and was emptied. '+notice.label+' starts without its saved data.','#system','data-file-damaged');
+  else if(notice.kind==='restored')add(id,'warning',notice.file+' was damaged. '+(notice.savedAt?'The copy saved at '+notice.savedAt:'The last saved copy')+' is in use; the damaged file is kept as '+notice.keptAs+'.','#settings/general','data-file-damaged');
+  else if(notice.kind==='unavailable')add(id,'error',notice.file+' could not be opened ('+notice.reason+') and was not changed. '+notice.label+' runs without its saved data until Magarr restarts.','#system','data-file-unavailable');
+  else if(notice.kind==='api-key')add(id,'warning','The API key file was damaged and a new API key was made. Programs that used the old key need the new one.','#settings/general','data-file-damaged');
+  else if(notice.kind==='read-only')add(id,'error',notice.file+' is read-only, so changes cannot be saved. Allow Magarr to write to it and restart Magarr.','#system','data-file-unavailable');
+  else if(notice.kind==='emptied')add(id,'error',notice.file+' was an empty file when Magarr started.'+(notice.searchesOff?' The download history is gone, so automatic searches are off until the next start.':'')+' Restore a backup.','#backups','data-file-damaged');
+ }
  if(!profileCount)add('profiles','error','No quality profiles are configured.','#settings/profiles','no-quality-profiles');
  // Only a definite false is reported: callers that do not know leave it undefined.
  if(pdfInspector===false)add('pdf-inspector','error','The PDF inspector (Poppler pdfinfo) is not set up, so PDF issues cannot be checked or imported. Run Magarr setup again, or enter the PDF inspector path under Settings → General.','#settings/general','pdf-inspector');

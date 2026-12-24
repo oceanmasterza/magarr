@@ -1,3 +1,4 @@
+import path from 'node:path';
 import {statfs} from 'node:fs/promises';
 // An offline network share answers only after the system gives up, often 20 seconds later, and each question
 // holds one of the few threads that every other file operation needs. So each folder is asked once at a time,
@@ -13,3 +14,5 @@ export async function folderSpace(directory,{timeoutMs=1000,probe=statfs,clock=D
  }
  return folder.last&&clock()-folder.last.at<remembered?{free:folder.last.free,total:folder.last.total}:null;
 }
+// The disk every save goes to.
+export const dataFolderSpace=root=>folderSpace(path.join(root,'runtime'));

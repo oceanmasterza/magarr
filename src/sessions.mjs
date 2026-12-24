@@ -5,12 +5,14 @@ const digest=value=>createHash('sha256').update(value).digest('hex');
 export class SessionStore{
  constructor(filename,{clock=Date.now}={}){
   this.clock=clock;this.db=new DatabaseSync(filename);
-  if(this.db.prepare('PRAGMA user_version').get().user_version>1){this.db.close();throw new Error('Unsupported session schema');}
+  try{
+  if(this.db.prepare('PRAGMA user_version').get().user_version>1)throw new Error('Unsupported session schema');
   // Keep credential-state in one ACL-protected DB, without persistent WAL sidecars.
   this.db.exec(`PRAGMA journal_mode=DELETE; PRAGMA busy_timeout=5000;
    CREATE TABLE IF NOT EXISTS session_key(id INTEGER PRIMARY KEY CHECK(id=1),token_hash TEXT NOT NULL);
    CREATE TABLE IF NOT EXISTS browser_sessions(session_hash TEXT PRIMARY KEY,created_at INTEGER NOT NULL,expires_at INTEGER NOT NULL);
    PRAGMA user_version=1;`);
+  }catch(error){try{this.db.close();}catch{/* already closed */}throw error;}
  }
  bindToken(token){
   if(typeof token!=='string'||token.length<32)throw new Error('Strong API token required');

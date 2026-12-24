@@ -1,5 +1,6 @@
 import {editionCompletion,ownedIssueIds} from './metadata-completion.mjs';
 import {DatabaseSync} from 'node:sqlite';
+import {openReplaceable} from './store-recovery.mjs';
 import {createHash} from 'node:crypto';
 import {mkdir,lstat} from 'node:fs/promises';
 import path from 'node:path';
@@ -12,13 +13,16 @@ const normal=value=>String(value||'').normalize('NFKC').toLowerCase().replace(/[
 export class MagazineMetadata{
  constructor({filename=':memory:',metadata,clock=Date.now,fetcher=fetch,provider,jobs,metadataCache}={}){
   this.metadata=metadata;this.jobs=jobs;this.metadataCache=metadataCache;this.clock=clock;this.provider=provider||new PublisherIssues({fetcher,clock});this.busy=false;this.db=new DatabaseSync(filename);
+  try{this.load();}catch(error){try{this.db.close();}catch{/* already closed */}throw error;}
+ }
+ load(){
   this.db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS magazine_state (id INTEGER PRIMARY KEY CHECK(id=1), document TEXT NOT NULL)');
   const row=this.db.prepare('SELECT document FROM magazine_state WHERE id=1').get();this.record=row?JSON.parse(row.document):{revision:0,settings:{enabled:false,intervalHours:24},mappings:[]};
   // Reuse a recent retained preview on first upgrade to the persistent cache.
   // Archive pages must not be mistaken for a current-issue response.
   if(this.metadataCache)for(const mapping of this.record.mappings){const retained=mapping.pending||mapping.lastAppliedPreview,key=JSON.stringify([mapping.provider,mapping.sourceUrl]);if(!retained||retained.source?.record!==mapping.sourceUrl||this.metadataCache.get('publisher-issues',key)!==undefined)continue;const remaining=this.metadataCache.status().settings.ttlHours-(this.clock()-Date.parse(retained.createdAt))/3600000;if(remaining>0)this.metadataCache.put('publisher-issues',key,{source:retained.source,verification:retained.verification,coverage:retained.coverage,issues:retained.issues.map(i=>({...i.document,sourceIssueId:i.sourceIssueId,sourceUrl:i.sourceUrl,onSaleDate:i.onSaleDate}))},{ttlHours:remaining});}
  }
- static async fromRoot({root,metadata,...options}){const directory=path.join(root,'runtime'),filename=path.join(directory,'magazine-metadata.sqlite');for(const f of [directory,filename])try{if((await lstat(f)).isSymbolicLink())throw fail('linked_metadata_store');}catch(e){if(e.code!=='ENOENT')throw e;}await mkdir(directory,{recursive:true});return new MagazineMetadata({filename,metadata,...options});}
+ static async fromRoot({root,metadata,...options}){const directory=path.join(root,'runtime'),filename=path.join(directory,'magazine-metadata.sqlite');for(const f of [directory,filename])try{if((await lstat(f)).isSymbolicLink())throw fail('linked_metadata_store');}catch(e){if(e.code!=='ENOENT')throw e;}await mkdir(directory,{recursive:true});return openReplaceable(filename,target=>new MagazineMetadata({filename:target,metadata,...options}),{label:'Issue metadata'});}
  commit(record){record.revision=this.record.revision+1;this.db.prepare('INSERT INTO magazine_state(id,document) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET document=excluded.document').run(JSON.stringify(record));this.record=record;}
  guard(revision){if(this.busy)throw fail('metadata_sources_busy',409);if(revision!==this.record.revision)throw fail('revision_conflict',409);}
  status(){const record=structuredClone(this.record),owned=ownedIssueIds(this.jobs);record.mappings=record.mappings.map(m=>({...m,completion:editionCompletion(this.metadata,this.jobs,m.editionId,owned)}));return {...record,providers:magazineProviders,editions:this.metadata.list('edition').map(e=>({id:e.id,label:e.document.label,publicationTitle:this.metadata.get('publication',e.document.publicationId)?.document.title||''})),busy:this.busy};}

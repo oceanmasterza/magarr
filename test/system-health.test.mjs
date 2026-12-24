@@ -10,4 +10,8 @@ test('health reports a missing PDF inspector only when the caller knows it is mi
  assert.match(missing.items[0].message,/PDF inspector.*Settings → General/);
  assert.equal(systemHealth({...base,pdfInspector:true}).status,'healthy');
  assert.equal(systemHealth(base).status,'healthy');
+});test('health reports a nearly full data disk, and nothing when the space is unknown or sufficient',()=>{
+ const space=free=>systemHealth({profileCount:1,dataFolder:free===null?null:{free,total:1e12}}).items.filter(item=>item.id==='data-space');
+ assert.deepEqual(space(50*1048576).map(item=>[item.severity,item.message]),[['error','The disk with the Magarr data folder has less than 100 MB free. Changes and backups can fail until space is freed.']]);
+ assert.deepEqual(space(100*1048576),[]);assert.deepEqual(space(null),[]);
 });

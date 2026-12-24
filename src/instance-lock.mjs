@@ -21,13 +21,19 @@ export function readInstanceOwner(filename){
     return {pid:owner.pid,mode:typeof owner.mode==='string'?owner.mode.slice(0,40):null,startedAt:typeof owner.startedAt==='string'?owner.startedAt.slice(0,40):null};
   }catch{return null;}
 }
-export function acquireInstanceLock(filename,{owner={}}={}){
+export function acquireInstanceLock(filename,{owner={},log=console.error,retried=false}={}){
   let db;
   try{db=new DatabaseSync(filename);}
   catch(cause){throw lockError('instance_lock_unavailable','The Magarr ownership lock is unavailable; no instance was started',{cause});}
   try{db.exec('PRAGMA busy_timeout=0; CREATE TABLE IF NOT EXISTS owner(singleton INTEGER PRIMARY KEY); BEGIN EXCLUSIVE;');}
   catch(cause){
     db.close();
+    // The lock file holds no data. One that is no longer a database (11, 26, or a header no SQLite wrote) cannot
+    // be held by a live owner, whose lock would have answered busy before the content was read, so it is made again.
+    if(!retried&&([11,26].includes(cause?.errcode&0xff)||/unsupported file format/.test(String(cause?.message)))){
+      let removed=false;try{rmSync(filename);removed=true;}catch{/* still held or not removable: reported below */}
+      if(removed){for(const part of ['-journal','-wal','-shm'])try{rmSync(filename+part,{force:true});}catch{/* not there */}log('The ownership lock file was damaged and has been made again.');return acquireInstanceLock(filename,{owner,log,retried:true});}
+    }
     // SQLITE_BUSY (5) means another live process holds the transaction.
     if((cause?.errcode&0xff)!==5)throw lockError('instance_lock_unavailable','Another Magarr instance owns this runtime, or the ownership lock is unavailable',{cause});
     const current=readInstanceOwner(filename);

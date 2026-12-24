@@ -82,14 +82,16 @@ function listWindowsDrives(){
   if(knownDrives.until<Date.now())knownDrives={until:Date.now()+30000,list:readWindowsDrives()};
   return knownDrives.list;
 }
+// Windows' own programs by full path: a bare name is looked up along PATH, where another program of that name could come first.
+const systemProgram=(...parts)=>path.join(process.env.SystemRoot||'C:\\Windows','System32',...parts);
 async function readWindowsDrives(){
   let drives=[];
   try{
-    const {stdout}=await execFileAsync('powershell.exe',['-NoProfile','-NonInteractive','-Command','Get-CimInstance -ClassName Win32_LogicalDisk | Select-Object DeviceID,VolumeName,DriveType,ProviderName,FreeSpace | ConvertTo-Json -Compress'],{windowsHide:true,timeout:8000,maxBuffer:1024*1024});
+    const {stdout}=await execFileAsync(systemProgram('WindowsPowerShell','v1.0','powershell.exe'),['-NoProfile','-NonInteractive','-Command','Get-CimInstance -ClassName Win32_LogicalDisk | Select-Object DeviceID,VolumeName,DriveType,ProviderName,FreeSpace | ConvertTo-Json -Compress'],{windowsHide:true,timeout:8000,maxBuffer:1024*1024});
     drives=parseLogicalDisks(stdout);
   }catch{/* The drive list is only for navigation. A failure still leaves the path field usable. */}
   if(!drives.length)try{
-    const {stdout}=await execFileAsync('fsutil',['fsinfo','drives'],{windowsHide:true,timeout:5000,maxBuffer:1024*1024});
+    const {stdout}=await execFileAsync(systemProgram('fsutil.exe'),['fsinfo','drives'],{windowsHide:true,timeout:5000,maxBuffer:1024*1024});
     drives=[...new Set([...String(stdout).matchAll(/[A-Za-z]:\\/g)].map(match=>match[0]))].sort().map(root=>({name:root,path:root,type:'drive'}));
   }catch{return [];}
   return drives;

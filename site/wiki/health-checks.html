@@ -64,6 +64,12 @@
     <p>A connection under <strong>Settings → Connect</strong> could not be reached after several attempts. Open the connection and press <strong>Test</strong>: it says why. Other connections and downloads are not held up.</p>
     <h2 id="title-server">The Magarr title server is not answering</h2>
     <p>Add New, Discover and Library Import ask the Magarr title server for magazine names first. While it cannot be reached they list titles from your library and your other sources, and Magarr keeps trying by itself. If the message says the certificate is not the expected one, install the current Magarr.</p>
+    <h2 id="data-folder-space">The disk with the Magarr data folder is nearly full</h2>
+    <p>Magarr saves its settings, library records and backups in its data folder. With less than 100 MB free on that disk a save or a backup can fail half-way. Free some space on the disk; the message goes away by itself.</p>
+    <h2 id="data-file-damaged">A data file was damaged</h2>
+    <p>Magarr found one of its own data files damaged when it started, usually after a power cut or a full disk. It kept the damaged file under a new name next to the original and carried on with the last saved copy or with a new, empty file, as the message says. If saved data is missing, restore a backup under <strong>System → Backup</strong>. If the message names the API key, give the new key from <strong>Settings → General</strong> to the programs that used the old one.</p>
+    <h2 id="data-file-unavailable">A data file could not be opened or is read-only</h2>
+    <p>Another program holds the file, Magarr is not allowed to write to it, or it was written by a newer Magarr. Magarr left the file as it was and runs that feature without its saved data. Close the program that holds the file or allow Magarr to write to its data folder, then restart Magarr.</p>
     <h2 id="task-failed">A task failed or was interrupted</h2>
     <p>A scheduled task did not finish. Open <strong>System → Tasks</strong> and run it again. The reason is under <strong>System → Events</strong>.</p>
   </main>

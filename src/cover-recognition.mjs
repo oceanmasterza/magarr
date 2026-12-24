@@ -1,4 +1,5 @@
 import {IdentityStore} from './identity-store.mjs';
+import {openReplaceable} from './store-recovery.mjs';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
@@ -44,7 +45,7 @@ export class CoverRecognition{
  }if(/:11440$/.test(this.settings.endpoint))throw Error('Select the GPU Hub address and provision the Magarr Covers backend key to migrate the old cover service');if(this.settings.endpoint===gpuEndpoint){
   return gpuRequest(this.root,'readiness');
  }const base=this.settings.endpoint.replace(/\/$/,'').replace(/\/v1\/recognize$/,'');if(!base)throw Error('Recognition endpoint is required');const response=await this.fetchImpl(base+'/health',{redirect:'error',signal:AbortSignal.timeout(10000)});if(!response.ok)throw Error('Recognition health check returned HTTP '+response.status);const health=await boundedJson(response,16384);if(health?.status!=='ready')throw Error('Recognition service is not ready');return {ok:true,ready:true};}
- static async fromRoot({root,...options}){const file=privateJson(root,'cover-recognition.json');const record=await file.read();const identities=options.metadata?new IdentityStore(path.join(root,'runtime','magazine-identities.sqlite')):null;
+ static async fromRoot({root,...options}){const file=privateJson(root,'cover-recognition.json');const record=await file.read();const identities=options.metadata?openReplaceable(path.join(root,'runtime','magazine-identities.sqlite'),target=>new IdentityStore(target),{label:'Cover recognition'}):null;
  if(identities)identities.syncLibrary(options.metadata);
  // A new installation uses the Magarr server when its build has one. A saved choice is always kept.
  const fresh=options.server?.available()?{enabled:true,automaticFallback:true,checkImports:true,endpoint:metadataServerEndpoint}:{};

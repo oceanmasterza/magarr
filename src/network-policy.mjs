@@ -15,6 +15,16 @@ export function validateNetwork(input={}){
  if(new Set(allowedHosts).size!==allowedHosts.length)throw new Error('Duplicate allowed host');
  return {bindAddress,publicUrl,trustedProxies,allowedHosts};
 }
+// The address a sign-in attempt is counted against. Behind a proxy this Magarr trusts, every visitor arrives from the
+// proxy's address, so five wrong passwords by one of them would lock all of them out. The last address the proxy added
+// to X-Forwarded-For is the visitor; whatever a visitor puts in that header stands to the left of it and is ignored.
+// Without a trusted proxy the header is not read at all.
+export function clientAddress(req,settings={}){
+ const peer=req.socket.remoteAddress?.replace(/^::ffff:/,'')||'';
+ if(!(settings?.trustedProxies||[]).includes(peer))return peer;
+ const forwarded=String(req.headers['x-forwarded-for']||'').split(',').at(-1).trim().replace(/^::ffff:/,'');
+ return isIP(forwarded)?forwarded:peer;
+}
 export function requestOrigin(req,port,settings={},interfaces=null){
  const host=String(req.headers.host||'').toLowerCase(),address=req.socket.remoteAddress?.replace(/^::ffff:/,'');
  const network=validateNetwork(settings),hosts=new Set([`127.0.0.1:${port}`,`localhost:${port}`]);

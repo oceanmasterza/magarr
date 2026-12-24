@@ -5,6 +5,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {mkdir, lstat} from 'node:fs/promises';
 import path from 'node:path';
 import {MagazineCatalogue} from './magazine-catalogue.mjs';
+import {openReplaceable} from './store-recovery.mjs';
 import {parseTitleCatalogue} from './catalogue-import.mjs';
 import {planCatalogueRefresh} from './catalogue-refresh.mjs';
 import {planCurrentRelease} from './current-release-sources.mjs';
@@ -91,10 +92,19 @@ export class CatalogueService {
       }
     }
     await mkdir(directory, {recursive: true});
-    const db = new DatabaseSync(filename);
     // A power cut can undo the last few commits but not damage the file, and every title here is fetched or derived again.
-    db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL');
-    return new CatalogueService({...options, catalogue: new MagazineCatalogue(db)});
+    // A file that is damaged anyway is set aside and the catalogue starts again.
+    const catalogue = openReplaceable(filename, target => {
+      const db = new DatabaseSync(target);
+      try {
+        if (target !== ':memory:') db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL');
+        return new MagazineCatalogue(db);
+      } catch (error) {
+        try { db.close(); } catch { /* already closed */ }
+        throw error;
+      }
+    }, {label: 'The magazine catalogue'});
+    return new CatalogueService({...options, catalogue});
   }
 
   start() {

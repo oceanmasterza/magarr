@@ -23,7 +23,7 @@ test('the add window shows Root Folder, Monitor, Quality Profile and Tags with t
  const text=dialog.textContent;
  for(const gone of [/not supplied by source/,/Adding confirms/,/shared metadata scheduler/,/Issues to add/,/language is unknown/,/Edition unspecified/,/Title metadata only/,/forecast/,/Enable scheduled issue metadata updates/])assert.doesNotMatch(text,gone);
  assert.match(text,/24 issues · estimated dates/);assert.match(text,/A magazine about <b>flowers<\/b> & "gardens"\./,'the overview is text, never markup');
- const selects=all(dialog).filter(n=>n.tagName==='SELECT');
+ const selects=all(all(dialog).find(n=>n.className==='magazine-add-details')).filter(n=>n.tagName==='SELECT');
  assert.deepEqual(options(selects[0]),['E:/Library','Add a new path']);
  assert.deepEqual(options(selects[1]),['Latest Issue','All Issues','Missing Issues','Future Issues','None']);
  assert.equal(selects[3].parentNode.hidden,true,'one edition with nothing to choose is not shown as a choice');

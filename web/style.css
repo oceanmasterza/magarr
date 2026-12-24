@@ -999,6 +999,10 @@ body[data-view=manual] .card>details,body[data-view=discover] .card>details{marg
 body[data-view=discover] .card>input{margin-bottom:10px}
 /* Discover: the search box takes the row, the button keeps its width. */
 body[data-view=discover] .input-row>input[type=search]{flex:1 1 240px}
+.discover-titles{display:grid;gap:10px}
+.discover-titles:not(:empty){margin:4px 0 24px}
+.discover-titles>h3{margin:8px 0 0}
+.discover-titles>button{justify-self:start}
 @media(max-width:768px){
  .magazine-index-toolbar>select{flex:1 1 130px}
  .magazine-card{grid-template-columns:56px 1fr;gap:12px;padding:12px}

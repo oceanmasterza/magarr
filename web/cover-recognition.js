@@ -69,7 +69,7 @@ export function renderCoverAnalysis({api,el,file,catalogue,isCurrent,onApply,get
   results.append(el('p','Cover date: '+(data.coverDate||'Unknown')+' · Release date: '+(data.releaseDate||'Unknown')));
   for(const evidence of data.evidence||[])results.append(el('p','Cover text: '+evidence));for(const warning of data.warnings||[])results.append(el('p',warning));
   if(data.publicationTitle){const apply=el('button','Review cover suggestion');apply.type='button';apply.setAttribute('aria-label','Review cover suggestion for '+file.relativePath);apply.onclick=()=>{if(isCurrent()&&revision===getRevision())onApply(proposal,data);};results.append(apply);}
- }catch(e){if(isCurrent())notice.textContent='Cover recognition unavailable: '+e.message;}finally{running=false;button.disabled=false;}};
+ }catch(e){if(isCurrent())notice.textContent=e.code==='cover_still_running'?e.message:'Cover recognition unavailable: '+e.message;}finally{running=false;button.disabled=false;}};
  button.onclick=run;return {element:section,button,run};
 }
 function identityEditor(api,el,title='',onSaved=()=>{}){

@@ -1,19 +1,14 @@
-import {sourceSummary} from './magazine-search.mjs';
+import {resultCard,resultDetails,resultTools,resultKeys,arrange,countLine,didYouMean,sourceNote} from './title-results.js';
 import {addSummary,monitorChoices,monitorHelp,editionChoiceLabel,rootFolderChoice} from './magazine-add-form.js';
-export {sourceSummary};
+export {resultDetails,resultCard};
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 const field=(form,label,node)=>{const l=el('label',label);l.append(node);form.append(l);return node;};
 function choice(form,label,items,value){const select=el('select');for(const item of items){const o=el('option',item.label);o.value=item.id;o.selected=item.id===value;select.append(o);}return field(form,label,select);}
-// One result card: cover (or a neutral placeholder), the choose button, details, description, source badges.
-export function resultDetails(item){const years=item.firstYear?(item.firstYear+'–'+(item.lastYear||(item.stillPublished===false?'ended':'present'))):item.lastYear?'ended '+item.lastYear:item.stillPublished===false?'ended':'';return [item.publisher,item.country,item.language,item.frequency,years].filter(Boolean).join(' · ');}
-export function resultCard(item,choose){const card=el('article'),cover=el('div'),body=el('div'),badges=el('p'),heading=el('h3');card.className='magazine-card'+(item.inLibrary?' in-library':'');heading.className='magazine-card-title';heading.append(choose);card.onclick=event=>{if(event?.target!==choose&&!globalThis.getSelection?.()?.toString())choose.onclick?.();};cover.className='magazine-card-cover';cover.setAttribute('aria-hidden','true');cover.textContent=(item.title||'?').trim().charAt(0).toUpperCase();
- // The cover comes from this server by result id; when it answers 404 the placeholder letter stays.
- if(item.coverUrl&&typeof item.id==='string'){const image=el('img');image.alt='';image.loading='lazy';image.decoding='async';image.onerror=()=>image.remove();image.src=(document.querySelector?.('meta[name=magarr-base]')?.content||'')+'/api/v1/magazine-search/cover/'+encodeURIComponent(item.id);cover.append(image);}body.className='magazine-card-body';body.append(heading);const details=resultDetails(item);if(details){const meta=el('p',details);meta.className='magazine-card-meta';body.append(meta);}if(item.description){const about=el('p',item.description);about.className='magazine-card-description';body.append(about);}badges.className='magazine-card-sources';for(const name of [...(item.inLibrary?['Already in library']:[]),...(Array.isArray(item.sources)&&item.sources.length?item.sources:[item.source]).filter(name=>!(item.inLibrary&&name==='Library')),...(item.relevance==='related'?['Related']:[]),...(Number.isInteger(item.releaseCount)&&item.releaseCount>1?[item.releaseCount+' releases']:[])]){const badge=el('span',name);badge.className='magazine-card-badge';badges.append(badge);}body.append(badges);card.append(cover);card.append(body);return card;}
 export function openMagazineAdd({api,onAdded=()=>{},candidate=null,query='',pageHost=null}={}){
- const dialog=pageHost?el('section'):el('dialog'),title=el('h2','Add New Magazine'),searchForm=el('form'),input=el('input'),searchButton=el('button','Search'),results=el('div'),empty=el('p','Search for a magazine to add. Nothing is added until you choose Add Magazine.','muted'),details=el('section'),notice=el('p'),close=el('button','Cancel');if(pageHost)dialog.className='magazine-add-page';else dialog.className='bulk-editor';notice.setAttribute('role','status');input.type='search';input.placeholder='e.g. MagPi';input.value=query||candidate?.title||'';input.minLength=2;input.maxLength=100;input.required=true;field(searchForm,'Magazine name',input);searchButton.type='submit';searchForm.append(searchButton);results.className='add-results';results.hidden=true;close.type='button';const pageNotice=notice,modalNotice=el('p');modalNotice.setAttribute('role','status');let modal=null,modalFooter=null,modalCancel=null;dialog.append(title,searchForm,empty,results);if(!pageHost)dialog.append(details);dialog.append(pageNotice);if(pageHost)pageHost.append(dialog);else{dialog.append(close);document.body.append(dialog);dialog.showModal();}let sequence=0,timer,candidates=[],lastQuery=input.value,draft=null,busy=false;
+ const dialog=pageHost?el('section'):el('dialog'),title=el('h2','Add New Magazine'),searchForm=el('form'),input=el('input'),searchButton=el('button','Search'),results=el('div'),empty=el('p',"It's easy to add a new magazine, just start typing the name of the magazine you want to add. You can also search using the ISSN of a magazine, e.g. 0013-0613.",'muted'),suggest=el('p'),details=el('section'),notice=el('p'),close=el('button','Cancel');if(pageHost)dialog.className='magazine-add-page';else dialog.className='bulk-editor';notice.setAttribute('role','status');input.type='search';input.placeholder='e.g. MagPi';input.value=query||candidate?.title||'';input.minLength=2;input.maxLength=100;input.required=true;field(searchForm,'Magazine name',input);searchButton.type='submit';searchForm.append(searchButton);results.className='add-results';results.hidden=true;close.type='button';const pageNotice=notice,modalNotice=el('p');modalNotice.setAttribute('role','status');let modal=null,modalFooter=null,modalCancel=null;suggest.className='add-result-suggest';suggest.hidden=true;const tools=resultTools({onChange:()=>paint()});dialog.append(title,searchForm,empty,tools.node,suggest,results);if(!pageHost)dialog.append(details);dialog.append(pageNotice);if(pageHost)pageHost.append(dialog);else{dialog.append(close);document.body.append(dialog);dialog.showModal();}let sequence=0,timer,candidates=[],lastQuery=input.value,draft=null,busy=false,shown=null,chooseButtons=[],asking=null,again=null,tries=0;
  const live=()=>dialog.isConnected&&Boolean(pageHost||dialog.open);
  close.onclick=()=>dialog.close();
- if(!pageHost)dialog.onclose=()=>{clearTimeout(timer);sequence++;dialog.remove();};
+ if(!pageHost)dialog.onclose=()=>{clearTimeout(timer);clearTimeout(again);sequence++;asking?.abort();dialog.remove();};
  const say=text=>{(modal?modalNotice:pageNotice).textContent=text;};
  const closeModal=()=>{const open=modal;modal=null;if(open){open.onclose=null;open.close();open.remove();}};
  // On the Add New page the chosen title opens in a modal, as Sonarr does, so the form is never below a long result list.
@@ -45,14 +40,46 @@ export function openMagazineAdd({api,onAdded=()=>{},candidate=null,query='',page
    say('');
   }catch(e){if(current===sequence)report(e);}
  }
- function renderResults(data){candidates=data.items||[];results.replaceChildren();if(!candidates.length)results.append(el('p','No magazines found for "'+lastQuery+'".'));let divided=false;for(const item of candidates){if(item.relevance==='related'&&!divided){divided=true;const heading=el('h3','Related titles');heading.className='magazine-card-divider';results.append(heading);}const choose=el('button',item.title);choose.type='button';choose.className='link-button';choose.title=item.relevance==='related'?item.title+' — related to the search; the title itself does not contain it.':item.title;choose.onclick=()=>prepare(item);results.append(resultCard(item,choose));}if(data.more===true){const more=el('button','More');more.type='button';more.onclick=()=>search(true);results.append(more);}results.hidden=false;empty.hidden=true;const summary=sourceSummary(data);notice.textContent=candidates.length+(candidates.length===1?' matching magazine':' matching magazines')+(data.partialFailure&&!summary?'. Some sources did not respond; results may be incomplete.':summary?'. '+summary:'');}
- async function search(widen){if(input.value.trim().length<2)return;const current=++sequence;draft=null;details.replaceChildren();results.hidden=true;notice.textContent=widen?'Searching more magazine sources…':'Searching magazine titles…';searchButton.disabled=true;lastQuery=input.value.trim();try{const route='publication-discovery?query='+encodeURIComponent(lastQuery),full=api(route+(widen?'&more=1':''));full.catch(()=>{});if(!widen){const first=await api(route+'&first=1').catch(()=>null);if(!live()||current!==sequence)return;if(first?.items?.length){renderResults(first);notice.textContent=first.items.length+' found so far. Searching other sources…';}}const data=await full;if(!live()||current!==sequence)return;renderResults(data);}catch(e){if(current===sequence)report(e);}finally{if(current===sequence)searchButton.disabled=false;}}
+ // Draws the results the search returned, in the order and with the filters chosen in the bar above them.
+ function paint(){
+  if(!shown)return;
+  const state=tools.state(),rows=arrange(candidates,state);
+  results.replaceChildren();chooseButtons=[];
+  if(!candidates.length)results.append(el('p',"Couldn't find any results for '"+lastQuery+"'"));
+  else if(!rows.length)results.append(el('p','No result matches the filters.'));
+  let divided=false;
+  for(const item of rows){
+   if(state.sort==='relevance'&&item.relevance==='related'&&!divided){divided=true;const heading=el('h3','Related titles');heading.className='magazine-card-divider';results.append(heading);}
+   const choose=el('button',item.title);choose.type='button';choose.className='link-button';choose.title=item.relevance==='related'?item.title+' — related to the search; the title itself does not contain it.':item.title;choose.onclick=()=>prepare(item);chooseButtons.push(choose);results.append(resultCard(item,choose));
+  }
+  if(shown.more===true){const more=el('button','More');more.type='button';more.onclick=()=>search(true);results.append(more);}
+  results.hidden=false;empty.hidden=true;
+  // Nothing has the name as typed: the nearest name is offered as the search to run.
+  const meant=didYouMean(candidates);suggest.replaceChildren();suggest.hidden=!meant;
+  if(meant){const again=el('button',meant);again.type='button';again.className='link-button';again.onclick=()=>{input.value=meant;clearTimeout(timer);search();};suggest.append(el('span','Did you mean '),again,el('span','?'));}
+  tools.count(candidates.length?countLine(rows.length,candidates.length):'');
+  notice.textContent=sourceNote(shown)||(shown.partialFailure?'Some sources did not respond; results may be incomplete.':'');
+ }
+ function renderResults(data){candidates=data.items||[];shown=data;tools.update(candidates);paint();}
+ // A busy title server says when to ask again. The search is then run once more without clearing the list.
+ const later=(data,current)=>{const wait=(data.sources||[]).find(row=>row?.name==='Magarr server'&&row.reason==='busy')?.retryAfter;if(!(wait>0&&wait<=120)||tries>=3)return;tries++;clearTimeout(again);again=setTimeout(()=>{if(live()&&current===sequence&&!draft)search(false,true);},wait*1000+250);};
+ // A new search stops the one before it: its requests are cancelled and its answer is never drawn.
+ async function search(widen,quiet=false){
+  if(input.value.trim().length<2)return;
+  const current=++sequence;asking?.abort();clearTimeout(again);if(!quiet)tries=0;const stop=asking=typeof AbortController==='function'?new AbortController():null,options=stop?{signal:stop.signal}:undefined;
+  if(!quiet){draft=null;details.replaceChildren();results.hidden=true;tools.node.hidden=true;suggest.hidden=true;notice.textContent=widen?'Searching more magazine sources…':'Searching magazine titles…';searchButton.disabled=true;}lastQuery=input.value.trim();
+  try{
+   const route='publication-discovery?query='+encodeURIComponent(lastQuery),full=api(route+(widen?'&more=1':''),options);full.catch(()=>{});
+   if(!widen&&!quiet){const first=await api(route+'&first=1',options).catch(()=>null);if(!live()||current!==sequence)return;if(first?.items?.length){renderResults(first);notice.textContent=[first.items.length+' found so far. Searching other sources…',sourceNote(first)].filter(Boolean).join(' ');}}
+   const data=await full;if(!live()||current!==sequence)return;renderResults(data);later(data,current);
+  }catch(e){if(current===sequence&&!quiet)report(e);}finally{if(current===sequence)searchButton.disabled=false;}
+ }
  searchForm.onsubmit=e=>{e.preventDefault();clearTimeout(timer);if(!busy)search();};
  input.oninput=()=>{
   clearTimeout(timer);
-  sequence++;
+  sequence++;asking?.abort();clearTimeout(again);
   searchButton.disabled=false;
-  results.hidden=true;
+  results.hidden=true;tools.node.hidden=true;suggest.hidden=true;shown=null;
   results.replaceChildren();
   empty.hidden=input.value.trim().length>=2;
   details.replaceChildren();
@@ -77,5 +104,6 @@ export function openMagazineAdd({api,onAdded=()=>{},candidate=null,query='',page
   for(const [missing,text,target] of [[!data.choices.profiles.length,'Add a quality profile under Settings → Profiles before adding this magazine.','#settings/profiles']])if(missing){const note=el('p',text+' '),link=el('a','Open settings');note.className='alert warning';link.href=target;note.append(link);form.append(note);}
   if(modal&&modalCancel){form.className='arr-form magazine-add-form';modalFooter.hidden=true;form.append(modalCancel);}form.append(add);details.append(form);form.onsubmit=async e=>{e.preventDefault();if(busy||draft?.draftId!==data.draftId||!live())return;busy=true;input.disabled=results.disabled=searchButton.disabled=add.disabled=true;say('Adding magazine…');try{const result=await api('magazine-add',{method:'POST',body:JSON.stringify({draftId:data.draftId,tagIds:tagOptions.filter(t=>t.input.checked).map(t=>t.id),editionOptionId:edition.value,rootFolderId:root.value,profileId:profile.value,monitorMode:monitor.value,protocol:protocol.value,searchOnAdd:searchOnAdd.checked,enableMetadataRefresh:metadataRefresh.checked,confirmed:true})});if(!live())return;if(!pageHost)dialog.close();closeModal();onAdded(result);}catch(error){report(error);add.disabled=false;}finally{busy=false;input.disabled=results.disabled=searchButton.disabled=false;}};
  }
+ resultKeys({input,results,buttons:()=>chooseButtons});
  if(candidate)prepare(candidate);else if(input.value.trim().length>=2)search();else input.focus();return dialog;
 }

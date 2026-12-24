@@ -193,9 +193,9 @@ test('every health check links to its own section of the wiki', async () => {
     disks: [{label: 'Downloads', unavailable: true}, {label: 'Downloads', free: 1}],
     jobs: [{state: 'attention'}], clients: [{restartRequired: true}], damagedRecords: 1, profileCount: 0, pdfInspector: false,
     tasks: [{id: 'rss', name: 'RSS Sync', enabled: true, state: 'failed'}, {id: 'scan', name: 'Scan', enabled: true, state: 'interrupted'}],
-    minimumFreeSpaceMiB: 100, failingConnections: [{name: 'Discord'}]
+    minimumFreeSpaceMiB: 100, failingConnections: [{name: 'Discord'}], titleServer: {configured: true, state: 'unreachable'}
   });
-  assert.equal(report.items.length, 12);
+  assert.equal(report.items.length, 13);
   const page = read('site/wiki/health-checks.html');
   for (const item of report.items) {
     const [address, section] = item.wikiUrl.split('#');

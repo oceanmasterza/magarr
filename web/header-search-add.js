@@ -12,6 +12,8 @@ export function guidedAddPlan(record){
  const nested=objectValue(source.candidate);
  if(source.discovery===true||nested){
   const base=nested||source;
+  // A search result that is already in the library opens that magazine.
+  if(base.inLibrary===true&&typeof base.publicationId==='string'&&base.publicationId)return {action:'open',publicationId:base.publicationId};
   const title=text(base.title)||text(source.title)||text(source.document?.title)||text(base.document?.title);
   if(!title)return {action:'ignore'};
   const candidate=text(base.title)?base:{...base,title};

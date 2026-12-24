@@ -40,7 +40,7 @@ test('an app finds titles through the pinned server and reports what it offers',
 test('a server with another certificate is refused, and a missing server fails quietly',async t=>{
  const {url,client}=await start(t);
  const wrong=client({config:{urls:[url],certificate:otherCert}});
- assert.deepEqual(await wrong.status(),{configured:true,reachable:false});
+ assert.deepEqual(await wrong.status(),{configured:true,reachable:false,reason:'certificate'});assert.equal(wrong.lastState().state,'certificate');
  await assert.rejects(wrong.searchTitles('flower'),{code:'metadata_server_unreachable'});
  assert.deepEqual(await new MetadataClient().status(),{configured:false,reachable:false});
  // The address that answers is used when another in the list does not.

@@ -761,6 +761,44 @@ export function oneEditApart(a, b) {
 
 const ftsToken = word => `"${word.replace(/"/g, '')}"`;
 
+// Finer than the six names an answer carries: the order within one answer.
+const RANK = {exact: 0, loose: 1, alias: 2, starts: 3, whole: 4, prefix: 5, word: 6, initials: 7, aliasWord: 8, joined: 9, inside: 10, aliasInside: 11, fuzzy: 12};
+const RANK_NAMES = ['exact', 'exact', 'alias', 'prefix', 'word', 'prefix', 'word', 'alias-word', 'alias-word', 'prefix', 'word', 'alias-word', 'fuzzy'];
+// Words that are left out of a title's initials: "Better Homes and Gardens" is BHG.
+const SMALL_WORDS = new Set(['a', 'an', 'and', 'the', 'of', 'for', 'in', 'on', 'to', 'de', 'la', 'le', 'les', 'du', 'des', 'der', 'die', 'das', 'und', 'et', 'y', 'e', 'el', 'il', 'di', 'da', 'do', 'van', 'het']);
+// A last word that names an edition: "PC Gamer US" lists the United States edition of PC Gamer first.
+const EDITION_WORDS = {
+  uk: ['united kingdom', 'gb', 'uk', 'great britain', 'england'], gb: ['united kingdom', 'gb', 'uk', 'great britain'], british: ['united kingdom', 'gb', 'uk'],
+  us: ['united states', 'united states of america', 'us', 'usa'], usa: ['united states', 'united states of america', 'us', 'usa'], american: ['united states', 'united states of america', 'us', 'usa'],
+  au: ['australia', 'au'], australia: ['australia', 'au'], australian: ['australia', 'au'], ca: ['canada', 'ca'], canada: ['canada', 'ca'], canadian: ['canada', 'ca'],
+  de: ['germany', 'de'], germany: ['germany', 'de'], german: ['germany', 'de'], deutschland: ['germany', 'de'], fr: ['france', 'fr'], france: ['france', 'fr'], french: ['france', 'fr'],
+  it: ['italy', 'it'], italy: ['italy', 'it'], italia: ['italy', 'it'], italian: ['italy', 'it'], es: ['spain', 'es'], spain: ['spain', 'es'], espana: ['spain', 'es'], spanish: ['spain', 'es'],
+  nl: ['netherlands', 'kingdom of the netherlands', 'nl'], netherlands: ['netherlands', 'kingdom of the netherlands', 'nl'], dutch: ['netherlands', 'kingdom of the netherlands', 'nl'],
+  india: ['india', 'in'], indian: ['india', 'in'], japan: ['japan', 'jp'], jp: ['japan', 'jp'], japanese: ['japan', 'jp'], za: ['south africa', 'za'], nz: ['new zealand', 'nz'], ie: ['ireland', 'ie'], ireland: ['ireland', 'ie'], irish: ['ireland', 'ie'],
+  br: ['brazil', 'br'], brazil: ['brazil', 'br'], brasil: ['brazil', 'br'], mx: ['mexico', 'mx'], mexico: ['mexico', 'mx'], ru: ['russia', 'ru'], russia: ['russia', 'ru'], pl: ['poland', 'pl'], poland: ['poland', 'pl'], se: ['sweden', 'se'], sweden: ['sweden', 'se'],
+};
+
+// True when a and b differ by at most two single-letter edits (an adjacent swap counts as one).
+export function twoEditsApart(a, b) {
+  if (a === b || Math.abs(a.length - b.length) > 2) return false;
+  let before = null;
+  let row = Array.from({length: b.length + 1}, (_, index) => index);
+  for (let i = 1; i <= a.length; i += 1) {
+    const next = [i];
+    let least = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      let cost = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (before && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) cost = Math.min(cost, before[j - 2] + 1);
+      next.push(cost);
+      if (cost < least) least = cost;
+    }
+    if (least > 2) return false;
+    before = row;
+    row = next;
+  }
+  return row[b.length] <= 2;
+}
+
 export class TitleDatabase {
   // `source` is a file path, or an open DatabaseSync (tests and benchmarks).
   constructor(source) {
@@ -769,6 +807,7 @@ export class TitleDatabase {
     this.owned = Boolean(this.filename);
     this.statements = null;
     this.failed = false;
+    this.memory = null;
   }
 
   // The whole file held in memory: searches never touch the disk, and the file can be replaced at any time.
@@ -807,6 +846,8 @@ export class TitleDatabase {
         known: this.db.prepare('SELECT 1 FROM words WHERE word=?'),
         title: this.db.prepare('SELECT * FROM titles WHERE id=?'),
         count: this.db.prepare('SELECT value FROM meta WHERE key=?'),
+        vocabulary: this.db.prepare('SELECT word, n FROM words'),
+        everyTitle: this.db.prepare('SELECT id, title FROM titles ORDER BY id'),
       };
       return true;
     } catch {
@@ -819,6 +860,7 @@ export class TitleDatabase {
 
   close() {
     this.statements = null;
+    this.memory = null;
     try { if (this.owned) this.db?.close(); } catch { /* already closed */ }
     if (this.owned) this.db = null;
   }
@@ -840,10 +882,76 @@ export class TitleDatabase {
     return [...found].sort((a, b) => b[1] - a[1]).slice(0, 6).map(entry => entry[0]);
   }
 
-  search(query, {limit = 50} = {}) {
+  // Run before a newly loaded file is put to use: a damaged one is refused here, not at a search.
+  check() {
+    if (!this.open()) throw new Error('the title database cannot be opened');
+    if (Object.values(this.db.prepare('PRAGMA quick_check(1)').get() || {})[0] !== 'ok') throw new Error('the title database file is damaged');
+    for (const query of ['the', 'magazine review', 'natoinal']) this.search(query, {limit: 5});
+  }
+
+  // Held in memory after the first use: every indexed word, and the titles behind each set of initials.
+  // The server builds it when the database is loaded, so no search waits for it.
+  warm() {
+    if (this.memory) return this.memory;
+    if (!this.open()) return null;
+    // One string of every word, so a word inside other words is found without visiting each of them.
+    const counts = new Map();
+    for (const row of this.statements.vocabulary.iterate()) counts.set(row.word, row.n);
+    const words = `\n${[...counts.keys()].join('\n')}\n`;
+    const initials = new Map();
+    for (const row of this.statements.everyTitle.iterate()) {
+      const parts = (/^[\x20-\x7e]*$/.test(row.title) ? row.title.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim() : foldTitle(row.title)).split(' ');
+      if (parts.length < 3 || parts.length > 12) continue;
+      const keys = new Set([parts.map(part => part[0]).join(''), parts.filter(part => !SMALL_WORDS.has(part)).map(part => part[0]).join('')]);
+      for (const key of keys) {
+        if (key.length < 3 || key.length > 8 || /\d/.test(key)) continue;
+        const found = initials.get(key);
+        if (!found) initials.set(key, [row.id]); else if (found.length < 10) found.push(row.id);
+      }
+    }
+    this.memory = {words, counts, initials};
+    return this.memory;
+  }
+
+  // Indexed words that hold `word` inside them: "flower" also finds Mayflower and Sunflower.
+  inside(word) {
+    const {words, counts} = this.warm();
+    const found = new Set();
+    for (let at = words.indexOf(word); at !== -1 && found.size < 200; at = words.indexOf(word, at + 1)) {
+      if (words[at - 1] === '\n') continue;
+      found.add(words.slice(words.lastIndexOf('\n', at) + 1, words.indexOf('\n', at)));
+    }
+    return [...found].sort((a, b) => counts.get(b) - counts.get(a)).slice(0, 12);
+  }
+
+  // Used for a long word that no one-letter change explains: "geografic", "mechanix".
+  farCorrections(word) {
+    // Two changes leave the first or the last third of the word as it was, except when they sit one at each end.
+    const third = Math.floor(word.length / 3);
+    const upper = text => text.slice(0, -1) + String.fromCodePoint(text.codePointAt(text.length - 1) + 1);
+    const head = word.slice(0, third);
+    const tail = [...word.slice(word.length - third)].reverse().join('');
+    const found = new Map();
+    for (const row of this.statements.head.all(head, upper(head), word.length - 2, word.length + 2)) if (twoEditsApart(word, row.word)) found.set(row.word, row.n);
+    for (const row of this.statements.tail.all(tail, upper(tail), word.length - 2, word.length + 2)) if (twoEditsApart(word, row.word)) found.set(row.word, row.n);
+    return [...found].sort((a, b) => b[1] - a[1]).slice(0, 4).map(entry => entry[0]);
+  }
+
+  // Words that `word` may be short for: "natl" for national, "intl" for international.
+  shortFor(word) {
+    const upper = text => text.slice(0, -1) + String.fromCodePoint(text.codePointAt(text.length - 1) + 1);
+    const within = long => { let at = 0; for (const letter of long) if (letter === word[at]) at += 1; return at === word.length; };
+    const last = word[word.length - 1];
+    return this.statements.head.all(word.slice(0, 2), upper(word.slice(0, 2)), word.length + 2, 24)
+      .filter(row => row.word.endsWith(last) && within(row.word)).sort((a, b) => b.n - a.n).slice(0, 4).map(row => row.word);
+  }
+
+  search(query, {limit = 50, retry = true} = {}) {
     if (typeof query !== 'string' || query.length > 200) throw Object.assign(Error('invalid_catalogue_query'), {status: 400, code: 'invalid_catalogue_query'});
     if (!this.open()) return {items: [], available: false};
-    const folded = foldTitle(query);
+    // "ISSN 0013-0613" is the number alone.
+    const text = query.replace(/^\s*e?-?issn(?:-l)?[\s:]*(?=\d{4}[\s-]?\d{3}[\dxX]\s*$)/i, '');
+    const folded = foldTitle(text);
     if (!folded) return {items: [], available: true};
     const cap = Number.isInteger(limit) && limit >= 1 ? Math.min(limit, TITLE_RESULT_LIMIT) : 50;
     // Each lookup reads one row more than it may return, so a full read means more matches exist.
@@ -853,34 +961,86 @@ export class TitleDatabase {
     const read = (found, size) => { if (found.length >= size) more = true; return found; };
     const statements = this.statements;
     const best = new Map();
-    const add = (id, match) => { const current = best.get(id); if (current === undefined || match < current) best.set(id, match); };
-    const compact = query.toUpperCase().replace(/[^0-9X]/g, '');
-    if (/^\d{7}[\dX]$/.test(compact) && /^[\dxX\s-]+$/.test(query.trim())) for (const row of statements.issn.all(`${compact.slice(0, 4)}-${compact.slice(4)}`)) add(row.title_id, 0);
+    const add = (id, rank) => { const current = best.get(id); if (current === undefined || rank < current) best.set(id, rank); };
+    const compact = text.toUpperCase().replace(/[^0-9X]/g, '');
+    if (/^\d{7}[\dX]$/.test(compact) && /^[\dxX\s-]+$/.test(text.trim())) for (const row of statements.issn.all(`${compact.slice(0, 4)}-${compact.slice(4)}`)) add(row.title_id, RANK.exact);
+    // The name as typed comes before the same name without its article or "Magazine": "Le Point" before "The Point".
     // "science et vie" also finds "Science & Vie": the conjunction is dropped on both sides.
-    const forms = new Set([folded, looseTitle(query), folded.replace(/ /g, ''), folded.replace(/(?<=.) (?:and|et|und|y|e) (?=.)/g, ' ')]);
+    const forms = new Set([folded, looseTitle(text), folded.replace(/ /g, ''), folded.replace(/(?<=.) (?:and|et|und|y|e) (?=.)/g, ' ')]);
     forms.delete('');
-    for (const form of forms) for (const row of read(statements.exact.all(form, rows), rows)) add(row.title_id, row.kind ? 1 : 0);
-    for (const row of read(statements.prefix.all(folded, `${folded}\u{10FFFF}`, rows), rows)) add(row.title_id, row.kind ? 4 : 2);
+    for (const form of forms) for (const row of read(statements.exact.all(form, rows), rows)) add(row.title_id, row.kind ? RANK.alias : form === folded ? RANK.exact : RANK.loose);
+    // A title that starts with the whole words typed, then one that only starts with the letters ("car": Car and Driver, then Carn).
+    // The best known title whose first word is what was typed. Ids are in order of how widely a title is read.
+    let nearest = Infinity;
+    for (const row of read(statements.prefix.all(`${folded} `, `${folded} \u{10FFFF}`, rows), rows)) {
+      add(row.title_id, row.kind ? RANK.aliasWord : RANK.starts);
+      if (!row.kind && row.title_id < nearest) nearest = row.title_id;
+    }
+    const started = read(statements.prefix.all(folded, `${folded}\u{10FFFF}`, rows), rows);
     const words = folded.split(' ');
-    const scan = (expression, fuzzy) => {
-      for (const row of read(statements.word.all(expression, wordRows), wordRows)) {
+    // A single letter is a whole word ("c't" is not every title with a C word and a T word),
+    // unless it is the word still being typed ("national g").
+    const typing = words.length === 1 || /\s\S$/.test(text.trimEnd());
+    const open = (word, index) => word.length > 1 || (typing && index === words.length - 1);
+    const plain = (word, index) => open(word, index) ? `${ftsToken(word)}*` : ftsToken(word);
+    let hits = new Set();
+    let complete = true;
+    const scan = (expression, title, alias) => {
+      const found = read(statements.word.all(expression, wordRows), wordRows);
+      complete = found.length < wordRows;
+      for (const row of found) {
         const slot = row.rowid % SLOTS;
-        add((row.rowid - slot) / SLOTS, fuzzy ? 5 : slot ? 4 : 3);
+        const id = (row.rowid - slot) / SLOTS;
+        hits.add(id);
+        add(id, slot ? alias : title);
       }
     };
-    scan(words.map(word => `${ftsToken(word)}*`).join(' AND '), false);
+    // "cars" is also the word "car", and "flower" the word "flowers".
+    const number = word => !/^[a-z]{3,}$/.test(word) ? ftsToken(word) : `(${[word, `${word}s`, ...(/[^s]s$/.test(word) && word.length > 3 ? [word.slice(0, -1)] : [])].map(ftsToken).join(' OR ')})`;
+    scan(words.map(number).join(' AND '), RANK.whole, RANK.aliasWord);
+    // From here `hits` holds only titles with a word that starts with what was typed, not its plural or singular.
+    hits = new Set();
+    scan(words.map(plain).join(' AND '), RANK.word, RANK.aliasWord);
+    // Names are also stored without their spaces, so "pcgam" finds PC Gamer. A title found only that way
+    // ("cars": Car Sensor) has no word that starts with what was typed, and follows the titles that do.
+    // One word may be a word in the middle of being typed: "vog" is the start of Vogue as well as the whole first
+    // word of Vog Volapuka. A title far better known than any that has the word itself is listed with them, so it comes first.
+    for (const row of started) add(row.title_id, row.kind ? RANK.aliasWord : words.length > 1 ? RANK.prefix : !complete || hits.has(row.title_id) ? (row.title_id * 4 < nearest ? RANK.starts : RANK.prefix) : RANK.joined);
+    if (words.length === 1 && /^\p{L}{3,8}$/u.test(folded)) for (const id of this.warm().initials.get(folded) || []) add(id, RANK.initials);
+    const long = word => word.length >= 4 && !/\d/.test(word);
+    // A short list for one word is widened with the words that hold it: "flower" also lists Mayflower.
+    if (best.size < 25 && words.length === 1 && long(folded)) {
+      const options = this.inside(folded);
+      if (options.length) scan(options.map(ftsToken).join(' OR '), RANK.inside, RANK.aliasInside);
+    }
     // Corrections are tried only when nothing matched a whole title or alias.
     let exact = false;
-    for (const match of best.values()) if (match <= 1) { exact = true; break; }
-    if (!exact && best.size < 5 && words.some(word => word.length >= 4)) {
+    for (const rank of best.values()) if (rank <= RANK.alias) { exact = true; break; }
+    if (!exact && best.size < 5 && words.length <= 8 && words.some(long)) {
       let corrected = false;
-      const parts = words.map(word => {
-        const options = word.length >= 4 && !/\d/.test(word) ? this.corrections(word) : [];
-        if (!options.length) return `${ftsToken(word)}*`;
+      const parts = words.map((word, index) => {
+        if (!long(word)) return plain(word, index);
+        const rare = (this.warm().counts.get(word) || 0) < 5;
+        const options = [...new Set([...this.corrections(word), ...(word.length >= 8 && rare ? this.farCorrections(word) : []), ...(word.length <= 6 && rare ? this.shortFor(word) : [])])];
+        if (!options.length) return plain(word, index);
         corrected = true;
-        return `(${[`${ftsToken(word)}*`, ...options.map(ftsToken)].join(' OR ')})`;
+        return `(${[plain(word, index), ...options.map(ftsToken)].join(' OR ')})`;
       });
-      if (corrected) scan(parts.join(' AND '), true);
+      if (corrected) scan(parts.join(' AND '), RANK.fuzzy, RANK.fuzzy);
+    }
+    // Nothing at all: the same search with one word left out, the last word first. A left-out edition
+    // word ("pc gamer us") lists that country's edition first.
+    if (!best.size && retry && words.length >= 2 && words.length <= 6) {
+      for (let index = words.length - 1; index >= 0; index -= 1) {
+        const rest = words.filter((word, at) => at !== index);
+        if (rest.join('').length < 3) continue;
+        const found = this.search(rest.join(' '), {limit: cap, retry: false});
+        if (!found.items.length) continue;
+        const countries = EDITION_WORDS[words[index]] || [];
+        const there = item => countries.includes(item.country.toLowerCase());
+        const items = [...found.items.filter(there), ...found.items.filter(item => !there(item))].map(item => ({...item, match: 'fuzzy'}));
+        return {items, available: true, limited: found.limited};
+      }
     }
     const ranked = [...best].sort((a, b) => a[1] - b[1] || a[0] - b[0]);
     const items = ranked.slice(0, cap).map(([id, match]) => {
@@ -900,7 +1060,7 @@ export class TitleDatabase {
         website: row.website || '',
         source: 'title-database',
         sourceUrl: /^wd:Q\d+$/.test(row.key) ? `https://www.wikidata.org/wiki/${row.key.slice(3)}` : '',
-        match: TITLE_MATCHES[match],
+        match: RANK_NAMES[Math.min(match, RANK.fuzzy)],
       };
     });
     return {items, available: true, limited: more || ranked.length > cap};

@@ -14,6 +14,8 @@ $directory = Join-Path $root 'runtime\metadata-server'
 $utf8 = New-Object Text.UTF8Encoding $false
 $Address = @($Address | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 foreach ($item in $Address) { if ($item -notmatch '^[A-Za-z0-9.-]{1,253}$') { throw "Not an address: $item" } }
+# An app reads at most five addresses and refuses a longer list.
+if ($Address.Count -lt 1 -or $Address.Count -gt 5) { throw 'Give one to five addresses.' }
 
 if (!(Test-Path -LiteralPath $directory)) {
     New-Item -ItemType Directory -Path $directory | Out-Null

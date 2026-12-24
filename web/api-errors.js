@@ -237,6 +237,8 @@ const messages={
  restored_transfer_requires_review:'This transfer was running when the backup was made. Check the file and queue it again.',
  task_not_found:'This task no longer exists. Refresh the page.',
  job_not_found:'This download no longer exists. Refresh the page.',
+ bad_request:'The title server did not understand the request. Try again.',
+ too_many_uploads:'Too many covers are being checked at once. Try again in a moment.',
  delete_confirmation_required:'Confirm the delete before the magazine is removed.',
  magazine_download_running:'This magazine has a download in progress. Wait for it to finish, then delete the magazine.',
  invalid_log_file:'This log file no longer exists. Refresh the page.',

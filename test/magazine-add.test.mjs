@@ -29,3 +29,24 @@ test('an archive title starts with its own archive items at the precision the ar
  const draft=await make({discovery:{search:async()=>({items:[archive]})},clock:()=>at}).prepare({query:'flower',candidateId:'archive-1'});
  assert.deepEqual(draft.issueCandidates.map(i=>[i.sourceIssueId,i.coverDate,i.datePrecision,i.sourceUrl]),[['fg-1838','1838-01-01','day','https://archive.org/details/fg-1838'],['fg-1839','1839','year',null],['fg-x',null,'unknown',null],['fg-m','1840-05','month',null]]);
  assert.equal(draft.issueSource.kind,'archive');assert.match(draft.issueSource.label,/^4 items from Internet Archive/);assert.ok(draft.issueCandidates.every(i=>i.forecast===undefined));});
+
+test('a title from the Magarr server keeps its language, country, frequency, years and ISSN when it is added',async()=>{
+ const server={id:'srv-1',title:'Flower Magazine',source:'Magarr server',recordType:'catalogue-title',sourceUrl:'https://www.wikidata.org/wiki/Q5462217',publisher:'Peony Publishing',language:'English',country:'United States',frequency:'bimonthly',issn:'1941-4714',firstYear:2007};
+ const from=row=>make({discovery:{search:async()=>({items:[row]})},clock:()=>at});
+ const draft=await from(server).prepare({query:'flower',candidateId:'srv-1'}),edition=draft.editionOptions[0];
+ assert.deepEqual([edition.language,edition.market,edition.issn,edition.label],['en','United States','1941-4714','English · United States']);
+ assert.deepEqual(draft.details,{publisher:'Peony Publishing',language:'English',languageCode:'en',country:'United States',frequency:'bimonthly',firstYear:2007,lastYear:null,stillPublished:null,issn:'1941-4714',description:null});
+ assert.equal(draft.warnings.some(w=>/language is unknown/i.test(w)),false);
+ // The stated frequency sets the forecast: every two months, not an assumed monthly.
+ assert.deepEqual(draft.issueSource.cadence,{amount:2,unit:'month'});assert.equal(draft.issueSource.cadenceSource,'title-record');assert.equal(draft.issueCount,12);
+ const plan=from(server);const again=await plan.prepare({query:'flower',candidateId:'srv-1'}),resolved=plan.resolve({...again.defaults,draftId:again.draftId,confirmed:true});
+ assert.deepEqual([resolved.publication.language,resolved.publication.market,resolved.editionIdentifiers.issn],['en','United States','1941-4714']);
+ // A language given as a name with a region, as a code, or not at all.
+ for(const [language,code] of [['British English','en-gb'],['German','de'],['pt','pt'],['Brazilian Portuguese','pt-br'],['Klingon','und'],[undefined,'und']])
+  assert.equal((await from({...server,language}).prepare({query:'flower',candidateId:'srv-1'})).editionOptions[0].language,code);
+ // A title that has ended is not given forecast issues.
+ const ended=await from({...server,lastYear:2019,stillPublished:false}).prepare({query:'flower',candidateId:'srv-1'});
+ assert.equal(ended.issueCount,0);assert.equal(ended.details.lastYear,2019);assert.equal(ended.details.stillPublished,false);
+ // A shop's country is still not taken as the edition's market.
+ const shop=await make().prepare({query:'Example',candidateId:'source-1'});assert.equal(shop.editionOptions[0].market,null);assert.equal(shop.details.languageCode,'en');
+});

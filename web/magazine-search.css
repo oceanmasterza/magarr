@@ -12,3 +12,23 @@
 .magazine-card-description{display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .magazine-card-badge{display:inline-block;margin:2px 6px 0 0;padding:1px 8px;border:1px solid rgba(128,128,128,.45);border-radius:10px;font-size:.85em}
 .magazine-card.in-library .magazine-card-badge:first-child{font-weight:600}
+.magazine-card:focus-within{border-color:var(--linkColor,#5d9cec)}
+.magazine-card-aliases{margin:2px 0;font-size:.9em;opacity:.8}
+.magazine-card-link{font-size:.85em;white-space:nowrap}
+/* Above the results: the count, then Sort and the filters. */
+.add-result-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:0 0 10px}
+.add-result-tools[hidden],.add-result-tools label[hidden],.add-result-suggest[hidden]{display:none}
+.add-result-count{margin-right:auto;font-weight:600}
+.add-result-tools label{display:flex;align-items:center;gap:6px;margin:0;font-size:.9em}
+.add-result-tools select{width:auto;min-width:0;max-width:220px;height:30px;min-height:30px;margin:0;padding:2px 6px;font-size:.95em}
+.add-result-suggest{margin:0 0 10px}
+/* Header search: section names and rows with a small cover, as in Sonarr. */
+.magazine-search-results .magazine-search-section{padding:5px 8px;font-size:12px;opacity:.7}
+.magazine-search-results .magazine-search-row{display:flex;align-items:center;gap:10px;width:100%;min-height:42px;padding:3px 16px;text-align:left;white-space:normal}
+.magazine-search-results .magazine-search-add{display:block;width:100%;min-height:34px;padding:3px 16px;text-align:left}
+.magazine-search-thumb{position:relative;flex:0 0 26px;height:36px;display:grid;place-items:center;border-radius:2px;background:rgba(128,128,128,.3);font-size:14px;font-weight:600;overflow:hidden}
+.magazine-search-thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.magazine-search-title{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.magazine-search-detail{flex:0 0 auto;font-size:12px;opacity:.7;white-space:nowrap}
+.magazine-search-results .magazine-search-note{margin:6px 16px;font-size:12px;opacity:.8}
+.magazine-search-results,.light .magazine-search-results,body.light .magazine-search-results{max-height:min(540px,75dvh)}

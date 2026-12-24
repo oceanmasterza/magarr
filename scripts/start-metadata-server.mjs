@@ -1,32 +1,34 @@
 // Starts the Magarr metadata server. Set it up first with scripts/Setup-MetadataServer.ps1.
-// Everything private (settings, TLS key, client list) is in runtime/metadata-server.
-import {readFile,stat} from 'node:fs/promises';
+// Everything private (settings, TLS key, client list, log) is in runtime/metadata-server.
+import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {X509Certificate} from 'node:crypto';
+import {fileLog,startProblem} from '../src/metadata-server.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url)),directory=path.join(root,'runtime','metadata-server');
-const settings=JSON.parse((await readFile(path.join(directory,'settings.json'),'utf8')).replace(/^\uFEFF/,''));
-if(!Number.isInteger(settings.port)||settings.port<1024||settings.port>65535)throw Error('runtime/metadata-server/settings.json needs a port');
+// The server runs without a window, so its lines go to runtime/metadata-server/server.log as well.
+// No line holds a search, an address or an image.
+const log=fileLog(path.join(directory,'server.log'),{echo:text=>process.stdout.write(text)});
+const stop=(error,step)=>{log('Metadata server could not start. '+startProblem(error,step));process.exit(1);};
+
+let settings;
+try{
+ settings=JSON.parse((await readFile(path.join(directory,'settings.json'),'utf8')).replace(/^\uFEFF/,''));
+ if(!Number.isInteger(settings?.port)||settings.port<1024||settings.port>65535)throw Error('"port" must be a number from 1024 to 65535.');
+}catch(error){stop(error,'settings');}
 // Read by gpu-hub.mjs when it loads, so it is set before the import below.
 if(settings.gpuHubUrl)process.env.MAGARR_GPU_HUB_URL=settings.gpuHubUrl;
-const {createMetadataServer,ClientStore,CoverJobs,TITLE_DATABASE_FILE}=await import('../src/metadata-server.mjs');
+const {createMetadataServer,ClientStore,CoverJobs,TitleSource,TITLE_DATABASE_FILE}=await import('../src/metadata-server.mjs');
 const {TitleDatabase}=await import('../src/mainstream-database.mjs');
 const {readHubCover,testGpuHub}=await import('../src/gpu-hub.mjs');
 const {readConnectionSecrets}=await import('../src/connection-secrets.mjs');
 
-// The whole title database is held in memory. A rebuilt file is picked up within a minute.
-const source=path.join(root,settings.titleDatabase||TITLE_DATABASE_FILE);
-let titles=null,loaded='';
-async function loadTitles(){
- const info=await stat(source),version=Math.round(info.mtimeMs)+'-'+info.size;
- if(version===loaded)return;
- const next=TitleDatabase.inMemory(await readFile(source)),details=next.info();
- if(!details)throw Error('The title database cannot be read');
- titles?.close();titles=next;loaded=version;
- console.log(`Titles loaded: ${details.titles}`);
-}
-await loadTitles();
-setInterval(()=>loadTitles().catch(error=>console.error('Title reload failed: '+error.message)),60000).unref();
+// The whole title database is held in memory. A rebuilt file is picked up within a minute;
+// a file that cannot be read is refused and the titles already loaded stay in use.
+const source=new TitleSource({file:path.join(root,settings.titleDatabase||TITLE_DATABASE_FILE),open:bytes=>TitleDatabase.inMemory(bytes),log});
+try{await source.refresh();}catch(error){stop(error,'titles');}
+setInterval(()=>source.refresh().catch(error=>log('The title database file could not be read ('+(error.code||error.message)+'); the titles already loaded stay in use.')),60000).unref();
 
 let hub={at:0,status:'not-configured'};
 async function coverStatus(){
@@ -34,14 +36,49 @@ async function coverStatus(){
  hub={at:Date.now(),status:hub.status};
  try{
   if(!settings.gpuHubUrl||!(await readConnectionSecrets(root)).GPU_HUB_KEY)hub.status='not-configured';
-  else{await testGpuHub(root);hub.status='ready';}
- }catch(error){if(hub.status!=='unavailable')console.error('Cover checks unavailable: '+error.message);hub.status='unavailable';}
+  else{await testGpuHub(root);if(hub.status==='unavailable')log('Cover checks are available again.');hub.status='ready';}
+ }catch(error){if(hub.status!=='unavailable')log('Cover checks unavailable: '+error.message);hub.status='unavailable';}
  return hub.status;
 }
 
-const covers=new CoverJobs({identify:bytes=>readHubCover(root,bytes),active:settings.limits?.coversActive,waiting:settings.limits?.coversWaiting});
+let key,cert;
+try{key=await readFile(path.join(directory,'server-key.pem'));cert=await readFile(path.join(directory,'server-cert.pem'));}catch(error){stop(error,'certificate');}
+const limits=settings.limits||{};
+const covers=new CoverJobs({identify:bytes=>readHubCover(root,bytes),active:limits.coversActive,waiting:limits.coversWaiting,waitingPerClient:limits.coversWaitingPerClient});
 const clients=new ClientStore(path.join(directory,'clients.sqlite'));
-const server=createMetadataServer({key:await readFile(path.join(directory,'server-key.pem')),cert:await readFile(path.join(directory,'server-cert.pem')),titles:()=>titles,clients,covers,coverStatus,limits:settings.limits||{}});
-server.on('error',error=>{console.error('Metadata server could not start: '+error.code);process.exit(1);});
-server.listen(settings.port,settings.bindAddress||'0.0.0.0',async()=>console.log(`Magarr metadata server listening on port ${settings.port}; cover checks: ${await coverStatus()}`));
-for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{server.close();server.closeAllConnections();clients.close();titles?.close();process.exit(0);});
+// Apps trust this exact certificate, so the day it ends is the day every app is cut off.
+let server,certificateExpires=null;
+try{
+ certificateExpires=new Date(new X509Certificate(cert).validTo).toISOString();
+ const days=Math.floor((Date.parse(certificateExpires)-Date.now())/86400000);
+ if(days<180)log(days<0?'The certificate has expired. Apps refuse it until a new one is made and they are upgraded.':'The certificate ends in '+days+' days. Plan a new one with Setup-MetadataServer.ps1 -NewCertificate and a new installer.');
+ server=createMetadataServer({key,cert,titles:()=>source.titles(),clients,covers,coverStatus,limits,log,details:()=>({...source.status(),certificateExpires})});
+}catch(error){stop(error,'certificate');}
+server.on('error',error=>stop(error,'listen'));
+server.listen(settings.port,settings.bindAddress||'0.0.0.0',async()=>log(`Magarr metadata server listening on port ${settings.port}; cover checks: ${await coverStatus()}`));
+
+// Once an hour, what the server did: counts only.
+let last={...server.counts};
+setInterval(()=>{
+ const now={...server.counts},since=name=>now[name]-last[name];last=now;
+ if(since('requests'))log(`Last hour: ${since('requests')} requests, ${since('searches')} title searches, ${since('covers')} covers, ${since('limited')} over a limit, ${since('failed')} failed.`);
+},3600000).unref();
+
+let stopping=false;
+for(const signal of ['SIGINT','SIGTERM','SIGBREAK'])process.on(signal,()=>{
+ if(stopping)return;stopping=true;
+ log('Metadata server stopping.');
+ // Answers in progress get a moment to finish; then every connection is closed.
+ server.close(()=>{clients.close();source.close();process.exit(0);});
+ server.closeIdleConnections();
+ setTimeout(()=>{server.closeAllConnections();clients.close();source.close();process.exit(0);},3000).unref();
+});
+// An error nothing handled: where it happened is logged, never its message (a message can repeat a search).
+// The server then stops, and Windows starts it again within a minute.
+const unexpected=error=>{
+ const where=/\(?([^()\s]+:\d+):\d+\)?/.exec(String(error?.stack||'').split('\n')[1]||'')?.[1]||'';
+ log('Unexpected error: '+(error?.code||error?.name||'error')+(where?' at '+path.basename(where):'')+'. The server is stopping.');
+ process.exit(1);
+};
+process.on('uncaughtException',unexpected);
+process.on('unhandledRejection',unexpected);

@@ -14,7 +14,7 @@ class Element {
  constructor(){this.attributes={};this.children=[];this.value='';}
  setAttribute(key,value){this.attributes[key]=value;}
  removeAttribute(key){delete this.attributes[key];}
- append(node){this.children.push(node);}
+ append(...nodes){this.children.push(...nodes);}
  replaceChildren(...nodes){this.children=nodes;}
  querySelectorAll(){return this.children.filter(n=>n.attributes.role==='option');}
 }
@@ -33,7 +33,7 @@ test('top search stays on the current page and selects only a chosen title',asyn
  input.value='BBC';await input.onfocus();assert.equal(popup.hidden,false);assert.equal(popup.querySelectorAll().length,2);
  await input.onkeydown({key:'Enter',preventDefault(){}});assert.equal(query,undefined);assert.equal(picked,undefined);assert.equal(popup.hidden,false);
  await input.onfocus();input.onkeydown({key:'ArrowUp',preventDefault(){}});input.onkeydown({key:'Enter',preventDefault(){}});assert.equal(picked,'science');
- input.value='magpi';await input.onfocus();popup.children[0].onclick();assert.equal(picked,'pi');assert.equal(popup.hidden,true);
+ input.value='magpi';await input.onfocus();popup.querySelectorAll()[0].onclick();assert.equal(picked,'pi');assert.equal(popup.hidden,true);
  }finally{globalThis.document=previous;}
 });
 test('late search responses cannot reveal catalogue suggestions after logout',async()=>{
@@ -64,35 +64,54 @@ test('a local title is selectable immediately; delayed discovery cannot reopen a
   assert.equal(popup.hidden,true);
  }finally{globalThis.document=before;}
 });
-test('additional results are reachable beyond the first hundred matches',async()=>{
- const before=globalThis.document;
- globalThis.document={createElement:()=>new Element()};
- try{
-  const input=new Element(),popup=new Element();
-  const titles=Array.from({length:130},(_,i)=>({title:'Atlas '+i}));
-  input.value='Atlas';
-  attachMagazineSearch({input,popup,isAuthenticated:()=>true,load:async()=>titles});
-  await input.onfocus();
-  const more=()=>popup.children.find(child=>child.className==='magazine-search-all');
-  more().onclick();
-  more().onclick();
-  assert.equal(popup.querySelectorAll().length,130);
-  assert.equal(more(),undefined);
- }finally{globalThis.document=before;}
-});
-test('More is offered with the first results and does not run until it is clicked',async()=>{
+const server=(id,title,extra={})=>({id,title,discovery:true,source:'Magarr server',candidate:{id,title,...extra},document:{title,aliases:[]},...extra});
+const texts=popup=>popup.children.map(node=>node.attributes.role==='option'?(node.children.length?node.children.map(child=>child.textContent).join('|'):node.textContent):'# '+node.textContent);
+test('the list is your library first, then a few titles to add in the order the search returned, then Search for',async()=>{
  const previous=globalThis.document;globalThis.document={createElement:()=>new Element()};
- try{const input=new Element(),popup=new Element();popup.id='results';const calls=[];
-  attachMagazineSearch({input,popup,isAuthenticated:()=>true,load:async(query,preview,options)=>{calls.push({query,more:options?.more===true});return options?.more?{more:false,items:[{title:'PC Gamer'},{title:'Retro Gamer'}]}:{more:true,items:[{title:'PC Gamer'}]};}});
-  input.value='gamer';await input.onfocus();
-  assert.deepEqual(calls,[{query:'gamer',more:false}]);
-  assert.equal(popup.querySelectorAll().length,1);
-  const more=popup.children.find(child=>child.textContent==='More');
-  assert.equal(more.className,'magazine-search-widen');
-  await more.onclick();
-  assert.deepEqual(calls[1],{query:'gamer',more:true});
-  assert.equal(popup.querySelectorAll().length,2);
-  assert.equal(popup.children.find(child=>child.textContent==='More'),undefined);
+ try{const input=new Element(),popup=new Element();popup.id='results';let picked,searched;
+  // The order the search returned: the best known title first, not the alphabet.
+  const found=[server('v1','Vogue',{firstYear:1892,country:'US',coverUrl:'https://files.coverscdn.com/v.jpg'}),server('v2','British Vogue',{country:'United Kingdom'}),server('v3','Vogue Arabia'),server('v4','Vogue Italia'),server('v5','Vogue Paris'),server('v6','Vog Volapuka'),server('lib','Vogue Living',{inLibrary:true,publicationId:'pub-9'})];
+  attachMagazineSearch({input,popup,isAuthenticated:()=>true,select:record=>picked=record.id,searchSources:query=>searched=query,load:async()=>({items:found,sources:[{name:'Magarr server',status:'responded',returned:6}]})});
+  input.value='vog';await input.onfocus();
+  assert.deepEqual(texts(popup),['# Existing Magazines','V|Vogue Living','# Add New Magazine','V|Vogue|1892 · United States','B|British Vogue|United Kingdom','V|Vogue Arabia','V|Vogue Italia','V|Vogue Paris','Search for “vog”']);
+  // No count of titles and no list of sources.
+  assert.equal(popup.children.some(node=>/returned|By source|more titles/.test(node.textContent||'')),false);
+  // A cover is asked from this server by id: the library's for a magazine you have, the result's when the search knows one.
+  const images=popup.querySelectorAll().flatMap(node=>node.children.flatMap(child=>child.children)).map(image=>image.src);
+  assert.deepEqual(images,['/api/v1/covers/pub-9','/api/v1/magazine-search/cover/v1']);
+  // Down goes through every row and round again; Enter opens the highlighted one; Tab does the same.
+  const key=name=>input.onkeydown({key:name,preventDefault(){}});
+  for(let index=0;index<8;index++)key('ArrowDown');assert.equal(popup.querySelectorAll().findIndex(node=>node.attributes['aria-selected']==='true'),0);
+  key('ArrowDown');key('Enter');assert.equal(picked,'v1');assert.equal(popup.hidden,true);
+  await input.onfocus();key('ArrowUp');assert.equal(input.attributes['aria-activedescendant'],'results-6');key('Tab');assert.equal(searched,'vog');
+  await input.onfocus();key('Escape');assert.equal(popup.hidden,true);assert.equal(popup.children.length,0);
+ }finally{globalThis.document=previous;}
+});
+test('the box says when the title server did not answer, when the search failed and when nothing was found',async()=>{
+ const previous=globalThis.document;globalThis.document={createElement:()=>new Element()};
+ try{const input=new Element(),popup=new Element();popup.id='results';let answer;
+  const note=()=>popup.children.find(node=>node.attributes.role==='status')?.textContent;
+  attachMagazineSearch({input,popup,isAuthenticated:()=>true,select(){},searchSources(){},load:()=>answer()});
+  input.value='flower';
+  let finish;answer=()=>new Promise(resolve=>{finish=resolve;});const waiting=input.onfocus();
+  assert.equal(note(),'Searching…');assert.deepEqual(texts(popup).slice(0,2),['# Add New Magazine','Search for “flower”']);
+  finish({items:[publications[1]],sources:[{name:'Magarr server',status:'failed',returned:0},{name:'Library',status:'responded',returned:1}]});await waiting;
+  assert.equal(note(),'The Magarr title server did not answer.');
+  answer=async()=>{throw Error('offline');};await input.onfocus();assert.equal(note(),'Search failed, please try again later.');assert.equal(popup.querySelectorAll().length,1);
+  answer=async()=>({items:[],sources:[{name:'Magarr server',status:'responded',returned:0}]});await input.onfocus();assert.equal(note(),undefined);assert.deepEqual(texts(popup),['# Add New Magazine','Search for “flower”']);
+  // One letter is not searched.
+  input.value='f';await input.onfocus();assert.equal(popup.hidden,true);
+ }finally{globalThis.document=previous;}
+});
+test('typing a new search stops the one before it',async()=>{
+ const previous=globalThis.document;globalThis.document={createElement:()=>new Element()};
+ try{const input=new Element(),popup=new Element();popup.id='results';const signals=[],finish=[];
+  const controller=attachMagazineSearch({input,popup,isAuthenticated:()=>true,select(){},load:(query,preview,options)=>{signals.push(options.signal);return new Promise(resolve=>finish.push(()=>resolve([{id:query,document:{title:query+' Monthly'}}])));}});
+  input.value='garden';const first=input.onfocus();input.value='gardens';const second=input.onfocus();
+  assert.equal(signals[0].aborted,true);assert.equal(signals[1].aborted,false);
+  finish[0]();await first;assert.equal(popup.querySelectorAll().length,0);
+  finish[1]();await second;assert.deepEqual(texts(popup),['# Existing Magazines','G|gardens Monthly']);
+  controller.hide();assert.equal(signals[1].aborted,true);
  }finally{globalThis.document=previous;}
 });
 test('shortening a populated query clears keyboard selection and Enter cancels its pending debounce',async()=>{const previous=globalThis.document;globalThis.document={createElement:()=>new Element()};let controller;try{const input=new Element(),popup=new Element();popup.id='results';let calls=0,picked=0;controller=attachMagazineSearch({input,popup,isAuthenticated:()=>true,load:async()=>{calls++;return publications;},select:()=>picked++});input.value='BBC';await input.onfocus();input.value='B';input.oninput();await input.onkeydown({key:'Enter',preventDefault(){}});assert.equal(popup.querySelectorAll().length,0);assert.doesNotThrow(()=>input.onkeydown({key:'ArrowDown',preventDefault(){}}));assert.equal(picked,0);input.value='BBC';input.oninput();await input.onkeydown({key:'Enter',preventDefault(){}});await new Promise(r=>setTimeout(r,480));assert.equal(calls,2);}finally{controller?.hide();globalThis.document=previous;}});
@@ -105,20 +124,9 @@ test('a provider-related discovery title stays listed after the titles that cont
     {id: 't', title: 'The Flower Arranger', discovery: true, document: {title: 'The Flower Arranger', aliases: []}},
   ];
   assert.deepEqual(rank(rows, 'flower').map(row => row.id), ['t', 'r']);
-  const {sourceSummary} = await import('../web/magazine-add.js');
-  assert.equal(sourceSummary({sources: [{name: 'Pocketmags', status: 'responded', returned: 9}, {name: 'Title database', status: 'responded', returned: 3}, {name: 'Library', status: 'responded', returned: 0}, {name: 'Wikidata', status: 'failed', returned: 0}, {name: 'Indexers', status: 'timed-out', returned: 0}, {name: 'Google Books', status: 'not-configured', returned: 0}, {name: 'LibGen', status: 'skipped', returned: 0}]}), 'By source: Pocketmags 9, Title database 3. No answer from: Wikidata, Indexers. Not configured: Google Books.');
-  assert.equal(sourceSummary({}), '');
-});
-
-test('the top search box reports how many titles each source returned', async () => {
-  const previous = globalThis.document; globalThis.document = {createElement: () => new Element()};
-  try {
-    const input = new Element(), popup = new Element(); popup.id = 'results';
-    attachMagazineSearch({input, popup, isAuthenticated: () => true, select() {}, load: async () => ({more: false, warnings: [], sources: [{name: 'Pocketmags', status: 'responded', returned: 2}, {name: 'Wikidata', status: 'timed-out', returned: 0}], items: [{id: 'a', title: 'The Flower Arranger', discovery: true, source: 'Pocketmags', document: {title: 'The Flower Arranger', aliases: []}}, {id: 'b', title: 'Flora International', discovery: true, relevance: 'related', source: 'Pocketmags', document: {title: 'Flora International', aliases: []}}]})});
-    input.value = 'flower'; await input.onfocus();
-    assert.equal(popup.querySelectorAll().length, 2);
-    assert.equal(popup.children.find(node => node.attributes.role === 'status').textContent, '2 matching titles returned. By source: Pocketmags 2. No answer from: Wikidata.');
-  } finally { globalThis.document = previous; }
+  // A title the search matched by another name or a close spelling is kept, in the order it came.
+  const loose = [{id: 'n', title: 'National Geographic', discovery: true, match: 'alias', document: {title: 'National Geographic', aliases: []}}, {id: 'g', title: "BBC Gardeners' World", discovery: true, relevance: 'close', document: {title: "BBC Gardeners' World", aliases: []}}, {id: 'mine', document: {title: 'Geo Natgeo Special'}}];
+  assert.deepEqual(rank(loose, 'natgeo').map(row => row.id), ['mine', 'n', 'g']);
 });
 
 test('a result card line shows publisher, country, frequency and years only where known', async () => {

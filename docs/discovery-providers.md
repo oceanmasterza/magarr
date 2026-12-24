@@ -27,6 +27,35 @@ Results stay unverified. Nothing is downloaded by a title search.
 
 The title database is held by the [metadata server](metadata-server.md) and is not part of any installer. The file is `data/title-database.sqlite`. `TitleDatabase.inMemory` in `src/mainstream-database.mjs` loads all of it into memory, and `TitleAnswers` in `src/metadata-server.mjs` keeps up to 64 MB of finished answers there too, until the database is rebuilt. An app asks the server first; without it, Add New uses the hosted catalogue and the live providers.
 
+### How a name search is ordered
+
+`TitleDatabase.search` lists titles in this order. Inside each step, a magazine still published comes before one that ended, and the more widely read title comes first.
+
+1. The name as typed, or the ISSN (`0013-0613`, `ISSN 0013-0613`).
+2. The same name written another way: without spaces (`pcgamer`), without the apostrophe (`readers digest`), `et` or `and` for `&`, without accents.
+3. Another name of the title (`natgeo`, `vogue uk`).
+4. A name that starts with the words typed.
+5. A name that holds the words as whole words, plural or singular (`garden` finds `Gardens Illustrated`).
+6. A name that starts with the letters typed, then a name with a word that starts with them.
+7. Initials (`bhg`).
+8. Another name of the title that holds the words.
+9. A word that holds the letters typed (`flower` finds `Mayflower`), only when a search for one word of four letters or more found fewer than 25 titles.
+10. A close spelling: one or two letters off (`national geografic`), or a short form (`natl geographic`), only when fewer than five titles were found.
+
+A search for one word may be a word half typed. A title that starts with those letters and is far better known than any title that has the word itself is listed with step 4: `vog` lists Vogue before Vog Volapuka.
+
+When nothing is found, the search runs again without one word. A country word that was left out (`pc gamer us`) puts the edition of that country first.
+
+`test/title-search-quality.test.mjs` holds the searches and the titles each must list first. On the server it also runs about 90 well-known names against the real database and checks the time: half of all searches under 15 ms and 95 in 100 under 60 ms.
+
+### In the app
+
+Add New shows the number of results, then the cards. Above the cards, Sort (relevance, title, first year) and a list for language, country, frequency and state appear when the results differ in them. A card shows publisher, country, language, frequency, years, ISSN, other names and a link to the record. A magazine already in the library is marked. When nothing has the name as typed, "Did you mean" offers the nearest name. Down from the search box moves into the results; Up, Down, Home and End move through them; Escape returns to the box.
+
+The search box in the header lists magazines in the library first, then up to five titles to add in the same order as Add New, then "Search for", which opens Add New with what was typed.
+
+A search is sent 450 ms after the last key. A new search cancels the one before it. The app reuses an answer from the server for ten minutes. When the server does not answer, both places say so and list the library and the other sources.
+
 The file is built from the ingest database, which stays on the build machine:
 
 1. `node scripts/catalogue-ingest.mjs` collects titles (resumable, as before).

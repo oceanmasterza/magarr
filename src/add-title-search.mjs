@@ -17,10 +17,39 @@ const notPeriodical = /\.(?:net|com|org)\b|\[[^\]]*(?:advertisement|order form|p
 // "Garden & Gun" and "Garden and Gun Magazine" are one title too.
 const mergeKey = title => { const name = normalizeTitle(title); return name.replace(/^the /, '').replace(/ magazine$/, '').replace(/ and /g, ' ') || name; };
 const relatedLimit = 10;
+// Two results with one name are one magazine unless something sets them apart. One source listing a name
+// twice means two magazines when their country, language, ISSN, publisher or years differ ("Vanity Fair"
+// of 1859, of 1868 and of today); sources that disagree only on detail still describe one magazine.
+const apart = ['country', 'language', 'publisher', 'issn', 'firstYear', 'lastYear'];
+const places = new Intl.DisplayNames(['en'], {type: 'region'}), tongues = new Intl.DisplayNames(['en'], {type: 'language'});
+// "GB" and "United Kingdom" are one country, "en" and "English" one language.
+function detail(item, key) {
+  const value = String(item[key] ?? '').trim();
+  try {
+    if (key === 'country' && /^[A-Za-z]{2}$/.test(value)) return places.of(value.toUpperCase()).toLowerCase();
+    if (key === 'language' && /^[A-Za-z]{2,3}$/.test(value)) return tongues.of(value.toLowerCase()).toLowerCase();
+  } catch { /* not a code */ }
+  return value.toLowerCase();
+}
+function sameTitle(kept, item) {
+  const differ = key => Boolean(detail(kept, key) && detail(item, key)) && detail(kept, key) !== detail(item, key);
+  if (differ('issn')) return false;
+  if (!(item.sources || [item.source]).some(name => kept.sources.includes(name))) return true;
+  // From one source, a second record is the same magazine only when it says nothing the first does not.
+  const adds = (from, to) => apart.some(key => detail(from, key) && !detail(to, key));
+  return !apart.some(differ) && !(adds(item, kept) && adds(kept, item));
+}
 const periodicalWord = /\b(?:magazine|journal|review|weekly|monthly|quarterly|gazette|bulletin|digest|news|newsletter|times|annual)\b/i;
 // Lower is better: exact title, title starts with the query, a whole word of the title,
 // part of a word, an alias only, a close spelling, then titles the provider only called related.
+// How the title database matched, on the same scale. It also finds what the text comparison below cannot:
+// an ISSN, a name typed without its spaces ("pcgamer"), a short name ("NatGeo"), "et" for "&".
+const matchTier = {exact: 0, alias: 0.5, prefix: 3, word: 3, 'alias-word': 4, fuzzy: 4.5};
 export function relevanceTier(item, query) {
+  const found = matchTier[item.match];
+  return found === undefined ? textTier(item, query) : Math.min(found, textTier(item, query));
+}
+function textTier(item, query) {
   const wanted = normalizeTitle(query), title = normalizeTitle(item.title);
   if (title === wanted || mergeKey(item.title) === mergeKey(query)) return 0;
   if (title.startsWith(wanted + ' ') || mergeKey(item.title).startsWith(mergeKey(query) + ' ')) return 1;
@@ -39,6 +68,12 @@ const clean = (value, max = 300) => typeof value === 'string' ? value.replace(/[
 
 function stableId(prefix, value) {
   return `${prefix}-${createHash('sha256').update(String(value)).digest('hex').slice(0, 24)}`;
+}
+
+// How the title server's row reads when it gave no titles. A busy server says when to ask again.
+function serverFailure(error) {
+  const busy = error?.code === 'metadata_server_busy' && Number.isFinite(error.retryAfter);
+  return {name: 'Magarr server', status: 'failed', returned: 0, ...(busy ? {reason: 'busy', retryAfter: Math.min(300, Math.max(1, Math.ceil(error.retryAfter)))} : {})};
 }
 
 function httpsUrl(value) {
@@ -71,11 +106,14 @@ function candidate(source, id, title, extra = {}) {
   if (extra.relevance === 'related') item.relevance = 'related';
   // The title database matched a word one letter away from the query ("gardners world").
   if (extra.match === 'fuzzy') item.relevance = 'close';
+  if (matchTier[extra.match] !== undefined) item.match = extra.match;
   // Card details, present only where the source supplies them.
   for (const key of cardFields) { const value = key === 'coverUrl' ? httpsUrl(extra[key]) : clean(extra[key] || '', key === 'description' ? 400 : 100); if (value) item[key] = value; }
   for (const key of ['firstYear', 'lastYear']) if (Number.isSafeInteger(extra[key]) && extra[key] > 1500 && extra[key] < 2200) item[key] = extra[key];
   if (typeof extra.stillPublished === 'boolean') item.stillPublished = extra.stillPublished;
   if (extra.inLibrary === true) item.inLibrary = true;
+  // The library's own id, so a result that is already there opens that magazine.
+  if (typeof extra.publicationId === 'string' && extra.publicationId && extra.publicationId.length <= 200) item.publicationId = extra.publicationId;
   // Kept because it may be a periodical, but the source does not confirm it; ranked after confirmed ones.
   if (extra.unsure === true) item.unsure = true;
   item.sources = [source];
@@ -110,6 +148,7 @@ function settleWithin(jobs, ms) {
 
 export class AddTitleSearch {
   constructor({catalogue = null, metadataServer = null, titleDatabase, titleCovers, readMainstream = null, fetchCatalogue = null, metadata = null, publicationDiscovery = null, magazineIdentity = null, discoveryProviders = null, search = null, telegram = null, metadataCache = null, clock = Date.now, budgetMs = 8000, catalogueTimeoutMs = 2500, retryDelayMs = 2100, sleep = ms => new Promise(resolve => { setTimeout(resolve, ms).unref?.(); })} = {}) {
+    this.firstServerMs = 1500;
     Object.assign(this, {catalogue, metadataServer, readMainstream, fetchCatalogue, metadata, publicationDiscovery, magazineIdentity, discoveryProviders, telegram, metadataCache, clock, budgetMs, catalogueTimeoutMs, retryDelayMs, sleep});
     this.releaseSearch = search;
     // The ingested title database sits beside the catalogue store unless one is supplied.
@@ -206,6 +245,8 @@ export class AddTitleSearch {
         frequency: row.frequency,
         issn: row.issn,
         firstYear: row.firstYear,
+        lastYear: row.lastYear,
+        stillPublished: Number.isSafeInteger(row.lastYear) ? false : undefined,
         sourceUrl: row.sourceUrl,
         recordType: 'catalogue-title',
         coverage: 'Ingested magazine title metadata. Review the edition before adding.',
@@ -225,6 +266,8 @@ export class AddTitleSearch {
   serverItems(rows) {
     return (rows || []).map(row => typeof row?.id === 'string' ? candidate('Magarr server', stableId('srv', row.id), row.title, {
       ...row,
+      stillPublished: Number.isSafeInteger(row.lastYear) ? false : undefined,
+      inLibrary: undefined,
       recordType: 'catalogue-title',
       coverage: 'Magarr metadata server. Review the edition before adding.',
     }) : null).filter(Boolean);
@@ -260,10 +303,15 @@ export class AddTitleSearch {
     checkQuery(query);
     const local = [this.localCatalogue(query), this.library(query)];
     let server = null;
-    if (this.metadataServer?.available()) try {
-      const {items} = await this.serverTitles(query);
-      server = {items, source: {name: 'Magarr server', status: 'responded', returned: items.length}};
-    } catch { server = {items: [], source: {name: 'Magarr server', status: 'failed', returned: 0}}; }
+    if (this.metadataServer?.available()) {
+      // The server is given a moment. After that the list is shown without it, and the full search,
+      // which asks the same question, adds its titles when they come.
+      const asked = this.serverTitles(query).then(({items}) => ({items, source: {name: 'Magarr server', status: 'responded', returned: items.length}}), error => ({items: [], source: serverFailure(error)}));
+      let timer;
+      const late = new Promise(resolve => { timer = setTimeout(() => resolve({items: [], source: {name: 'Magarr server', status: 'pending', returned: 0}}), this.firstServerMs); timer.unref?.(); });
+      server = await Promise.race([asked, late]);
+      clearTimeout(timer);
+    }
     const answers = server ? [server, ...local] : local;
     return {...this.remember(query, answers.map(answer => answer.items)), pass: 'first', more: false, sources: answers.map(answer => answer.source)};
   }
@@ -350,6 +398,7 @@ export class AddTitleSearch {
           language: row.document.language,
           description: row.document.summary,
           inLibrary: true,
+          publicationId: row.id,
           coverage: 'Already in your library.',
         });
         if (item) items.push(item);
@@ -477,7 +526,7 @@ export class AddTitleSearch {
     const jobs = [];
     const slot = (name, fn) => {
       const job = {name, done: false, value: null};
-      job.promise = Promise.resolve().then(fn).then(value => { job.done = true; job.value = value; }).catch(error => { job.done = true; job.value = {items: [], partialFailure: true, code: error?.code || 'provider_unavailable'}; });
+      job.promise = Promise.resolve().then(fn).then(value => { job.done = true; job.value = value; }).catch(error => { job.done = true; job.value = {items: [], partialFailure: true, code: error?.code || 'provider_unavailable', ...(name === 'server' ? {failure: serverFailure(error)} : {})}; });
       jobs.push(job);
       return job;
     };
@@ -526,7 +575,7 @@ export class AddTitleSearch {
         return;
       }
       if (value.partialFailure) errors.push({source: name, code: value.code || 'provider_unavailable'});
-      sources.push({name, status: value.partialFailure ? 'failed' : 'responded', returned: (value.items || []).length});
+      sources.push(value.failure || {name, status: value.partialFailure ? 'failed' : 'responded', returned: (value.items || []).length});
     };
 
     if (serverJob) take('Magarr server', serverJob);
@@ -588,16 +637,27 @@ export class AddTitleSearch {
     // One list ranked by relevance across sources. The same title from several sources is one result
     // that lists every source; the first source seen stays the one that is added.
     const groups = new Map();
+    const all = [];
     let order = 0;
     for (const bucket of buckets) {
-      for (const item of bucket || []) {
+      // The title server lists its titles best first, by how the name matches and how widely the title is read.
+      // A title it lists before another is never ranked below it here ("vog": Vogue before Vog Volapuka).
+      const tiers = (bucket || []).map(item => item?.title ? relevanceTier(item, query) : 6);
+      for (let index = tiers.length - 2; index >= 0; index--) if (bucket[index]?.match && bucket[index + 1]?.match) tiers[index] = Math.min(tiers[index], tiers[index + 1]);
+      for (const [index, item] of (bucket || []).entries()) {
         if (!item?.title) continue;
-        const tier = relevanceTier(item, query);
+        const tier = tiers[index];
         if (tier > 5) continue;
         const identity = mergeKey(item.title);
         if (!identity) continue;
-        const group = groups.get(identity);
-        if (!group) { groups.set(identity, {item: {...item, sources: [...(item.sources || [item.source])]}, tier, order: order++}); continue; }
+        const named = groups.get(identity) || [];
+        const group = named.find(entry => sameTitle(entry.item, item));
+        if (!group) {
+          if (!named.length) groups.set(identity, named);
+          named.push({item: {...item, sources: [...(item.sources || [item.source])]}, tier, order: order++});
+          all.push(named.at(-1));
+          continue;
+        }
         const kept = group.item;
         group.tier = Math.min(group.tier, tier);
         if (tier < 5) delete kept.relevance;
@@ -605,15 +665,16 @@ export class AddTitleSearch {
         for (const key of ['publisher', 'language', 'sourceUrl', ...cardFields, 'firstYear', 'lastYear']) if (!kept[key] && item[key]) kept[key] = item[key];
         if (kept.stillPublished === undefined && typeof item.stillPublished === 'boolean') kept.stillPublished = item.stillPublished;
         if (item.inLibrary) kept.inLibrary = true;
+        if (item.publicationId) kept.publicationId = item.publicationId;
         if (!item.unsure) delete kept.unsure;
       }
     }
     // Within a tier: titles still published before ended ones, then titles with an ISSN or publisher.
     // An unconfirmed periodical follows every confirmed direct match, unless its title is exactly the query.
     const doubt = group => Number(group.item.unsure === true && group.tier > 0 && group.tier < 5);
-    const ranked = [...groups.values()].sort((a, b) => (a.tier === 5) - (b.tier === 5) || doubt(a) - doubt(b) || a.tier - b.tier
+    const ranked = all.sort((a, b) => (a.tier === 5) - (b.tier === 5) || doubt(a) - doubt(b) || a.tier - b.tier
       || Number(a.item.stillPublished === false) - Number(b.item.stillPublished === false)
-      || Number(!(a.item.issn || a.item.publisher)) - Number(!(b.item.issn || b.item.publisher))
+      || Number(!(a.item.match || a.item.issn || a.item.publisher)) - Number(!(b.item.match || b.item.issn || b.item.publisher))
       || a.order - b.order);
     const direct = ranked.filter(group => group.tier < 5);
     const merged = [...direct, ...ranked.filter(group => group.tier === 5).slice(0, direct.length ? relatedLimit : relatedLimit * 2)].map(group => group.item);

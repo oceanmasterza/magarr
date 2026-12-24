@@ -75,6 +75,19 @@ export class MonitorStore {
     }catch(error){if(own)this.db.exec('ROLLBACK');throw error;}
     if(failure)throw failure;
   }
+  // The same for one magazine, reading only its own issues: what adding a magazine needs, whatever the size of the library.
+  reconcileEdition(editionId,metadata,profiles,jobs=[]){
+    const parent=this.publication(editionId);if(!parent?.enabled)return;
+    const issues=childRecords(metadata,'issue',[editionId]),own=!this.db.isTransaction;
+    if(own){this.children.view();this.db.exec('BEGIN IMMEDIATE');}
+    try{this.reconcilePublication(parent,issues,jobs.filter(job=>job.state==='imported'),this.children.view().entries,metadata,profiles);if(own)this.db.exec('COMMIT');}
+    catch(error){if(own)this.db.exec('ROLLBACK');throw error;}
+  }
+  // "New issues only" counts from the issues the magazine has now.
+  rebasePublication(editionId,metadata){
+    const parent=this.publication(editionId);if(!parent)return;
+    this.putParent.run(editionId,JSON.stringify({...parent,baselineIds:childRecords(metadata,'issue',[editionId]).map(issue=>issue.id)}));
+  }
   reconcilePublication(parent,issues,imported,existing,metadata,profiles){
     const before=JSON.stringify(parent);
     parent.selectedIssueIds=selectMonitoredIssues(parent,issues,imported);

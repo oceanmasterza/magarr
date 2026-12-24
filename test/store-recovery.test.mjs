@@ -54,14 +54,14 @@ for(const [name,harm] of [
  assert.deepEqual({kind:notice.kind,file:notice.file,keptAs:notice.keptAs},{kind:'replaced',file:'notes.sqlite',keptAs:'notes.sqlite.damaged-1700000000000'});
 });
 
-test('a stored document that is not JSON counts as damage',t=>{
+test('a stored addition that is not JSON is passed over and the other additions are kept',t=>{
  const root=workspace(t),file=path.join(root,'runtime','magazine-add.sqlite');
- const db=new DatabaseSync(file);db.exec("CREATE TABLE add_operations(id TEXT PRIMARY KEY, document TEXT NOT NULL); INSERT INTO add_operations VALUES('a','{not json')");db.close();
+ const db=new DatabaseSync(file);db.exec("CREATE TABLE add_operations(id TEXT PRIMARY KEY, document TEXT NOT NULL); INSERT INTO add_operations VALUES('a','{not json'),('b','{\"done\":true,\"version\":2}')");db.close();
  return MagazineAddWorkflow.fromRoot(root,{}).then(workflow=>{
   later(t,()=>workflow.db.close());
-  assert.equal(workflow.operations.size,0);
-  assert.equal(recoveryNotices(root)[0].kind,'replaced');
-  assert.equal(readdirSync(path.join(root,'runtime')).filter(name=>/^magazine-add\.sqlite\.damaged-\d+$/.test(name)).length,1);
+  assert.deepEqual([...workflow.operations.keys()],['b']);
+  assert.deepEqual(recoveryNotices(root),[]);
+  assert.equal(readdirSync(path.join(root,'runtime')).filter(name=>/^magazine-add\.sqlite\.damaged-\d+$/.test(name)).length,0);
  });
 });
 

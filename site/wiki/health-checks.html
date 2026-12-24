@@ -70,6 +70,8 @@
     <p>Magarr found one of its own data files damaged when it started, usually after a power cut or a full disk. It kept the damaged file under a new name next to the original and carried on with the last saved copy or with a new, empty file, as the message says. If saved data is missing, restore a backup under <strong>System → Backup</strong>. If the message names the API key, give the new key from <strong>Settings → General</strong> to the programs that used the old one.</p>
     <h2 id="data-file-unavailable">A data file could not be opened or is read-only</h2>
     <p>Another program holds the file, Magarr is not allowed to write to it, or it was written by a newer Magarr. Magarr left the file as it was and runs that feature without its saved data. Close the program that holds the file or allow Magarr to write to its data folder, then restart Magarr.</p>
+    <h2 id="magazine-added-not-finished">A magazine was added, but its setup did not finish</h2>
+    <p>Magarr accepts a magazine at once and fetches its issue list, cover and monitoring in the background. This message means one of those steps failed after several attempts, usually because a source did not answer. The magazine is in your library and can be used. Open <strong>System → Tasks</strong> or the magazine's own page and press <strong>Retry</strong>.</p>
     <h2 id="task-failed">A task failed or was interrupted</h2>
     <p>A scheduled task did not finish. Open <strong>System → Tasks</strong> and run it again. The reason is under <strong>System → Events</strong>.</p>
   </main>

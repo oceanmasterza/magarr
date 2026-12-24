@@ -33,7 +33,7 @@ import {enhancePersistentTable} from './table-preferences.js';
 import {calendarOptions,renderCalendarOptions,calendarEntryPresentation,issueIsAvailable} from './calendar-options.js';
 import {isIssueMonitored,issueMonitorPayload} from './issue-actions.js';
 import {renderWantedIssues} from './wanted-issues.js';
-import {renderMagazineAddRecovery} from './magazine-add-recovery.js';
+import {renderMagazineAddRecovery,watchAddProgress} from './magazine-add-recovery.js';
 import {updateDownloadProgress} from './download-progress.js';
 import {renderQueueProgress} from './queue-rows.js';
 import {renderQualityDefinitions} from './quality-definitions.js';
@@ -888,7 +888,8 @@ function editCatalogueRecord(record,publicationId=null){
  }catch(error){message.textContent=error.message;save.disabled=false;}};
 }
 async function publicationDetails(root){
- const requestedPublication=selectedPublication,pageSequence=renderSequence;const [pubs,editions,issues,library,publicationMonitors,issueMonitors,cutoffs,rootFolders,profiles,jobs]=await Promise.all(['publications','editions','issues','library','publication-monitors','monitors','cutoff-unmet','root-folders','profiles','jobs'].map(apiGet));if(pageSequence!==renderSequence)return;const cutoffIds=new Set(cutoffs.items.filter(i=>i.status==='Cutoff unmet').map(i=>i.issueId));const pub=requestedPublication?pubs.items.find(p=>p.id===requestedPublication):pubs.items[0];if(!pub){publicationTitle='';root.append(el('p','This magazine is no longer in the library.'));return;}selectedPublication=pub.id;sessionStorage.setItem('magarr-publication',pub.id);publicationTitle=pub.document.title;
+ // One magazine's page reads that magazine's records, not every list of the whole library.
+ const requestedPublication=selectedPublication,pageSequence=renderSequence,own=requestedPublication?'?publicationId='+encodeURIComponent(requestedPublication):'';const [pubs,editions,issues,library,publicationMonitors,issueMonitors,cutoffs,rootFolders,profiles,jobs]=await Promise.all(['publications','editions'+own,'issues'+own,'library'+own,'publication-monitors'+own,'monitors'+own,'cutoff-unmet'+own,'root-folders','profiles','jobs'].map(apiGet));if(pageSequence!==renderSequence)return;const cutoffIds=new Set(cutoffs.items.filter(i=>i.status==='Cutoff unmet').map(i=>i.issueId));const pub=requestedPublication?pubs.items.find(p=>p.id===requestedPublication):pubs.items[0];if(!pub){publicationTitle='';root.append(el('p','This magazine is no longer in the library.'));return;}selectedPublication=pub.id;sessionStorage.setItem('magarr-publication',pub.id);publicationTitle=pub.document.title;
  const editionsForPub=editions.items.filter(e=>e.document.publicationId===pub.id);
  const byEdition=new Map(editionsForPub.map(e=>[e.id,e]));
  const relevant=sortNewestFirst(issues.items.filter(i=>byEdition.has(i.document.editionId)));
@@ -908,6 +909,7 @@ async function publicationDetails(root){
  const links=el('div',undefined,'magazine-links');for(const [text,open] of [['Metadata Sources',()=>navigate('metadata')],['Search Releases',()=>{releaseQuery=pub.document.title;navigate('search');}]]){const link=el('button',text,'link-button');link.type='button';link.onclick=open;links.append(link);}info.append(links);root.append(hero);
  // The page is drawn from what is known now; an add that is still fetching this magazine's issues redraws it when done.
  void watchMagazineAdd({api,publicationId:pub.id,host:info,onArrived:changed,connected:()=>pageSequence===renderSequence&&view==='publication'}).check();
+ void watchAddProgress({api,publicationId:pub.id,host:info,fetching:false,onArrived:changed,connected:()=>pageSequence===renderSequence&&view==='publication'}).check();
  const coverage=await api('metadata-coverage?publicationId='+encodeURIComponent(pub.id)).catch(()=>({bindings:[]}));
  if(pageSequence!==renderSequence)return;
  const openDelete=()=>openMagazineDelete({api,publication:pub,onDeleted:result=>{selectedPublication='';sessionStorage.removeItem('magarr-publication');navigate('magazines');if(result?.files?.failed)$('message').textContent=result.files.failed===1?'1 issue file could not be deleted':result.files.failed+' issue files could not be deleted';}});

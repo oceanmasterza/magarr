@@ -17,18 +17,20 @@ export async function ensureReviewedIssue(api,draft){
   catch(error){publication=(await api('publications')).items.find(p=>normalize(p.document.title)===normalize(draft.title));if(!publication)throw error;}
  }
  if(!editionId){
-  const editions=(await api('editions')).items;
+  // Only this magazine's editions and, below, this edition's issues are read: the whole lists grow with the library.
+  const editions=(await api('editions?publicationId='+encodeURIComponent(publication.id))).items;
   let edition=editions.find(e=>e.document.publicationId===publication.id&&(draft.editionId?e.id===draft.editionId:normalize(e.document.label)===normalize(draft.edition)&&e.document.language===draft.language));
   if(draft.editionId&&!edition)throw Error('Selected edition no longer exists. Search again.');
-  if(!edition){try{edition=await post('editions',{publicationId:publication.id,label:draft.edition,language:draft.language,...(draft.issn?{issn:draft.issn}:{})});}catch(error){edition=(await api('editions')).items.find(e=>e.document.publicationId===publication.id&&normalize(e.document.label)===normalize(draft.edition)&&e.document.language===draft.language);if(!edition)throw error;}}
+  if(!edition){try{edition=await post('editions',{publicationId:publication.id,label:draft.edition,language:draft.language,...(draft.issn?{issn:draft.issn}:{})});}catch(error){edition=(await api('editions?publicationId='+encodeURIComponent(publication.id))).items.find(e=>e.document.publicationId===publication.id&&normalize(e.document.label)===normalize(draft.edition)&&e.document.language===draft.language);if(!edition)throw error;}}
   editionId=edition.id;
  }
  const find=items=>{
   const matches=items.filter(i=>{const d=i.document;return d.editionId===editionId&&((normalize(d.coverLabel)===normalize(draft.coverLabel)&&String(d.number||'')===draft.number&&String(d.coverDate||'')===draft.coverDate)||(draft.number&&String(d.number)===draft.number&&(!draft.coverDate||!d.coverDate||d.coverDate===draft.coverDate))||(draft.coverDate&&d.coverDate===draft.coverDate&&(!draft.number||!d.number||String(d.number)===draft.number)));});
   if(matches.length>1)throw Error('Several existing issues match. Choose an existing issue.');return matches[0];
  };
- let issue=find((await api('issues')).items);
- if(!issue){try{issue=await post('issues',{editionId,coverLabel:draft.coverLabel,number:draft.number,coverDate:draft.coverDate,datePrecision:draft.coverDate?(draft.coverDate.length===4?'year':draft.coverDate.length===7?'month':'day'):'unknown',kind:'regular',verified:false,evidence:'Bulk import: user reviewed document identity. Filename suggestions are not verified publisher metadata.'});}catch(error){issue=find((await api('issues')).items);if(!issue)throw error;}}
+ const issues=async()=>(await api('issues?editionId='+encodeURIComponent(editionId))).items;
+ let issue=find(await issues());
+ if(!issue){try{issue=await post('issues',{editionId,coverLabel:draft.coverLabel,number:draft.number,coverDate:draft.coverDate,datePrecision:draft.coverDate?(draft.coverDate.length===4?'year':draft.coverDate.length===7?'month':'day'):'unknown',kind:'regular',verified:false,evidence:'Bulk import: user reviewed document identity. Filename suggestions are not verified publisher metadata.'});}catch(error){issue=find(await issues());if(!issue)throw error;}}
  return issue.id;
 }
 export function renderBulkImport(catalogue,{api,el,card,browseControl,isAuthenticated}){

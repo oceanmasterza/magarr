@@ -98,19 +98,21 @@ test('the magazine page shows the header, the toolbar in the page bar and the ne
  const source=readFileSync(new URL('../web/app.js',import.meta.url),'utf8'),from=source.indexOf('async function publicationDetails(root){'),to=source.indexOf('async function editableSettings(section){');
  const document=doc(),before=globalThis.document;globalThis.document=document;
  try{
-  const hosts={'page-actions':new Node('div'),'page-actions-right':new Node('div'),content:new Node('section'),message:new Node('p')},root=hosts.content,requests=[];
+  const hosts={'page-actions':new Node('div'),'page-actions-right':new Node('div'),content:new Node('section'),message:new Node('p')},root=hosts.content,requests=[],fetched=[];
   Object.defineProperty(Node.prototype,'childElementCount',{get(){return this.children.length;},configurable:true});
   const issues=[['i1','2025-11','11'],['i2','2026-02','14'],['i3','2026-11','23'],['i4','2027-03','27'],['i5',null,null]].map(([id,coverDate,number])=>({id,document:{editionId:'e1',coverLabel:'Issue '+id,number,coverDate,datePrecision:coverDate?'month':'unknown',status:id==='i4'?'forecast':'user-verified'}}));
   const data={publications:[{id:'p1',revision:1,document:{title:'Garden Life',aliases:[],publisher:'Bloom'}},{id:'p2',revision:1,document:{title:'Other'}}],editions:[{id:'e1',document:{publicationId:'p1',label:'English',language:'en',market:'GB'}}],issues:[issues[1],issues[4],issues[0],issues[3],issues[2]],
    library:[{id:'j1',issueId:'i2',state:'imported',import:{sha256:'a',destination:'x',format:'pdf',size:1048576}}],'publication-monitors':[{editionId:'e1',enabled:true,mode:'all',revision:2,profileId:'magazine-pdf',baselineIds:[]}],monitors:[{issueId:'i3',enabled:true,revision:1}],'cutoff-unmet':[],
    'root-folders':{revision:1,items:[{id:'r',path:'D:\\Magazines',available:true}],assignments:[]},profiles:[{document:{id:'magazine-pdf',name:'Magazine PDF'}}],jobs:[{id:'j2',issueId:'i3',state:'downloading'}]};
   const context={view:'publication',selectedPublication:'p1',renderSequence:1,publicationTitle:'',publicationFilter:'',releaseQuery:'',appBase:'',sessionStorage:{setItem(){},removeItem(){}},document,encodeURIComponent,JSON,Map,Set,Promise,
-   apiGet:async route=>route==='root-folders'?data[route]:{items:data[route]},api:async(route,options)=>{requests.push([route,options?.method||'GET',options?.body?JSON.parse(options.body):null]);return route.startsWith('metadata-coverage')?{bindings:[]}:{};},
+   apiGet:async route=>{fetched.push(route);const name=route.split('?')[0];return name==='root-folders'?data[name]:{items:data[name]};},api:async(route,options)=>{requests.push([route,options?.method||'GET',options?.body?JSON.parse(options.body):null]);return route.startsWith('metadata-coverage')?{bindings:[]}:{};},
    el:(tag,text,className)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;},$:id=>hosts[id],displayPreferences:()=>({date:'iso'}),editionName:label=>label,navigate(){},render(){requests.push(['render']);},
    enhanceTable(){},yearGroupExpanded:()=>true,searchingApi:async()=>({queued:[]}),monitorEditor:()=>new Node('div'),renderAcquisitionHistory:async()=>{},editCatalogueRecord(){},catalogueEditor(){},openIssueCorrection(){},
-   ...details,...order,renderPublicationActions,renderYearGroupActions,isIssueMonitored};
+   ...details,watchAddProgress:()=>({check:async()=>false}),...order,renderPublicationActions,renderYearGroupActions,isIssueMonitored};
   vm.createContext(context);vm.runInContext(source.slice(from,to),context);
   await context.publicationDetails(root);
+  // The page asks for this magazine's records only, not the whole library's.
+  assert.deepEqual(fetched,['publications','editions?publicationId=p1','issues?publicationId=p1','library?publicationId=p1','publication-monitors?publicationId=p1','monitors?publicationId=p1','cutoff-unmet?publicationId=p1','root-folders','profiles','jobs']);
   assert.equal(context.publicationTitle,'Garden Life');
   const hero=root.children[0];assert.match(hero.className,/publication-detail/);assert.match(hero.textContent,/Garden Life/);assert.match(hero.textContent,/D:\\Magazines/);assert.match(hero.textContent,/Magazine PDF/);assert.match(hero.textContent,/English/);assert.match(hero.textContent,/United Kingdom/);assert.match(hero.textContent,/Bloom/);
   assert.doesNotMatch(root.textContent,/Metadata coverage|Metadata review|not recorded|Magazine folder|unspecified/);

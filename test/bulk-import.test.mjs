@@ -12,11 +12,13 @@ test('scan and search never write; late evidence preserves edits; duplicate chec
  await page.button('Search').onclick();assert.deepEqual(writes,[]);
  page.button('Enter a new issue').onclick();const confirm=page.nodes.find(n=>n.tag==='input'&&n.type==='checkbox');confirm.checked=true;confirm.onchange();await page.button('Import selected').onclick();assert.deepEqual(writes,[]);assert(page.nodes.some(n=>String(n.textContent).includes('already has an imported issue')));
 });
+// The server's lists as the page reads them: a magazine's editions and an edition's issues, never every issue of the library.
+const scopedRead=(store,reads=[])=>route=>{reads.push(route);const [name,query]=route.split('?'),filters=[...new URLSearchParams(query||'')];if(name!=='publications')assert.ok(filters.length,'whole list read: '+route);return {items:store[name].filter(record=>filters.every(([key,value])=>record.document[key]===value))};};
 test('known magazine issue creation and semantic date reuse never create a second magazine',async()=>{
- const store=structuredClone(exampleCatalogue);store.issues=[];const writes=[];
- const api=async(route,options)=>{if(!options)return {items:store[route]};writes.push(route);assert.equal(route,'issues');const issue={id:'new',document:JSON.parse(options.body)};store.issues.push(issue);return issue;};
+ const store=structuredClone(exampleCatalogue);store.issues=[];const writes=[],reads=[],read=scopedRead(store,reads);
+ const api=async(route,options)=>{if(!options)return read(route);writes.push(route);assert.equal(route,'issues');const issue={id:'new',document:JSON.parse(options.body)};store.issues.push(issue);return issue;};
  const draft={publicationId:'p',editionId:'e',title:'Example',edition:'Default',language:'en',coverLabel:'November 2026',coverDate:'2026-11',number:''};
- assert.equal(await ensureReviewedIssue(api,draft),'new');assert.equal(await ensureReviewedIssue(api,{...draft,coverLabel:'Nov 2026'}),'new');assert.deepEqual(writes,['issues']);
+ assert.equal(await ensureReviewedIssue(api,draft),'new');assert.equal(await ensureReviewedIssue(api,{...draft,coverLabel:'Nov 2026'}),'new');assert.deepEqual(writes,['issues']);assert.ok(reads.includes('editions?publicationId=p')&&reads.includes('issues?editionId=e'));
 });
 test('changing the directory discards an in-flight inventory response',async()=>{
  const nodes=[];const el=(tag,text)=>{const n={tag,text,value:'',style:{},children:[],setAttribute(){},append(...children){this.children.push(...children);},prepend(...children){this.children.unshift(...children);},replaceChildren(...children){this.children=children;}};nodes.push(n);return n;};
@@ -36,10 +38,10 @@ test('filename proposals remove listing prefixes without asserting a date',()=>{
  assert.equal(suggestIssue('2000 AD - Issue 2500.pdf').title,'2000 AD');
 });
 test('catalogue creation retries reuse records after a lost issue response',async()=>{
- const store={publications:[],editions:[],issues:[]};let writes=0,lost=true;
- const api=async(route,options)=>{if(!options)return {items:store[route]};writes++;const input=JSON.parse(options.body);
+ const store={publications:[],editions:[],issues:[]};let writes=0,lost=true;const read=scopedRead(store);
+ const api=async(route,options)=>{if(!options)return read(route);writes++;const input=JSON.parse(options.body);
   if(route==='publications'){store.publications.push({id:'p',document:{title:input.title}});store.editions.push({id:'e',document:{publicationId:'p',label:input.label,language:input.language}});return {publicationId:'p',editionId:'e'};}
-  if(route==='issues'){if(store.issues.some(i=>i.document.coverLabel===input.coverLabel))throw Error('Issue already exists');assert.equal(input.verified,false);const issue={id:'i',document:input};store.issues.push(issue);if(lost){lost=false;throw Error('response lost');}return issue;}
+  if(route==='issues'){if(store.issues.some(i=>i.document.coverLabel===input.coverLabel))throw Error('Issue already exists');assert.equal(input.verified,false);const issue={id:'i',document:{...input,editionId:'e'}};store.issues.push(issue);if(lost){lost=false;throw Error('response lost');}return issue;}
   throw Error('unexpected edition creation');
  };
  const draft={title:'Example',edition:'Default',language:'en',coverLabel:'October 2026',coverDate:'',number:''};

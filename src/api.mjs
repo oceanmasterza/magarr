@@ -4,6 +4,7 @@ import {systemHealth,failingSources} from './system-health.mjs';
 import {tagUsage,refuseRemovingUsedTags} from './tag-usage.mjs';
 import {recoveryNotices} from './store-recovery.mjs';
 import {dataFolderSpace} from './folder-space.mjs';
+import {childRecords} from './metadata-store.mjs';
 import {profileReferences} from './profile-references.mjs';
 import {exportMagazineCalendar,calendarDays} from './calendar-export.mjs';
 import {MagazineDelete} from './magazine-delete.mjs';
@@ -85,6 +86,11 @@ function abandon(req,res,stalled){
 function requestUrl(req){try{return new URL(req.url.startsWith('/')?'http://127.0.0.1'+req.url:req.url);}catch{throw fail(400,'invalid_url');}}
 // A body arrives once. A route that asks for it a second time gets the same answer, not an empty body or an endless wait.
 const bodies=new WeakMap();
+// The editions and issues of one magazine.
+function publicationScope(metadata,publicationId){
+  const editionIds=childRecords(metadata,'edition',[publicationId]).map(edition=>edition.id);
+  return {editionIds,issueIds:editionIds.length?childRecords(metadata,'issue',editionIds).map(issue=>issue.id):[]};
+}
 function body(req,maxBytes=65536) {
   if(!bodies.has(req)){const reading=readBody(req,maxBytes);reading.catch(()=>{});bodies.set(req,reading);}
   return bodies.get(req);
@@ -156,7 +162,7 @@ export function createApi({indexerRegistry=null,sourceHealth=null,metadataServer
   const assetByPath=new Map([...contentByPath].map(([route,content])=>[route,new StaticAsset(assets[route][1],content)]));
   const failures={minute:0,count:0};
   // System → Status and the On Health Issue / On Health Restored notifications read the same report.
-  const healthReport=async()=>{const [info,roots,dataFolder]=await Promise.all([uiSettings.system(),rootFolders?rootFolders.status():Promise.resolve({items:[]}),uiSettings.root?dataFolderSpace(uiSettings.root):null]);return systemHealth({dataFolder,recovered:uiSettings.root?recoveryNotices(uiSettings.root):[],damagedRecords:metadata?.damagedRecords?.().length||0,roots:roots.items,disks:info.disks,jobs:jobs?.all()||[],clients:downloadClients?.status().items||[],tasks:taskCommands?.list().items||[],profileCount:profiles?.list().length||0,minimumFreeSpaceMiB:settings?.minimumFreeSpaceMiB||0,pdfInspector:settings&&'pdfinfo' in settings?Boolean(settings.pdfinfo):undefined,failingConnections:connect?.failing?.()||[],titleServer:metadataServer?.lastState?.(),failingClients:failingSources({health:sourceHealth?.clients,prefix:'client:',names:Object.fromEntries((downloadClients?.status().items||[]).map(item=>[item.id,item.name]))}),failingIndexers:failingSources({health:sourceHealth?.indexers,prefix:'indexer:',names:{...indexerRegistry?.names(),prowlarr:'Prowlarr'}}),noDownloadClient:!!downloadClients&&!!sourceHealth&&!downloadClients.status().items.some(item=>item.enabled),noIndexer:!!indexerRegistry&&!indexerRegistry.status().items.length&&!connectionCheck?.connections?.configured?.includes('prowlarr')});};
+  const healthReport=async()=>{const [info,roots,dataFolder]=await Promise.all([uiSettings.system(),rootFolders?rootFolders.status():Promise.resolve({items:[]}),uiSettings.root?dataFolderSpace(uiSettings.root):null]);return systemHealth({dataFolder,recovered:uiSettings.root?recoveryNotices(uiSettings.root):[],damagedRecords:metadata?.damagedRecords?.().length||0,roots:roots.items,disks:info.disks,jobs:jobs?.all()||[],clients:downloadClients?.status().items||[],tasks:taskCommands?.list().items||[],additions:magazineAddWorkflow?.status().attention||[],profileCount:profiles?.list().length||0,minimumFreeSpaceMiB:settings?.minimumFreeSpaceMiB||0,pdfInspector:settings&&'pdfinfo' in settings?Boolean(settings.pdfinfo):undefined,failingConnections:connect?.failing?.()||[],titleServer:metadataServer?.lastState?.(),failingClients:failingSources({health:sourceHealth?.clients,prefix:'client:',names:Object.fromEntries((downloadClients?.status().items||[]).map(item=>[item.id,item.name]))}),failingIndexers:failingSources({health:sourceHealth?.indexers,prefix:'indexer:',names:{...indexerRegistry?.names(),prowlarr:'Prowlarr'}}),noDownloadClient:!!downloadClients&&!!sourceHealth&&!downloadClients.status().items.some(item=>item.enabled),noIndexer:!!indexerRegistry&&!indexerRegistry.status().items.length&&!connectionCheck?.connections?.configured?.includes('prowlarr')});};
   if(connect&&uiSettings&&!connect.health)connect.health=healthReport;
   const server=(tlsOptions?handler=>https.createServer(tlsOptions,handler):handler=>http.createServer(handler))(async(req,res)=>{
     let pathname='';
@@ -253,7 +259,7 @@ export function createApi({indexerRegistry=null,sourceHealth=null,metadataServer
       if(req.method==='POST'&&url.pathname==='/api/v1/tasks/run'&&taskCommands)return send(200,await taskCommands.run((await body(req)).id));
       if(req.method==='POST'&&url.pathname==='/api/v1/file-date'&&metadata&&jobs)return send(200,await fileDateForIssue({metadata,jobs,issueId:(await body(req)).issueId}));
       if(req.method==='GET'&&url.pathname==='/api/v1/magazine-add/status'&&magazineAddWorkflow)return send(200,magazineAddWorkflow.status());
-      if(req.method==='POST'&&url.pathname==='/api/v1/magazine-add/retry'&&magazineAddWorkflow){const input=await body(req);return send(200,await magazineAddWorkflow.retry(input.draftId,{confirmed:input.confirmed}));}
+      if(req.method==='POST'&&url.pathname==='/api/v1/magazine-add/retry'&&magazineAddWorkflow){const input=await body(req);return send(202,magazineAddWorkflow.requeue(input.draftId,{confirmed:input.confirmed}));}
       if(req.method==='GET'&&url.pathname==='/api/v1/download-progress'&&downloadProgress)return send(200,await downloadProgress.status());
       if(req.method==='POST'&&url.pathname==='/api/v1/shutdown'&&shutdown){send(200,{stopping:true});setImmediate(shutdown);return;}
       if(req.method==='POST'&&url.pathname==='/api/v1/system/restart'&&restart){send(200,{restarting:true});setImmediate(restart);return;}
@@ -370,7 +376,8 @@ export function createApi({indexerRegistry=null,sourceHealth=null,metadataServer
         const name=url.pathname.slice('/api/v1/backups/'.length),bytes=await uiSettings.secureBackupFile(name);res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename="'+name+'"','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});return res.end(bytes);
       }
       if(req.method==='GET'&&url.pathname==='/api/v1/cutoff-unmet'&&jobs&&profiles){
-        const imported=jobs.all().filter(j=>j.state==='imported'&&j.issueId),items=[];
+        const only=url.searchParams.has('publicationId')?new Set(publicationScope(metadata,url.searchParams.get('publicationId')).issueIds):null;
+        const imported=jobs.all().filter(j=>j.state==='imported'&&j.issueId&&(!only||only.has(j.issueId))),items=[];
         if(!imported.length)return send(200,{items});
         const parents=new Map((monitors?.publications?.()||[]).map(m=>[m.editionId,m]));
         const available=profiles.list().map(record=>record.document);
@@ -393,7 +400,11 @@ export function createApi({indexerRegistry=null,sourceHealth=null,metadataServer
       if(req.method==='POST'&&url.pathname==='/api/v1/connection-check'&&connectionCheck)return send(200,await connectionCheck.check());
       if(req.method==='POST'&&url.pathname==='/api/v1/catalogue-export')return send(200,exportCatalogue(metadata,await body(req)));
       if(req.method==='POST'&&url.pathname==='/api/v1/catalogue-import')return send(200,importCatalogue(metadata,await body(req,4194304)));
-      if(req.method==='POST'&&url.pathname==='/api/v1/magazine-add/prepare'&&magazineAdd)return send(200,await magazineAdd.prepare(await body(req)));
+      if(req.method==='POST'&&url.pathname==='/api/v1/magazine-add/prepare'&&magazineAdd)return send(200,await magazineAdd.prepare(await body(req,256*1024)));
+      // The draft as it is now. With wait=1 the answer is held until the retailer has replied, so the open form can fill in.
+      if(req.method==='GET'&&url.pathname==='/api/v1/magazine-add/draft'&&magazineAdd)return send(200,await magazineAdd.current(url.searchParams.get('draftId'),{waitMs:url.searchParams.get('wait')==='1'?25000:0}));
+      if(req.method==='POST'&&url.pathname==='/api/v1/magazine-add/bulk'&&magazineAddWorkflow)return send(202,magazineAddWorkflow.bulk(await body(req,4*1024*1024)));
+      if(req.method==='GET'&&url.pathname.startsWith('/api/v1/magazine-add/bulk/')&&magazineAddWorkflow)return send(200,magazineAddWorkflow.batch(url.pathname.slice('/api/v1/magazine-add/bulk/'.length)));
       if(req.method==='POST'&&url.pathname==='/api/v1/magazine-add'&&magazineAddWorkflow)return send(201,await magazineAddWorkflow.add(await body(req)));
       if(req.method==='POST'&&url.pathname==='/api/v1/root-folders/assign-bulk'&&rootFolders)return send(200,await rootFolders.assignBatch(await body(req)));
       if(url.pathname==='/api/v1/root-folders'&&rootFolders){if(req.method==='GET')return send(200,await rootFolders.status());if(req.method==='PUT')return send(200,await rootFolders.save(await body(req)));throw fail(405,'method_not_allowed');}
@@ -454,6 +465,7 @@ export function createApi({indexerRegistry=null,sourceHealth=null,metadataServer
       if(req.method==='POST'&&url.pathname==='/api/v1/monitors/search'&&monitors&&jobs)return send(200,monitors.queueMissingSearches(issueSelection((await body(req)).issueIds),jobs.all()));
       if(req.method==='POST'&&url.pathname==='/api/v1/monitors/search-upgrades'&&monitors&&jobs&&profiles)return send(200,monitors.queueUpgradeSearches(issueSelection((await body(req)).issueIds),jobs.all(),profiles));
       if(url.pathname==='/api/v1/monitors'&&monitors){
+        if(req.method==='GET'&&url.searchParams.has('publicationId'))return send(200,{items:publicationScope(metadata,url.searchParams.get('publicationId')).issueIds.map(id=>monitors.get(id)).filter(Boolean)});
         if(req.method==='GET')return send(200,{items:monitors.list()});
         if(req.method==='PUT'){const input=await body(req);if(!Number.isInteger(input.expectedRevision)||input.expectedRevision<0)throw fail(400,'revision_required');return send(200,monitors.configure(input,metadata,profiles));}
         throw fail(405,'method_not_allowed');
@@ -463,6 +475,7 @@ export function createApi({indexerRegistry=null,sourceHealth=null,metadataServer
         return send(200,monitors.configurePublicationBatch(await body(req),metadata,profiles));
       }
       if(url.pathname==='/api/v1/publication-monitors'&&monitors){
+        if(req.method==='GET'&&url.searchParams.has('publicationId'))return send(200,{items:publicationScope(metadata,url.searchParams.get('publicationId')).editionIds.map(id=>monitors.publication(id)).filter(Boolean)});
         if(req.method==='GET')return send(200,{items:monitors.publications()});
         if(req.method==='PUT'){const input=await body(req);if(!Number.isInteger(input.expectedRevision)||input.expectedRevision<0)throw fail(400,'revision_required');return send(200,monitors.configurePublication(input,metadata,profiles));}
         throw fail(405,'method_not_allowed');
@@ -520,7 +533,8 @@ export function createApi({indexerRegistry=null,sourceHealth=null,metadataServer
       if(req.method==='POST'&&url.pathname==='/api/v1/library/verify-publication'&&libraryScan)return send(200,await libraryScan.verifyPublication(await body(req)));
       if(url.pathname==='/api/v1/library/scan'&&libraryScan){if(req.method==='GET')return send(200,libraryScan.status());if(req.method==='POST'){const trigger=req.headers['content-type']?.split(';')[0]==='application/json'?(await body(req)).trigger||'manual':'manual';if(!['manual','refresh','watch'].includes(trigger))throw fail(400,'invalid_rescan_trigger');return send(202,libraryScan.request(trigger));}throw fail(405,'method_not_allowed');}
       if(req.method==='GET'&&['/api/v1/jobs','/api/v1/library'].includes(url.pathname)) {
-        const all=jobs?.all()||[];
+        const only=url.searchParams.has('publicationId')?new Set(publicationScope(metadata,url.searchParams.get('publicationId')).issueIds):null;
+        const all=(jobs?.all()||[]).filter(j=>!only||only.has(j.issueId));
         // Explicit projection: no private tracker links, cached torrent paths or credentials.
         const items=all.filter(j=>url.pathname.endsWith('/jobs')||j.state==='imported').map(j=>({id:j.id,pack:j.pack===true,packFileCount:j.pack?j.metadata?.files?.length||0:0,downloadClientId:j.downloadClientId||null,parentTorrentId:j.parentTorrentId||null,issueId:j.issueId,protocol:j.protocol,state:j.state,title:j.title,attempts:j.attempts||0,error:jobDiagnostics(j)?.code||null,diagnostics:jobDiagnostics(j),nextAttemptAt:j.nextAttemptAt||null,inspectionOnly:j.inspectionOnly===true,inspectionResolution:j.inspectionResolution?{manualJobId:j.inspectionResolution.manualJobId,issueId:j.inspectionResolution.issueId}:null,inspection:j.inspection?{size:j.inspection.size,pages:j.inspection.pages,sha256:j.inspection.sha256}:null,import:j.import?{destination:j.import.destination,format:j.import.format||null,sha256:j.import.sha256,size:j.import.size,pages:j.import.pages}:null}));
         return send(200,{items});
@@ -533,6 +547,9 @@ export function createApi({indexerRegistry=null,sourceHealth=null,metadataServer
       const kind={publications:'publication',editions:'edition',issues:'issue'}[match[1]],id=match[2],action=match[3];
       if(req.method==='GET'&&!action) {
         if(id){const record=metadata.get(kind,id);if(!record)throw fail(404,'not_found');return send(200,record);}
+        // One magazine's or one edition's records are read by parent, without copying the whole library.
+        const parent=kind==='issue'?url.searchParams.get('editionId'):kind==='edition'?url.searchParams.get('publicationId'):null,ofPublication=kind==='issue'&&!parent?url.searchParams.get('publicationId'):null;
+        if((parent||ofPublication)&&!url.searchParams.has('q')&&typeof metadata.children==='function')return send(200,{items:metadata.children(kind,parent?[parent]:publicationScope(metadata,ofPublication).editionIds)});
         let items=metadata.list(kind);const query=url.searchParams.get('q')?.toLowerCase();
         if(query)items=items.filter(r=>JSON.stringify(r.document).toLowerCase().includes(query));
         for(const key of ['publicationId','editionId'])if(url.searchParams.has(key))items=items.filter(r=>r.document[key]===url.searchParams.get(key));

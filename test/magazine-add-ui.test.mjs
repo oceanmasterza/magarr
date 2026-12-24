@@ -58,3 +58,32 @@ test('"Add a new path" opens the folder window, saves the folder as a root folde
  fail=true;await opened[0].onSelect('G:\\Other');assert.deepEqual(reports,['That folder cannot be used']);assert.equal(select.value,'root-a');
  const empty=new Node('select');form.rootFolderChoice(empty,{api,document,browse:()=>{}});assert.deepEqual(empty.children.map(n=>n.textContent),['Choose a root folder','Add a new path']);assert.equal(empty.value,'');
 });
+const pendingDraft={...draft,enrichment:{state:'pending'},revision:1,binding:null,publisher:null,issueCount:0,issueCandidates:[],issueSource:{kind:'pending',provider:'Pocketmags',label:'Fetching the issue list from Pocketmags'},coverage:'',editionOptions:[{id:'source-edition',label:'Edition unspecified',language:'und'}],defaults:{...draft.defaults,editionOptionId:'source-edition',enableMetadataRefresh:true}};
+const settledDraft={...pendingDraft,enrichment:{state:'done'},revision:2,binding:{provider:'pocketmags'},publisher:'Source Publisher',issueCount:6,issueCandidates:[{coverLabel:'December 2026',kind:'regular',coverDate:'2026-12'}],issueSource:{kind:'retailer',provider:'Pocketmags',label:'6 issues from Pocketmags'},coverage:'Retailer sample',editionOptions:[{id:'source-edition',label:'English — source listing',language:'en'}]};
+const control=(dialog,label)=>all(dialog).find(n=>n.tagName==='LABEL'&&n.textContent.startsWith(label)).children.find(n=>/^(select|input)$/i.test(n.tagName));
+test('the form opens from the search result, is usable at once, and fills in the retailer details without losing a choice already made',async()=>withDom(async()=>{
+ const calls=[];let answer,submitted;const dialog=openMagazineAdd({candidate:{...candidate,publisher:'Known Publisher',frequency:'Monthly'},query:'Source',api:async(route,options)=>{calls.push(route);if(route==='magazine-add/prepare'){submitted=JSON.parse(options.body);return pendingDraft;}if(route.startsWith('magazine-add/draft'))return new Promise(resolve=>{answer=resolve;});submitted=JSON.parse(options.body);return {publicationId:'new',pending:true};}});
+ await flush();
+ // The search result itself goes with the request, so the server needs no source to open the form.
+ assert.deepEqual(submitted,{query:'Source',candidateId:'source1',candidate:{id:'source1',title:'Source Magazine',publisher:'Known Publisher',frequency:'Monthly'}});
+ assert.deepEqual(calls,['magazine-add/prepare','magazine-add/draft?draftId=draft&wait=1']);assert.match(dialog.textContent,/Fetching the issue list from Pocketmags/);
+ const add=find(dialog,'button','Add Magazine');assert.equal(add.disabled,false);assert.equal(control(dialog,'Enable scheduled issue metadata updates').disabled,false);
+ control(dialog,'Monitor').value='none';control(dialog,'Start search for missing issues').checked=true;
+ answer(settledDraft);await flush();await flush();
+ assert.match(dialog.textContent,/6 issues/);assert.match(dialog.textContent,/Source Publisher/);assert.doesNotMatch(dialog.textContent,/Fetching the issue list/);
+ assert.equal(control(dialog,'Monitor').value,'none');assert.equal(control(dialog,'Start search for missing issues').checked,true);assert.equal(control(dialog,'Root Folder').value,'root2');assert.match(control(dialog,'Edition').textContent,/English/);
+ // Settled: the retailer is not asked again.
+ assert.equal(calls.length,2);
+ await find(dialog,'button','Add Magazine').parentNode.onsubmit({preventDefault(){}});
+ assert.deepEqual(submitted,{draftId:'draft',tagIds:[],editionOptionId:'source-edition',rootFolderId:'root2',profileId:'pdf',monitorMode:'none',protocol:'auto',searchOnAdd:true,enableMetadataRefresh:true,confirmed:true});assert.equal(dialog.isConnected,false);
+}));
+test('a retailer that has not answered does not hold the form: Add Magazine works, and a late answer is ignored after it',async()=>withDom(async()=>{
+ let answer,added;const posts=[];const dialog=openMagazineAdd({candidate,onAdded:result=>{added=result;},api:async(route,options)=>{if(route==='magazine-add/prepare')return pendingDraft;if(route.startsWith('magazine-add/draft'))return new Promise(resolve=>{answer=resolve;});posts.push(JSON.parse(options.body));return {publicationId:'new',pending:true};}});
+ await flush();await find(dialog,'button','Add Magazine').parentNode.onsubmit({preventDefault(){}});
+ assert.deepEqual(added,{publicationId:'new',pending:true});assert.equal(posts[0].draftId,'draft');assert.equal(dialog.isConnected,false);
+ answer(settledDraft);await flush();await flush();assert.doesNotMatch(dialog.textContent,/6 issues/);assert.equal(posts.length,1);
+}));
+test('the form stays as it is when the late details cannot be read',async()=>withDom(async()=>{
+ const dialog=openMagazineAdd({candidate,api:async route=>{if(route==='magazine-add/prepare')return pendingDraft;throw Error('Magarr took too long to answer.');}});
+ await flush();await flush();assert.equal(find(dialog,'button','Add Magazine').disabled,false);assert.doesNotMatch(dialog.textContent,/took too long/);dialog.close();
+}));

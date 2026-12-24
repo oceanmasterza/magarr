@@ -41,13 +41,18 @@ test('authenticated source add joins real stores, selected root/profile, cached 
   assert.equal((await fetch(base+'/api/v1/magazine-add/prepare',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:'Example',candidateId:'candidate'})})).status,401);
   const invalid=await call('magazine-add',{draftId:'unknown',confirmed:true});assert.equal(invalid.status,409);assert.equal((await invalid.json()).error,'add_draft_expired');
   assert.equal(metadata.list('publication').length,0);assert.equal(sourceRequests,0);
-  const prepared=await call('magazine-add/prepare',{query:'Example',candidateId:'candidate'});assert.equal(prepared.status,200);const draft=await prepared.json();
-  assert.equal(draft.title,'Example');assert.equal(draft.sourceCoverUrl,imageUrl);assert.ok(draft.choices.roots.some(r=>r.id==='root-selected'));
-  await call('magazine-add/prepare',{query:'Example',candidateId:'candidate'});assert.equal(sourceRequests,1);
+  // The form's fields come back at once; the retailer's part (issue list, cover) is read from the draft when it has answered.
+  const prepared=await call('magazine-add/prepare',{query:'Example',candidateId:'candidate'});assert.equal(prepared.status,200);const quick=await prepared.json();
+  assert.equal(quick.title,'Example');assert.equal(quick.enrichment.state,'pending');assert.ok(quick.choices.roots.some(r=>r.id==='root-selected'));
+  const settled=route=>call('magazine-add/draft?draftId='+encodeURIComponent(route)+'&wait=1').then(response=>response.json());
+  const draft=await settled(quick.draftId);assert.equal(draft.enrichment.state,'done');assert.equal(draft.sourceCoverUrl,imageUrl);assert.equal(draft.issueCount,3);
+  await settled((await (await call('magazine-add/prepare',{query:'Example',candidateId:'candidate'})).json()).draftId);assert.equal(sourceRequests,1);
   const image=await call('magazine-add/cover?draftId='+encodeURIComponent(draft.draftId));assert.equal(image.status,200);assert.equal(image.headers.get('content-type'),'image/png');assert.equal(image.headers.get('x-content-type-options'),'nosniff');assert.deepEqual(Buffer.from(await image.arrayBuffer()),png);
   assert.notEqual((await call('magazine-add/cover?draftId=invalid')).status,200);assert.equal(metadata.list('publication').length,0);
   const input={...draft.defaults,draftId:draft.draftId,profileId:'api-selected',rootFolderId:'root-selected',searchOnAdd:false,enableMetadataRefresh:true,confirmed:true};
-  const added=await call('magazine-add',input);assert.equal(added.status,201);const result=await added.json();assert.equal(result.issuesAdded,3);assert.equal(result.searchQueued,0);
+  const added=await call('magazine-add',input);assert.equal(added.status,201);const accepted=await added.json();assert.equal(accepted.pending,true);assert.equal(metadata.list('publication').length,1);
+  // The folder, the issue list, monitoring and the cover follow in the background.
+  await workflow.idle();const result=await (await call('magazine-add',input)).json();assert.equal(result.publicationId,accepted.publicationId);assert.equal(result.pending,false);assert.equal(result.issuesAdded,3);assert.equal(result.searchQueued,0);
   assert.equal(await rootFolders.resolvePublication(result.publicationId),selectedRoot);assert.equal(monitors.publications()[0].profileId,'api-selected');
   assert.equal(metadata.list('publication').length,1);assert.equal(metadata.list('edition').length,1);assert.equal(metadata.list('issue').length,3);
   const unknown=metadata.list('issue').find(i=>i.document.coverLabel==='Winter special');assert.equal(unknown.document.coverDate,null);assert.equal(unknown.document.releaseDate,null);

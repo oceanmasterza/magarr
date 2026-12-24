@@ -15,3 +15,11 @@ test('health reports a missing PDF inspector only when the caller knows it is mi
  assert.deepEqual(space(50*1048576).map(item=>[item.severity,item.message]),[['error','The disk with the Magarr data folder has less than 100 MB free. Changes and backups can fail until space is freed.']]);
  assert.deepEqual(space(100*1048576),[]);assert.deepEqual(space(null),[]);
 });
+test('magazines whose background setup did not finish are one warning that names the magazine and the step, and leads to Tasks',()=>{
+ const base={profileCount:1},line=additions=>systemHealth({...base,additions}).items.filter(item=>item.id==='magazine-additions');
+ assert.deepEqual(line([]),[]);assert.equal(systemHealth(base).status,'healthy');assert.equal(systemHealth({...base,additions:[{title:'A',stage:'details'}]}).status,'warning');
+ assert.deepEqual(line([{title:'Country Living',stage:'configuration',lastError:{code:'publication_provider_unavailable',stage:'details'}}]),[{id:'magazine-additions',severity:'warning',message:'"Country Living" was added, but its issue list could not be confirmed.',target:'#tasks',wikiUrl:'https://magarr.media/wiki/health-checks.html#magazine-added-not-finished'}]);
+ assert.equal(line([{title:'A',stage:'root-folder'}])[0].message,'"A" was added, but its library folder could not be set.');
+ assert.equal(line([{title:'A',stage:'details'},{title:'B',stage:'details'}])[0].message,'2 magazines were added, but their setup did not finish.');
+ assert.ok(!JSON.stringify(line([{title:'A',stage:'details',lastError:{code:'secret-code',stage:'details'}}])).includes('secret-code'));
+});

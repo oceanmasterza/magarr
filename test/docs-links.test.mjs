@@ -195,9 +195,9 @@ test('every health check links to its own section of the wiki', async () => {
     tasks: [{id: 'rss', name: 'RSS Sync', enabled: true, state: 'failed'}, {id: 'scan', name: 'Scan', enabled: true, state: 'interrupted'}],
     minimumFreeSpaceMiB: 100, failingConnections: [{name: 'Discord'}], titleServer: {configured: true, state: 'unreachable'},
     failingClients: [{id: 'q', name: 'qBittorrent', reason: 'timeout'}], failingIndexers: [{id: 'n', name: 'Newznab', reason: 'timeout'}], noDownloadClient: true, noIndexer: true,
-    dataFolder: {free: 1}, recovered: [{kind: 'replaced', file: 'catalogue.sqlite', keptAs: 'catalogue.sqlite.damaged-1'}, {kind: 'unavailable', file: 'sessions.sqlite', reason: 'EBUSY', label: 'Sign-in'}]
+    additions: [{title: 'Country Living', stage: 'details'}], dataFolder: {free: 1}, recovered: [{kind: 'replaced', file: 'catalogue.sqlite', keptAs: 'catalogue.sqlite.damaged-1'}, {kind: 'unavailable', file: 'sessions.sqlite', reason: 'EBUSY', label: 'Sign-in'}]
   });
-  assert.equal(report.items.length, 20);
+  assert.equal(report.items.length, 21);
   const page = read('site/wiki/health-checks.html');
   for (const item of report.items) {
     const [address, section] = item.wikiUrl.split('#');

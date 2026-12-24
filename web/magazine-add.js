@@ -21,7 +21,8 @@ export function openMagazineAdd({api,onAdded=()=>{},candidate=null,query='',page
   openModal(item);
   say('Loading magazine details…');
   try{
-   const data=await api('magazine-add/prepare',{method:'POST',body:JSON.stringify({query:lastQuery||item.title,candidateId:item.id})});
+   // The search result itself is sent along, so the form opens from what is already known about the title.
+   const data=await api('magazine-add/prepare',{method:'POST',body:JSON.stringify({query:lastQuery||item.title,candidateId:item.id,candidate:item})});
    if(!live()||current!==sequence)return;
    if(data.alreadyAdded){
     say('Already in your library.');
@@ -38,7 +39,27 @@ export function openMagazineAdd({api,onAdded=()=>{},candidate=null,query='',page
    draft=data;
    draw(data);
    say('');
+   void follow(data,current);
   }catch(e){if(current===sequence)report(e);}
+ }
+ // The form is usable as soon as it opens. What the retailer answers later (issue list, publisher, cover) is drawn
+ // in when it arrives; every choice already made is kept, and the focus stays where it was.
+ const controls=node=>[...(node.children||[])].flatMap(child=>/^(select|input)$/i.test(child.tagName)?[child]:controls(child));
+ const chosen=control=>control.type==='checkbox'?!!control.checked:control.value;
+ async function follow(shown,current){
+  let offered=controls(details).map(chosen),touched=[];
+  while(shown.enrichment?.state==='pending'){
+   let next;try{next=await api('magazine-add/draft?draftId='+encodeURIComponent(shown.draftId)+'&wait=1');}catch{return;}
+   if(!live()||current!==sequence||busy||draft?.draftId!==shown.draftId)return;
+   if(next.revision===shown.revision)continue;
+   const old=controls(details),values=old.map(chosen),focused=old.indexOf(document.activeElement);
+   touched=old.map((control,index)=>touched[index]===true||values[index]!==offered[index]);
+   draft=shown=next;draw(next);
+   const fresh=controls(details);offered=fresh.map(chosen);
+   if(fresh.length===old.length)fresh.forEach((control,index)=>{if(!touched[index]||control.disabled)return;if(control.type==='checkbox')control.checked=values[index];else if([...(control.children||[])].some(option=>option.value===values[index]))control.value=values[index];});
+   else touched=[];
+   if(focused>=0)fresh[focused]?.focus?.();
+  }
  }
  // Draws the results the search returned, in the order and with the filters chosen in the bar above them.
  function paint(){
@@ -97,7 +118,7 @@ export function openMagazineAdd({api,onAdded=()=>{},candidate=null,query='',page
   const protocol=choice(form,'Download Sources',[{id:'auto',label:'Torrent and Usenet'},{id:'torrent',label:'Torrent'},{id:'usenet',label:'Usenet'}],data.defaults.protocol);
   const tagOptions=(data.choices.tags||[]).map(tag=>({id:tag.id,input:Object.assign(el('input'),{type:'checkbox',checked:(data.defaults.tagIds||[]).includes(tag.id)}),label:tag.label}));
   if(tagOptions.length){const tags=el('fieldset');tags.className='magazine-add-tags';tags.append(el('legend','Tags'));for(const tag of tagOptions)field(tags,tag.label,tag.input);form.append(tags);}
-  const metadataRefresh=el('input');metadataRefresh.type='checkbox';metadataRefresh.checked=data.defaults.enableMetadataRefresh===true;metadataRefresh.disabled=!data.binding;if(data.binding)field(form,'Enable scheduled issue metadata updates',metadataRefresh);
+  const metadataRefresh=el('input');metadataRefresh.type='checkbox';metadataRefresh.checked=data.defaults.enableMetadataRefresh===true;metadataRefresh.disabled=!data.binding&&data.enrichment?.state!=='pending';if(data.binding||data.enrichment?.state==='pending')field(form,'Enable scheduled issue metadata updates',metadataRefresh);
   if(data.issueCandidates?.length){const sample=el('details');sample.className='magazine-add-issues';sample.append(el('summary','Issues'));for(const issue of data.issueCandidates)sample.append(el('p',issue.coverLabel+(issue.coverDate&&!String(issue.coverLabel).includes(issue.coverDate)?' · '+issue.coverDate:'')+(issue.forecast?' · estimated':'')));form.append(sample);}
   const searchOnAdd=el('input');searchOnAdd.type='checkbox';searchOnAdd.checked=data.defaults.searchOnAdd;field(form,'Start search for missing issues',searchOnAdd).parentNode?.setAttribute('class','magazine-add-search');
   const add=el('button','Add Magazine');add.type='submit';add.className='primary';add.disabled=!data.choices.profiles.length||!data.choices.roots.length;

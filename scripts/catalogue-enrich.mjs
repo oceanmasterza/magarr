@@ -16,7 +16,7 @@
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import {buildSummary, catalogueIngestPaths, normalizeIssn, normalizeTitle, openCatalogueIngest, saveCheckpoint, tidyTitle, titleSearchText, upsertCatalogueTitle} from './catalogue-ingest.mjs';
+import {buildSummary, catalogueIngestPaths, normalizeIssn, normalizeTitle, openCatalogueIngest, saveCheckpoint, tidyTitle, statement, titleSearchText, upsertCatalogueTitle} from './catalogue-ingest.mjs';
 
 export const ENRICH_USER_AGENT = 'title-metadata-client/1.0';
 const SPARQL = 'https://query.wikidata.org/sparql';
@@ -125,7 +125,7 @@ const json = (value, fallback) => { try { const parsed = JSON.parse(value || '')
 
 // Fills empty fields only, unions aliases, and notes the Wikidata property behind each field it set.
 export function applyDetail(db, record, now = new Date().toISOString(), {insert = true, added = null} = {}) {
-  let row = db.prepare("SELECT t.* FROM ingest_aliases a JOIN ingest_titles t ON t.id=a.title_id WHERE a.source='wikidata' AND a.external_id=?").get(record.qid);
+  let row = statement(db, "SELECT t.* FROM ingest_aliases a JOIN ingest_titles t ON t.id=a.title_id WHERE a.source='wikidata' AND a.external_id=?").get(record.qid);
   let created = Boolean(added?.has(record.qid));
   if (!row) {
     if (!isPeriodical(record)) return {action: 'skipped', reason: 'not-a-periodical'};
@@ -134,10 +134,10 @@ export function applyDetail(db, record, now = new Date().toISOString(), {insert 
       source: 'wikidata', externalId: record.qid, title: record.title, aliases: record.aliases, issn: record.issns[0] || null, issns: record.issns, issnL: record.issnL,
       publisher: record.publisher, country: record.country, language: record.language, frequency: record.frequency, startYear: record.startYear,
       coverStart: record.coverStart, coverEnd: record.coverEnd, sourceUrl: `https://www.wikidata.org/wiki/${record.qid}`,
-      identifiers: {wikidata: record.qid, wikidataClass: record.classes[0] || 'magazine', publishers: record.publisher ? [record.publisher] : []},
+      identifiers: {wikidata: record.qid, wikidataClass: record.classes[0] || 'magazine', publishers: record.publisher ? [record.publisher] : [], ...(record.country && record.countryFrom ? {provenance: {country: `wikidata:${record.countryFrom}`}} : {})},
     }, now);
     if (!result.id) return {action: 'skipped', reason: result.reason || 'invalid'};
-    row = db.prepare('SELECT * FROM ingest_titles WHERE id=?').get(result.id);
+    row = statement(db, 'SELECT * FROM ingest_titles WHERE id=?').get(result.id);
     created = !result.merged;
     if (created) added?.add(record.qid);
     if (added) return {action: 'pending', id: row.id};
@@ -146,12 +146,12 @@ export function applyDetail(db, record, now = new Date().toISOString(), {insert 
   const provenance = identifiers.provenance && typeof identifiers.provenance === 'object' ? identifiers.provenance : {};
   const next = {...row};
   const fill = (column, value, property) => { if ((next[column] == null || next[column] === '') && value != null && value !== '') { next[column] = value; provenance[column] = `wikidata:${property}`; } };
-  const issn = record.issns.find(value => !db.prepare('SELECT 1 FROM ingest_titles WHERE issn=? AND id<>?').get(value, row.id)) || null;
+  const issn = record.issns.find(value => !statement(db, 'SELECT 1 FROM ingest_titles WHERE issn=? AND id<>?').get(value, row.id)) || null;
   fill('issn', issn, 'P236');
   fill('issn_l', record.issnL, 'P7363');
   fill('publisher', record.publisher, 'P123');
   if (next.publisher && !next.publisher_norm) next.publisher_norm = normalizeTitle(next.publisher);
-  fill('country', record.country, 'P495');
+  fill('country', record.country, record.countryFrom || 'P495');
   fill('language', record.language, 'P407');
   fill('frequency', record.frequency, 'P2896');
   fill('start_year', record.startYear, 'P571');
@@ -177,7 +177,7 @@ export function applyDetail(db, record, now = new Date().toISOString(), {insert 
   next.identifiers_json = JSON.stringify(identifiers);
   next.title_search = titleSearchText({title: next.title, publisher: next.publisher, issn: next.issn, issnL: next.issn_l, aliases: aliases.slice(0, 12)});
   next.summary = buildSummary({country: next.country, frequency: next.frequency, startYear: next.start_year, coverStart: next.cover_start, coverEnd: next.cover_end, sourceUrl: next.source_url});
-  db.prepare('UPDATE ingest_titles SET title_search=?, aliases_json=?, publisher=?, publisher_norm=?, issn=?, issn_l=?, language=?, country=?, frequency=?, start_year=?, cover_start=?, cover_end=?, identifiers_json=?, summary=?, updated_at=? WHERE id=?')
+  statement(db, 'UPDATE ingest_titles SET title_search=?, aliases_json=?, publisher=?, publisher_norm=?, issn=?, issn_l=?, language=?, country=?, frequency=?, start_year=?, cover_start=?, cover_end=?, identifiers_json=?, summary=?, updated_at=? WHERE id=?')
     .run(next.title_search, next.aliases_json, next.publisher, next.publisher_norm, next.issn, next.issn_l, next.language, next.country, next.frequency, next.start_year, next.cover_start, next.cover_end, next.identifiers_json, next.summary, now, row.id);
   return {action: created ? 'added' : 'updated', id: row.id};
 }
@@ -213,7 +213,7 @@ export async function politeJson(url, {method = 'GET', body = null, fetcher = fe
   throw new Error('unreachable');
 }
 
-const sparql = (query, options) => politeJson(SPARQL, {method: 'POST', body: new URLSearchParams({query, format: 'json'}).toString(), ...options});
+export const sparql = (query, options) => politeJson(SPARQL, {method: 'POST', body: new URLSearchParams({query, format: 'json'}).toString(), ...options});
 
 const API_BATCH = 50;
 const UNITS = {Q573: 'day', Q23387: 'week', Q5151: 'month', Q577: 'year'};
@@ -454,8 +454,13 @@ function absorbable(keeper, other) {
   return true;
 }
 
+// One name per country and language, so that the same magazine from two sources is recognised.
+const COUNTRY_NAME = {"People's Republic of China": 'China', 'Kingdom of the Netherlands': 'Netherlands', 'Kingdom of Denmark': 'Denmark', 'Republic of Ireland': 'Ireland', 'United Kingdom of Great Britain and Ireland': 'United Kingdom', England: 'United Kingdom', Scotland: 'United Kingdom', Wales: 'United Kingdom', 'Northern Ireland': 'United Kingdom', Czechia: 'Czech Republic', Türkiye: 'Turkey', Burma: 'Myanmar', 'State of Palestine': 'Palestine', "Côte d'Ivoire": 'Ivory Coast', Swaziland: 'Eswatini', 'Macau SAR': 'Macau', 'Federal Republic of Germany': 'Germany', 'West Germany': 'Germany'};
+const LANGUAGE_NAME = {en: 'English', 'American English': 'English', 'British English': 'English', 'Australian English': 'English', 'Canadian English': 'English', 'Indian English': 'English', 'pt-BR': 'Portuguese', 'Brazilian Portuguese': 'Portuguese', 'European Portuguese': 'Portuguese', 'Standard Taiwanese Mandarin': 'Chinese', 'Traditional Chinese': 'Chinese', 'Simplified Chinese': 'Chinese', 'Standard Chinese': 'Chinese', Mandarin: 'Chinese', 'Modern Greek': 'Greek', 'Swiss Standard German': 'German', Bokmål: 'Norwegian', Nynorsk: 'Norwegian', Multiple: 'multiple languages'};
+
 export function clean(db, now = new Date().toISOString()) {
-  const counts = {merged: 0, junk: 0, issnResolved: 0, provenance: 0};
+  const counts = {merged: 0, junk: 0, issnResolved: 0, provenance: 0, renamed: 0};
+  for (const [column, names] of [['country', COUNTRY_NAME], ['language', LANGUAGE_NAME]]) for (const [from, to] of Object.entries(names)) counts.renamed += Number(db.prepare(`UPDATE ingest_titles SET ${column}=? WHERE ${column}=?`).run(to, from).changes);
   const latest = new Date(now).getUTCFullYear() + 1;
   transact(db, () => {
     // Years outside 1500 to next year are source errors: drop the value and say so on the row.

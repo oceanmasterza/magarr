@@ -7,8 +7,9 @@ searches made in the app. This program does not contain a copy of it.
 
 It does not apply to the Magarr program, which is licensed under
 GPL-3.0-only (see LICENSE), or to third-party components, which keep
-their own licences. Individual facts taken from Wikidata (CC0) and the
-Internet Archive remain free to use from those sources.
+their own licences. Individual facts taken from Wikidata (CC0),
+Wikipedia, the Library of Congress and the Internet Archive remain free
+to use from those sources.
 
 ----------------------------------------------------------------------
 

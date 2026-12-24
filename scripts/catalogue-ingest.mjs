@@ -30,9 +30,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const PREFIX = {
   'mainstream-seed': 'ms',
   'publisher-adapter': 'pub',
+  'library-of-congress': 'loc',
+  'wikipedia-list': 'wl',
   wikidata: 'wd',
   'issn-portal': 'issn',
   'library-of-congress': 'loc',
+  'wikipedia-list': 'wl',
   openlibrary: 'ol',
   'internet-archive': 'ia',
   pocketmags: 'pm',
@@ -418,23 +421,33 @@ function changed(before, after) {
   return fields.some((field) => before[field] !== after[field]);
 }
 
+const statements = new WeakMap();
+// The same statements run for every title of a merge, so each is prepared once per database.
+export function statement(db, sql) {
+  let known = statements.get(db);
+  if (!known) statements.set(db, known = new Map());
+  let found = known.get(sql);
+  if (!found) known.set(sql, found = db.prepare(sql));
+  return found;
+}
+
 function applyPrepared(db, prepared, now, flags = {}) {
   const id = titleId(prepared.source, prepared.externalId);
-  const alias = db.prepare('SELECT title_id FROM ingest_aliases WHERE source=? AND external_id=?').get(prepared.source, prepared.externalId);
-  let target = alias ? db.prepare('SELECT * FROM ingest_titles WHERE id=?').get(alias.title_id) : null;
+  const alias = statement(db, 'SELECT title_id FROM ingest_aliases WHERE source=? AND external_id=?').get(prepared.source, prepared.externalId);
+  let target = alias ? statement(db, 'SELECT * FROM ingest_titles WHERE id=?').get(alias.title_id) : null;
   let dropIssn = false;
   if (!target && prepared.issn) {
-    const matches = db.prepare('SELECT * FROM ingest_titles WHERE issn=? ORDER BY id LIMIT 3').all(prepared.issn);
+    const matches = statement(db, 'SELECT * FROM ingest_titles WHERE issn=? ORDER BY id LIMIT 3').all(prepared.issn);
     const compatible = matches.find((row) => titlesCompatible(row.title, prepared.title));
     if (compatible) target = compatible;
     else if (matches.length) dropIssn = true;
   }
   if (!target && prepared.publisherNorm) {
-    target = db.prepare('SELECT * FROM ingest_titles WHERE title_norm=? AND publisher_norm=? ORDER BY id LIMIT 1').get(prepared.titleNorm, prepared.publisherNorm) || null;
+    target = statement(db, 'SELECT * FROM ingest_titles WHERE title_norm=? AND publisher_norm=? ORDER BY id LIMIT 1').get(prepared.titleNorm, prepared.publisherNorm) || null;
   }
   const stamp = typeof now === 'string' ? now : new Date(now).toISOString();
   if (!target) {
-    const occupied = db.prepare('SELECT source, external_id FROM ingest_titles WHERE id=?').get(id);
+    const occupied = statement(db, 'SELECT source, external_id FROM ingest_titles WHERE id=?').get(id);
     const storedId = occupied && (occupied.source !== prepared.source || occupied.external_id !== prepared.externalId)
       ? `${(PREFIX[prepared.source] || 'src')}:${createHash('sha256').update(`${prepared.source}\n${prepared.externalId}`).digest('hex').slice(0, 32)}`
       : id;
@@ -465,11 +478,11 @@ function applyPrepared(db, prepared, now, flags = {}) {
     };
     row.title_search = titleSearchText({title: row.title, publisher: row.publisher, issn: row.issn, issnL: row.issn_l, aliases: prepared.aliases});
     row.summary = summaryOf(row);
-    db.prepare(`INSERT INTO ingest_titles(id,title,title_norm,title_search,aliases_json,publisher,publisher_norm,issn,issn_l,language,country,frequency,start_year,source,source_url,cover_start,cover_end,external_id,identifiers_json,status,summary,issn_checked,google_checked,retrieved_at,updated_at)
+    statement(db, `INSERT INTO ingest_titles(id,title,title_norm,title_search,aliases_json,publisher,publisher_norm,issn,issn_l,language,country,frequency,start_year,source,source_url,cover_start,cover_end,external_id,identifiers_json,status,summary,issn_checked,google_checked,retrieved_at,updated_at)
       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
       row.id, row.title, row.title_norm, row.title_search, row.aliases_json, row.publisher, row.publisher_norm, row.issn, row.issn_l, row.language, row.country, row.frequency, row.start_year, row.source, row.source_url, row.cover_start, row.cover_end, row.external_id, row.identifiers_json, 'metadata-only', row.summary, row.issn_checked, row.google_checked, stamp, stamp,
     );
-    db.prepare('INSERT OR IGNORE INTO ingest_aliases(source, external_id, title_id) VALUES(?,?,?)').run(prepared.source, prepared.externalId, row.id);
+    statement(db, 'INSERT OR IGNORE INTO ingest_aliases(source, external_id, title_id) VALUES(?,?,?)').run(prepared.source, prepared.externalId, row.id);
     return {action: 'accepted', id: row.id};
   }
   const aliases = unique([...parseArray(target.aliases_json), ...prepared.aliases, prepared.title !== target.title ? prepared.title : null].map((value) => tidyTitle(value)).filter((value) => value && normalizeTitle(value) !== normalizeTitle(target.title))).slice(0, 12);
@@ -495,15 +508,17 @@ function applyPrepared(db, prepared, now, flags = {}) {
   };
   next.title_search = titleSearchText({title: next.title, publisher: next.publisher, issn: next.issn, issnL: next.issn_l, aliases});
   next.summary = summaryOf(next);
-  db.prepare('INSERT OR IGNORE INTO ingest_aliases(source, external_id, title_id) VALUES(?,?,?)').run(prepared.source, prepared.externalId, target.id);
+  statement(db, 'INSERT OR IGNORE INTO ingest_aliases(source, external_id, title_id) VALUES(?,?,?)').run(prepared.source, prepared.externalId, target.id);
   if (!changed(target, next)) return {action: 'skipped', id: target.id, reason: 'duplicate'};
-  db.prepare(`UPDATE ingest_titles SET title_search=?, aliases_json=?, publisher=?, publisher_norm=?, issn=?, issn_l=?, language=?, country=?, frequency=?, start_year=?, source_url=?, cover_start=?, cover_end=?, identifiers_json=?, summary=?, issn_checked=?, google_checked=?, updated_at=? WHERE id=?`).run(
+  statement(db, `UPDATE ingest_titles SET title_search=?, aliases_json=?, publisher=?, publisher_norm=?, issn=?, issn_l=?, language=?, country=?, frequency=?, start_year=?, source_url=?, cover_start=?, cover_end=?, identifiers_json=?, summary=?, issn_checked=?, google_checked=?, updated_at=? WHERE id=?`).run(
     next.title_search, next.aliases_json, next.publisher, next.publisher_norm, next.issn, next.issn_l, next.language, next.country, next.frequency, next.start_year, next.source_url, next.cover_start, next.cover_end, next.identifiers_json, next.summary, next.issn_checked, next.google_checked, stamp, target.id,
   );
   return {action: 'accepted', id: target.id, merged: true};
 }
 
 function transact(db, fn) {
+  // Inside a caller's own transaction the work simply joins it.
+  if (db.isTransaction) return fn();
   db.exec('BEGIN IMMEDIATE');
   try {
     const value = fn();
@@ -518,7 +533,7 @@ function transact(db, fn) {
 export function openCatalogueIngest(filename = ':memory:') {
   if (filename !== ':memory:') mkdirSync(path.dirname(filename), {recursive: true});
   const db = new DatabaseSync(filename);
-  db.exec(filename === ':memory:' ? 'PRAGMA busy_timeout=5000;' : 'PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000;');
+  db.exec(filename === ':memory:' ? 'PRAGMA busy_timeout=5000;' : 'PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000; PRAGMA cache_size=-262144;');
   db.exec(INGEST_SCHEMA_SQL);
   return db;
 }

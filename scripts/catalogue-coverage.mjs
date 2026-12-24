@@ -1,8 +1,8 @@
 // Measures how many well-known magazines the title database answers.
 //
-//   node scripts/catalogue-coverage.mjs [--db <title-database.sqlite | catalogue-ingest.sqlite>] [--misses]
+//   node scripts/catalogue-coverage.mjs [--db <title-database.sqlite | catalogue-ingest.sqlite>] [--list world] [--misses]
 //
-// The list is test/fixtures/mainstream-coverage.json. A title counts as found by title when a
+// The list is test/fixtures/mainstream-coverage.json, or world-coverage.json with `--list world`. A title counts as found by title when a
 // search for it returns that title among the first five results with an exact title or alias
 // match; a short name counts when the expected title is among the first five results; an ISSN
 // counts when a search for the ISSN returns the title first. An ingest database is first built
@@ -54,7 +54,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const index = process.argv.indexOf('--db');
   const file = path.resolve(index >= 0 ? process.argv[index + 1] : path.join(root, TITLE_DATABASE_FILE));
-  const fixture = JSON.parse(readFileSync(path.join(root, 'test', 'fixtures', 'mainstream-coverage.json'), 'utf8'));
+  const fixture = JSON.parse(readFileSync(path.join(root, 'test', 'fixtures', process.argv[process.argv.indexOf('--list') + 1] === 'world' ? 'world-coverage.json' : 'mainstream-coverage.json'), 'utf8'));
   const result = measureCoverage(openForCoverage(file), fixture);
   const lists = process.argv.includes('--misses');
   console.log(JSON.stringify({file, ...result, ...(lists ? {} : {missedTitles: result.missedTitles.length, notFirst: result.notFirst.length, missedIssn: result.missedIssn, missedShortNames: result.missedShortNames})}, null, 1));

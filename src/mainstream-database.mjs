@@ -638,6 +638,21 @@ function nameForms(value) {
   return [...forms];
 }
 
+// Chinese, Japanese, Korean, Thai, Lao, Khmer and Burmese names run words together, so every
+// place a word could start is indexed too: "文春" finds "週刊文春".
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+export function searchWords(folded) {
+  if (!UNSPACED.test(folded)) return folded;
+  const words = [];
+  for (const word of folded.split(' ')) {
+    words.push(word);
+    const letters = [...word].slice(0, 40);
+    // A folded Korean syllable is two or three letters; only its first one starts a word.
+    for (let start = 1; start < letters.length; start += 1) if (UNSPACED.test(letters[start]) && !/[\u1160-\u11ff]/.test(letters[start])) words.push(letters.slice(start).join(''));
+  }
+  return words.join(' ');
+}
+
 function parseList(value) {
   try { const parsed = JSON.parse(value || '[]'); return Array.isArray(parsed) ? parsed.filter(item => typeof item === 'string' && item.trim()) : []; } catch { return []; }
 }
@@ -704,7 +719,7 @@ export function buildTitleDatabase(ingest, filename, {tier = 'full', coverage = 
     [title, ...aliases].forEach((name, slot) => {
       for (const form of nameForms(name)) { if (seen.has(form)) continue; seen.add(form); insertName.run(form, id, slot ? 1 : 0); }
       const folded = foldTitle(name);
-      insertFts.run(id * SLOTS + slot, folded);
+      insertFts.run(id * SLOTS + slot, searchWords(folded));
       for (const word of new Set(folded.split(' '))) if (word.length >= 4 && !/\d/.test(word)) words.set(word, (words.get(word) || 0) + 1);
     });
     for (const issn of new Set([row.issn, row.issn_l, ...(Array.isArray(identifiers.issns) ? identifiers.issns : [])])) if (typeof issn === 'string' && /^\d{4}-\d{3}[\dX]$/.test(issn)) insertIssn.run(issn, id);

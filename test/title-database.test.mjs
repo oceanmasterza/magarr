@@ -6,7 +6,7 @@ import test from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
 import {openCatalogueIngest, upsertCatalogueTitle} from '../scripts/catalogue-ingest.mjs';
 import {applyDetail, clean, detailQuery, frequencyFrom, parseDetailBindings, politeJson, ENRICH_USER_AGENT} from '../scripts/catalogue-enrich.mjs';
-import {buildTitleDatabase, oneEditApart, TitleDatabase} from '../src/mainstream-database.mjs';
+import {buildTitleDatabase, oneEditApart, searchWords, TitleDatabase} from '../src/mainstream-database.mjs';
 import {checkIngest, checkShipped, validIssn} from '../scripts/check-title-database.mjs';
 import {measureCoverage} from '../scripts/catalogue-coverage.mjs';
 import {percentile, sampleQueries, timeQueries} from '../scripts/bench-title-search.mjs';
@@ -79,6 +79,22 @@ test('search ranks exact, alias, prefix, word, then one-edit matches, current ti
   assert.throws(() => database.search('x'.repeat(201)), {code: 'invalid_catalogue_query'});
   const item = database.search('wired').items[0];
   assert.deepEqual({id: item.id, issn: item.issn, country: item.country, firstYear: item.firstYear, sourceUrl: item.sourceUrl}, {id: 'wd:Q3', issn: '1059-1028', country: 'United States', firstYear: 1993, sourceUrl: 'https://www.wikidata.org/wiki/Q3'});
+});
+
+test('a part of a name is found in scripts that run words together', () => {
+  const ingest = openCatalogueIngest();
+  const add = (id, title, aliases = []) => upsertCatalogueTitle(ingest, {source: 'wikidata', externalId: id, title, aliases});
+  add('Q1', 'Shūkan Bunshun', ['週刊文春']);
+  add('Q2', 'Monthly Chosun', ['월간조선']);
+  add('Q3', 'กุลสตรี');
+  add('Q4', 'Bunte');
+  const database = shipped(ingest);
+  const found = query => database.search(query).items.map(item => item.title);
+  assert.deepEqual(found('文春'), ['Shūkan Bunshun']);
+  assert.deepEqual(found('조선'), ['Monthly Chosun']);
+  assert.deepEqual(found('สตรี'), ['กุลสตรี']);
+  assert.deepEqual(found('nte'), [], 'names with spaces between words still match from the start of a word');
+  assert.equal(searchWords('der spiegel'), 'der spiegel');
 });
 
 test('junk is left out and the mainstream tier keeps current titles with an ISSN or publisher', () => {

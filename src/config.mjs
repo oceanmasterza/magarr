@@ -10,7 +10,7 @@ import {validateMappings} from './path-mapping.mjs';
 import {validateNetwork} from './network-policy.mjs';
 import {validateLibraryWatchPolicy} from './library-watch.mjs';
 import {validateExtraFilePolicy} from './extra-file-sidecars.mjs';
-import {validateMediaManagement} from './media-management.mjs';
+import {validateMediaManagement,assertRecycleBinSeparate} from './media-management.mjs';
 export async function loadRuntimeConfig(root,env=process.env,provided){
   let local={};try{local=JSON.parse((await readFile(path.join(root,'runtime','settings.json'),'utf8')).replace(/^\uFEFF/,''));}catch(error){if(error.code!=='ENOENT')throw new Error('Invalid runtime/settings.json');}
   if(provided!==undefined)local=provided;
@@ -30,10 +30,11 @@ export async function loadRuntimeConfig(root,env=process.env,provided){
   if(!Number.isInteger(port)||port<1024||port>65535)throw new Error('Invalid application port');
   if(pdfinfo){if(typeof pdfinfo!=='string'||!path.isAbsolute(pdfinfo))throw new Error('PDF inspector path must be absolute');await access(pdfinfo).catch(()=>{throw new Error('Configured PDF inspector does not exist');});}
   const downloadRoot=local.downloadRoot||path.join(root,'downloads','magazines'),libraryRoot=local.libraryRoot||path.join(root,'library');
-  for(const directory of [downloadRoot,libraryRoot])if(typeof directory!=='string'||!path.isAbsolute(directory)||path.parse(directory).root===path.resolve(directory))throw new Error('Invalid content root');
+  for(const directory of [downloadRoot,libraryRoot])if(typeof directory!=='string'||!path.isAbsolute(directory)||path.parse(directory).root===path.resolve(directory))throw Object.assign(new Error('Invalid content root'),{code:'invalid_content_folder'});
   const contains=(a,b)=>{const relative=path.relative(path.resolve(a),path.resolve(b));return relative===''||(!relative.startsWith('..'+path.sep)&&relative!=='..'&&!path.isAbsolute(relative));};
-  if(contains(downloadRoot,libraryRoot)||contains(libraryRoot,downloadRoot))throw new Error('Download and library roots must be separate');
-  const runtime=path.join(root,'runtime');if([downloadRoot,libraryRoot].some(directory=>contains(directory,runtime)||contains(runtime,directory)))throw new Error('Content roots must not overlap application runtime');
+  if(contains(downloadRoot,libraryRoot)||contains(libraryRoot,downloadRoot))throw Object.assign(new Error('Download and library roots must be separate'),{code:'content_folders_overlap'});
+  const runtime=path.join(root,'runtime');if([downloadRoot,libraryRoot].some(directory=>contains(directory,runtime)||contains(runtime,directory)))throw Object.assign(new Error('Content roots must not overlap application runtime'),{code:'content_folders_overlap'});
+  assertRecycleBinSeparate(mediaManagement.recycleBin,[downloadRoot,libraryRoot,runtime]);
   // Only the shape is checked here: a backup disk that is unplugged must not stop Magarr from starting.
   const backupFolder=local.backupFolder||null;
   if(backupFolder!==null){if(typeof backupFolder!=='string'||backupFolder.length>260||!path.isAbsolute(backupFolder)||path.parse(backupFolder).root===path.resolve(backupFolder)||/[\x00-\x1f]/.test(backupFolder))throw new Error('Invalid backup folder');if([downloadRoot,libraryRoot].some(directory=>contains(directory,backupFolder)||contains(backupFolder,directory)))throw new Error('Backup folder must not hold magazines or downloads');}

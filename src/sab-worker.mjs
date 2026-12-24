@@ -1,3 +1,4 @@
+import {importFailureCode} from './import-failures.mjs';
 import {readSabSnapshots,sabRowsForJob} from './client-routing.mjs';
 import {writeMetadataSidecars} from './metadata-sidecars.mjs';
 import {importExtraFiles} from './extra-file-import.mjs';
@@ -64,7 +65,7 @@ export class SabWorker {
       job.state='importing';this.save(job,'SAB verified-copy import intent');
       job.import=await verifiedCopy({minimumFreeSpaceMiB:this.minimumFreeSpaceMiB,source,destination:job.importDestination,libraryRoot,inspect:file=>inspectDocument(file,this.pdfinfo,this.rarInspector)});
       job.sidecars=await writeMetadataSidecars({enabled:this.metadataSidecars,libraryRoot:job.libraryRoot,publication:{...publication.document,id:publication.id},edition:edition.document,issue:{...issue.document,id:issue.id},imported:job.import});if(this.extraFiles?.enabled)job.extraFiles=await importExtraFiles({policy:this.extraFiles,sourcePath:job.import.source,destinationPath:job.import.destination});job.state='imported';job.attempts=0;delete job.workerError;delete job.nextAttemptAt;this.save(job,'SAB import verified; download and archives retained');
-    }catch(error){if(!this.fresh(job))continue;if(job.state==='imported')job.state='importing';this.failure(job,['insufficient-library-space','ambiguous-client-job','client-job-missing','storage-outside-download-root','payload-requires-review','catalogue-record-missing','payload-outside-profile'].includes(error.message)?error.message:'sab-import-error');}}
+    }catch(error){if(!this.fresh(job))continue;if(job.state==='imported')job.state='importing';this.failure(job,['insufficient-library-space','ambiguous-client-job','client-job-missing','storage-outside-download-root','payload-requires-review','catalogue-record-missing','payload-outside-profile'].includes(error.message)?error.message:importFailureCode(error)||'sab-import-error');}}
   }
   failed(job,message,stageLog){job.state='failed';job.workerError=sabFailureCode(message);job.failure={message,stageLog};if(!this.save(job,'Usenet failure retained; no job or source deletion'))return;recordUsenetFailure({job,jobs:this.jobs.all(),blocklist:this.blocklist,monitors:this.monitors,failedPolicy:this.failedPolicy,clock:this.clock,reason:message||'Usenet download failed'});}
   async send(job,client){

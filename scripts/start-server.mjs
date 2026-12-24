@@ -8,6 +8,8 @@ import {createTorrentRouter} from '../src/client-routing.mjs';
 import {SourcePolicy} from '../src/source-policy.mjs';
 import {ImportListDiscovery} from '../src/import-list-discovery.mjs';
 import {LibraryReorganize} from '../src/library-reorganize.mjs';
+import {LibraryFiles} from '../src/library-files.mjs';
+import {LibraryRename} from '../src/library-rename.mjs';
 import {AcquisitionHistory} from '../src/acquisition-history.mjs';
 import {TaskCommands} from '../src/task-commands.mjs';
 import {DownloadProgress} from '../src/download-progress.mjs';
@@ -192,11 +194,21 @@ const taskCommands=new TaskCommands({db:jobs.db});
 const acquisitionHistory=new AcquisitionHistory({jobs,metadata});
 const libraryReorganize=new LibraryReorganize({jobs,metadata,rootFolders,namingTemplate:settings.namingTemplate,minimumFreeSpaceMiB:importSpaceMiB});
 rootFolders.libraryReorganize=libraryReorganize;
+const libraryFiles=new LibraryFiles({jobs,metadata,monitors,profiles,rootFolders,downloadRoot:settings.downloadRoot,mediaManagement:settings.mediaManagement,namingTemplate:settings.namingTemplate}),libraryRename=new LibraryRename({files:libraryFiles,jobs,metadata,rootFolders});
+jobs.onImported=job=>{libraryFiles.imported(job);};libraryScan.afterScan=result=>libraryFiles.afterScan(result);libraryFiles.start();
 const packs=new PackAcquisition({search,jobs,client,downloadClients,qbit:routedQbit,metadata,rootFolders,downloadRoot:settings.downloadRoot,libraryRoot:settings.libraryRoot,inspect:file=>inspectDocument(file,settings.pdfinfo,settings.rarInspector),sourceMappings:settings.sourceMappings,minimumFreeSpaceMiB:importSpaceMiB,namingTemplate:settings.namingTemplate,metadataSidecars:settings.metadataSidecars,extraFiles:settings.extraFiles});
-const apiOptions={metadataServer,plugins,coverRecognition,packs,downloadClients,sourcePolicy,libraryReorganize,acquisitionHistory,taskCommands,downloadProgress,rootFolders,magazineAdd,magazineAddWorkflow,metadata,jobs,profiles,search,acquisition,monitors,manualImporter,publisherRefresh,connectionCheck,telegram,connect,rss,importLists,systemLog,libraryScan,delayProfiles,outboundProxy,metadataReconciliation,discoveryProviders,catalogueService,publicationDiscovery,addTitleSearch,publicationIssues,magazineIdentity,magazineMetadata,metadataCache,directDownloads,directFeeds,ircDownloads,relayDownloads,opds,updates,passwordAuth,shutdown:stop,restart,sessions,settings,uiSettings,covers,logFiles:new LogFiles({directory:path.join(applicationRoot,'runtime')}),token,tokenStore};
+const apiOptions={libraryFiles,libraryRename,metadataServer,plugins,coverRecognition,packs,downloadClients,sourcePolicy,libraryReorganize,acquisitionHistory,taskCommands,downloadProgress,rootFolders,magazineAdd,magazineAddWorkflow,metadata,jobs,profiles,search,acquisition,monitors,manualImporter,publisherRefresh,connectionCheck,telegram,connect,rss,importLists,systemLog,libraryScan,delayProfiles,outboundProxy,metadataReconciliation,discoveryProviders,catalogueService,publicationDiscovery,addTitleSearch,publicationIssues,magazineIdentity,magazineMetadata,metadataCache,directDownloads,directFeeds,ircDownloads,relayDownloads,opds,updates,passwordAuth,shutdown:stop,restart,sessions,settings,uiSettings,covers,logFiles:new LogFiles({directory:path.join(applicationRoot,'runtime')}),token,tokenStore};
 const server=createApi(apiOptions),secureServer=settings.sslEnabled?createApi({...apiOptions,tlsOptions:await loadTlsOptions(settings)}):null;
 const worker=new TorrentWorker({jobs,metadata,monitors,qbit:routedQbit,pdfinfo:settings.pdfinfo,rarInspector:settings.rarInspector,minimumFreeSpaceMiB:importSpaceMiB,metadataSidecars:settings.metadataSidecars,namingTemplate:settings.namingTemplate,sourceMappings:settings.sourceMappings,extraFiles:settings.extraFiles});
 const sab={queue:async()=>new SabClient(await connections.sab()).queue(),history:async()=>new SabClient(await connections.sab()).history()};
+// Saved Media Management settings reach the running importers at once: naming format, free-space reserve,
+// sidecars, extra files and the library file options. Folders and the port still wait for a restart.
+uiSettings.onSettingsSaved=async()=>{
+ const saved=await loadRuntimeConfig(applicationRoot),reserve=importReserveMiB(saved);
+ for(const name of ['namingTemplate','mediaManagement','minimumFreeSpaceMiB','metadataSidecars','extraFiles'])settings[name]=saved[name];
+ for(const part of [manualImporter,libraryReorganize,packs,worker,sabWorker])Object.assign(part,{namingTemplate:saved.namingTemplate,minimumFreeSpaceMiB:reserve,metadataSidecars:saved.metadataSidecars,extraFiles:saved.extraFiles});
+ libraryFiles.applySettings(saved);
+};
 const sabWorker=new SabWorker({downloadClients,jobs,metadata,sab,root:applicationRoot,pdfinfo:settings.pdfinfo,rarInspector:settings.rarInspector,minimumFreeSpaceMiB:importSpaceMiB,metadataSidecars:settings.metadataSidecars,namingTemplate:settings.namingTemplate,sourceMappings:settings.sourceMappings,extraFiles:settings.extraFiles,blocklist:search.blocklist,monitors,failedPolicy:settings});
 taskCommands.instrument(packs,'tick',{id:'pack-reconciliation',name:'Reconcile reviewed torrent packs',intervalSeconds:30,resultStatus:r=>r?.checked?'succeeded':'skipped'});
 taskCommands.instrument(rss,'tick',{id:'rss-sync',name:'RSS synchronization',intervalSeconds:()=>rss.settings().intervalMinutes*60,enabled:()=>rss.settings().enabled,nextRunAt:()=>rss.settings().nextRunAt,resultStatus:r=>r?.status||'skipped'});

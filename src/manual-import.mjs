@@ -4,8 +4,10 @@ import {inspectDocument,supportedDocument,documentFormat} from './document-inspe
 import {createHash,randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {sourceFile,sha256,assertSeparateCopy,verifiedCopy,isWithin} from './importer.mjs';
+import {sourceFile,sha256,assertSeparateCopy,verifiedCopy,isWithin,removeLeftoverStaging} from './importer.mjs';
 import {previewPath} from './matcher.mjs';
+import {importFailureCode} from './import-failures.mjs';
+import {importRefusalText} from '../web/import-errors.js';
 import {realpath as resolveComponents} from 'node:fs';
 import {homedir} from 'node:os';
 import {readdir,realpath,stat,lstat,mkdir} from 'node:fs/promises';
@@ -125,7 +127,7 @@ export class ManualImporter {
     this.busy=true;
     try{
       const plan=await this.previewPlan(issueId,relativePath),blockers=[];
-      let inspection={};try{inspection=await this.inspect(plan.source);}catch{blockers.push('Document inspection failed; check the document and configured inspector.');}
+      let inspection={};const blockerCodes=[];try{inspection=await this.inspect(plan.source);}catch(error){const text=importRefusalText(error?.code);if(text)blockerCodes.push(error.code);blockers.push(text||'Document inspection failed; check the document and configured inspector.');}
       if(await previewHash(plan.source)!==plan.sha256)throw problem(409,'preview_changed','Preview source changed; inspect again');
       let existingCopy='absent';
       try{
@@ -141,7 +143,7 @@ export class ManualImporter {
       while(this.previews.size>=100)this.previews.delete(this.previews.keys().next().value);
       const previewId=blockers.length?null:randomUUID(),expiresAt=now+15*60*1000;
       if(previewId)this.previews.set(previewId,{...plan,expiresAt});
-      return {previewId,issueId,relativePath,sha256:plan.sha256,size:plan.size,format:documentFormat(plan.source),pages:Number.isSafeInteger(inspection.pages)?inspection.pages:null,destination:plan.destination,existingCopy,blockers,expiresAt:new Date(expiresAt).toISOString()};
+      return {previewId,issueId,relativePath,sha256:plan.sha256,size:plan.size,format:documentFormat(plan.source),pages:Number.isSafeInteger(inspection.pages)?inspection.pages:null,destination:plan.destination,existingCopy,blockers,blockerCodes,expiresAt:new Date(expiresAt).toISOString()};
     }finally{this.busy=false;}
   }
   async previewPlan(issueId,relativePath){
@@ -155,7 +157,17 @@ export class ManualImporter {
     const destination=existing?.importDestination||previewPath(libraryRoot,publication.document.title,{...issue.document,id:issue.id+'-'+hash,edition:edition.document.label},documentFormat(source),this.namingTemplate);
     return {issueId,relativePath,source,size,sha256:hash,libraryRoot,destination,metadataSignature:createHash('sha256').update(JSON.stringify([issue,edition,publication])).digest('hex')};
   }
-  constructor({metadata,jobs,downloadRoot,libraryRoot,rootFolders,pdfinfo,rarInspector=null,minimumFreeSpaceMiB=1024,metadataSidecars=false,namingTemplate=null,inspect=file=>inspectDocument(file,pdfinfo,rarInspector),extraFiles=null,extraSourceRoots=[]}){this.extraSourceRoots=[];for(const root of extraSourceRoots)this.registerSourceRoot(root);Object.assign(this,{rarInspector,metadataSidecars,minimumFreeSpaceMiB,metadata,jobs,downloadRoot,libraryRoot,rootFolders,namingTemplate,inspect,extraFiles});this.busy=false;}
+  constructor({metadata,jobs,downloadRoot,libraryRoot,rootFolders,pdfinfo,rarInspector=null,minimumFreeSpaceMiB=1024,metadataSidecars=false,namingTemplate=null,inspect=file=>inspectDocument(file,pdfinfo,rarInspector),extraFiles=null,extraSourceRoots=[]}){this.extraSourceRoots=[];for(const root of extraSourceRoots)this.registerSourceRoot(root);Object.assign(this,{rarInspector,metadataSidecars,minimumFreeSpaceMiB,metadata,jobs,downloadRoot,libraryRoot,rootFolders,namingTemplate,inspect,extraFiles});this.busy=false;this.markInterrupted();}
+  // A manual copy only runs inside a request. One still marked as copying when Magarr starts was cut short:
+  // say so, and clear the staging file it left. The file can be imported again.
+  markInterrupted(){
+    let all;try{all=this.jobs?.all?.()||[];}catch{return;}
+    for(const job of all){
+      if(job?.protocol!=='manual'||job.state!=='importing')continue;
+      job.state='attention';job.workerError='import-interrupted';this.jobs.save(job,'Magarr stopped during this copy; nothing was left in the library; original retained');
+      if(typeof job.importDestination==='string'&&path.isAbsolute(job.importDestination))removeLeftoverStaging(path.dirname(job.importDestination)).catch(()=>{});
+    }
+  }
   async browse(directory='',{includeFiles=false,files=includeFiles?'documents':''}={}){
     try{
       directory=normalizeBrowseDirectory(directory);
@@ -331,33 +343,60 @@ export class ManualImporter {
     if(typeof relativeDirectory!=='string'||relativeDirectory.length>1000||path.isAbsolute(relativeDirectory)||relativeDirectory.split(/[\\/]/).some(part=>part==='..'||part==='.'||part.includes(':')))throw this.invalidDirectory();
   }
   invalidDirectory(){return Object.assign(new Error('Invalid pack directory'),{status:400,code:'invalid_directory'});}
-  async inventory(relativeDirectory=''){
+  // Every magazine file under a folder, in name order, one page at a time. A folder that is too deep or cannot
+  // be read is counted and skipped; it never hides the files beside it.
+  async inventory(relativeDirectory='',{offset=0,limit=200,maximumFiles=50000,maximumEntries=250000,maximumDepth=32,timeLimitMs=30000}={}){
+    if(!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1||limit>500)throw problem(400,'invalid_inventory_page','Invalid inventory page');
     if(relativeDirectory===computerPath)return {items:[],truncated:false,unavailable:'selected-folder'};
     const located=await this.locateDirectory(relativeDirectory);
     if(located.computer)return {items:[],truncated:false,unavailable:'selected-folder'};
     if(located.unavailable)return {items:[],truncated:false,unavailable:located.unavailable.unavailable};
-    const {directory,base,relative}=located,items=[];let visited=0,truncated=false;
-    const scan=async(folder,depth)=>{
-      if(depth>6||truncated){truncated=true;return;}
-      let entries;try{entries=await readdir(folder,{withFileTypes:true});}catch{truncated=true;return;}
+    const {directory,base,relative}=located,found=[],deadline=Date.now()+timeLimitMs;let visited=0,truncated=false,skippedFolders=0;
+    const pending=[[directory,0]];
+    while(pending.length&&!truncated){
+      const [folder,depth]=pending.pop();
+      let entries;try{entries=await readdir(folder,{withFileTypes:true});}catch{skippedFolders++;continue;}
       for(const entry of entries){
-        if(++visited>1000||items.length>=200){truncated=true;return;}
+        if(++visited>maximumEntries||found.length>=maximumFiles||Date.now()>deadline){truncated=true;break;}
         if(entry.isSymbolicLink()||entry.name.includes('\0'))continue;
-        const filename=await listedChildPath(path.join(folder,entry.name));
-        if(!filename)continue;
-        if(relative&&base&&filename!==base&&!isWithin(base,filename))continue;
-        if(entry.isDirectory())await scan(filename,depth+1);
-        else if(entry.isFile()&&supportedDocument(entry.name)){
-          let size;try{size=(await stat(filename)).size;}catch{continue;}
-          const inside=base&&(filename===base||isWithin(base,filename));
-          items.push({relativePath:inside?path.relative(base,filename):filename,size,issueId:null,requiresMapping:true});
-        }
-        if(truncated)return;
+        if(entry.isDirectory()){
+          if(isSpecialFolder(entry.name))continue;
+          if(depth>=maximumDepth){skippedFolders++;continue;}
+          const resolved=await listedChildPath(path.join(folder,entry.name));
+          if(!resolved||relative&&base&&resolved!==base&&!isWithin(base,resolved)){skippedFolders++;continue;}
+          pending.push([resolved,depth+1]);
+        }else if(entry.isFile()&&supportedDocument(entry.name))found.push(path.join(folder,entry.name));
       }
-    };
-    await scan(directory,0);return {items:items.sort((a,b)=>a.relativePath.localeCompare(b.relativePath)),truncated};
+    }
+    const named=filename=>base&&(filename===base||isWithin(base,filename))?path.relative(base,filename):filename;
+    const sorted=found.map(filename=>({filename,relativePath:named(filename)})).sort((a,b)=>naturalOrder.compare(a.relativePath,b.relativePath));
+    const items=(await inParallel(sorted.slice(offset,offset+limit),async({filename,relativePath})=>{try{return {relativePath,size:(await stat(filename)).size,issueId:null,requiresMapping:true};}catch{return null;}})).filter(Boolean);
+    return {items,truncated,total:sorted.length,offset,...(skippedFolders?{skippedFolders}:{})};
   }
-  async import({issueId,relativePath,confirmed,previewId}){
+  // Accepts an import at once. The copy runs after the answer is sent, one import at a time,
+  // and the screen asks for its state with the ticket.
+  start(input){
+    if(!input||typeof input!=='object'||input.confirmed!==true)throw problem(400,'confirmation_required','Invalid manual import confirmation');
+    if(typeof input.issueId!=='string'||!input.issueId||typeof input.relativePath!=='string'||!input.relativePath)throw problem(400,'invalid_manual_import_request','Invalid manual import request');
+    this.tickets??=new Map();
+    for(const [id,old] of this.tickets)if(this.tickets.size>200&&old.finishedAt)this.tickets.delete(id);
+    const {background,...request}=input,ticket={id:randomUUID(),state:'waiting',phase:'waiting',size:null};
+    this.tickets.set(ticket.id,ticket);
+    this.accepted=(this.accepted||Promise.resolve()).then(async()=>{
+      while(this.busy)await new Promise(resolve=>setTimeout(resolve,200));
+      ticket.state='running';ticket.phase='checking';
+      try{ticket.result=await this.import(request,{onPhase:step=>Object.assign(ticket,step)});ticket.state='imported';}
+      catch(error){ticket.state='failed';ticket.error=error.message==='insufficient-library-space'?{status:507,code:'insufficient_library_space'}:error.status&&error.code?{status:error.status,code:error.code}:{status:500,code:'internal_error'};}
+      finally{ticket.phase='done';ticket.finishedAt=Date.now();}
+    });
+    return this.ticket(ticket.id);
+  }
+  async ticket(id){
+    const ticket=typeof id==='string'?this.tickets?.get(id):null;
+    if(!ticket)throw problem(404,'import_ticket_not_found','Unknown import');
+    return {id:ticket.id,state:ticket.state,phase:ticket.phase,size:ticket.size,result:ticket.result||null,error:ticket.error||null};
+  }
+  async import({issueId,relativePath,confirmed,previewId},{onPhase}={}){
     if(confirmed!==true)throw problem(400,'confirmation_required','Invalid manual import confirmation');
     if(this.busy)throw Object.assign(new Error('import_busy'),{status:409,code:'import_busy'});
     this.busy=true;
@@ -387,7 +426,7 @@ export class ManualImporter {
       }
       try{
         job.import=await verifiedCopy({expectedSha256:reviewed?.sha256??hash,minimumFreeSpaceMiB:this.minimumFreeSpaceMiB,
-          source,destination,libraryRoot:job.libraryRoot,inspect:this.inspect});
+          source,destination,libraryRoot:job.libraryRoot,inspect:this.inspect,onPhase});
         job.sidecars=await writeMetadataSidecars({enabled:this.metadataSidecars,libraryRoot:job.libraryRoot,
           publication:{...publication.document,id:publication.id},edition:edition.document,issue:{...issue.document,id:issue.id},imported:job.import});
         if(this.extraFiles?.enabled)job.extraFiles=await importExtraFiles({policy:this.extraFiles,sourcePath:job.import.source,destinationPath:job.import.destination});
@@ -395,7 +434,7 @@ export class ManualImporter {
         delete job.workerError;
         this.jobs.save(job,'Manual document import verified; source untouched');
       }
-      catch(error){job.state='attention';job.workerError=error.message==='insufficient-library-space'?error.message:'manual-import-error';this.jobs.save(job,'Manual import needs review; source retained');throw error;}
+      catch(error){job.state='attention';job.workerError=importFailureCode(error)||'manual-import-error';this.jobs.save(job,'Manual import needs review; source retained');throw error;}
       // An explicit manual copy can resolve an inspection download, but only for
       // the exact inspected source and hash. Keep the torrent job and its evidence.
       for(const pending of this.jobs.all().filter(item=>item.inspectionOnly&&item.state==='awaiting-review')){

@@ -1,6 +1,9 @@
 // Port of Sonarr.Api.V3.Config.MediaManagementConfigController.
-// Magazine nouns only. Imports stay verified copies: empty-folder deletion,
-// hardlinks and the recycling bin are stored for the form and are never applied.
+// Magazine nouns only. An import stays a verified copy, so hardlinks are never used.
+// The recycling bin, empty-folder deletion, file dates and unmonitoring apply to library copies only
+// (library-files.mjs). The remaining Sonarr fields are kept so saved settings stay readable; the form shows them as not used.
+
+import path from 'node:path';
 
 const TITLE = new Set(['always', 'bulkPacks', 'never']);
 const PROPERS = new Set(['preferAndUpgrade', 'doNotUpgrade', 'doNotPrefer']);
@@ -31,8 +34,10 @@ export function defaultMediaManagement() {
   };
 }
 
+const invalid = (message, code = 'media_management_invalid') => Object.assign(new Error(message), {code});
+
 function flag(value, name) {
-  if (typeof value !== 'boolean') throw new Error('Invalid ' + name);
+  if (typeof value !== 'boolean') throw invalid('Invalid ' + name);
   return value;
 }
 
@@ -54,13 +59,16 @@ export function validateMediaManagement(input) {
   }
   if (!TITLE.has(value.issueTitleRequired)) throw new Error('Issue title requirement must be always, bulkPacks, or never');
   if (!PROPERS.has(value.downloadPropersAndRepacks)) throw new Error('Propers and repacks must be preferAndUpgrade, doNotUpgrade, or doNotPrefer');
-  if (!FILE_DATE.has(value.fileDate)) throw new Error('File date must be none, localCoverDate, or utcCoverDate');
+  if (!FILE_DATE.has(value.fileDate)) throw invalid('File date must be none, localCoverDate, or utcCoverDate');
   if (!PACK.has(value.packUpgrade)) throw new Error('Pack upgrade must be all, threshold, or any');
   if (typeof value.packUpgradeThreshold !== 'number' || Number.isNaN(value.packUpgradeThreshold) || value.packUpgradeThreshold < 0 || value.packUpgradeThreshold > 100) throw new Error('Pack upgrade threshold must be between 0 and 100');
-  if (!Number.isInteger(value.recycleBinCleanupDays) || value.recycleBinCleanupDays < 0) throw new Error('Recycling bin cleanup days must be zero or greater');
+  if (!Number.isInteger(value.recycleBinCleanupDays) || value.recycleBinCleanupDays < 0 || value.recycleBinCleanupDays > 3650) throw invalid('Recycling bin cleanup days must be between 0 and 3650', 'invalid_recycle_bin_cleanup');
   if (typeof value.scriptImportPath !== 'string' || value.scriptImportPath.length > 300) throw new Error('Invalid import script path');
   if (value.useScriptImport && !value.scriptImportPath.trim()) throw new Error('Import script path is required');
-  if (typeof value.recycleBin !== 'string' || value.recycleBin.length > 300) throw new Error('Invalid recycling bin path');
+  if (typeof value.recycleBin !== 'string' || value.recycleBin.length > 300) throw invalid('Invalid recycling bin path', 'invalid_recycle_bin');
+  value.recycleBin = value.recycleBin.trim();
+  if (value.recycleBin && (!path.isAbsolute(value.recycleBin) || path.parse(value.recycleBin).root === path.resolve(value.recycleBin))) throw invalid('Recycling bin must be a folder with a full path', 'invalid_recycle_bin');
+  if (value.recycleBin) value.recycleBin = path.resolve(value.recycleBin);
   const rejected = suffixes(value.userRejectedExtensions);
   for (const extension of rejected) {
     if (!/^[a-z0-9]{1,8}$/.test(extension)) throw new Error('Rejected extensions must be short file suffixes');
@@ -79,8 +87,30 @@ export function importReserveMiB(settings) {
   return reserve;
 }
 
-// Magazine rule. These Radarr actions move or replace the original file.
+const within = (parent, child) => {
+  const relative = path.relative(path.resolve(parent), path.resolve(child));
+  return relative === '' || (!relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative));
+};
+
+// The recycling bin holds files taken out of the library, so it may not be a library or download folder,
+// lie inside one, or contain one.
+export function assertRecycleBinSeparate(recycleBin, folders) {
+  if (!recycleBin) return;
+  for (const folder of folders) {
+    if (folder && (within(folder, recycleBin) || within(recycleBin, folder))) throw Object.assign(new Error('Recycling bin must be outside the library, download and Magarr data folders'), {status: 400, code: 'invalid_recycle_bin'});
+  }
+}
+
+// What Magarr does with library copies. Hardlinks are never used: an import is a copy.
 export function appliedMediaActions(settings) {
-  validateMediaManagement(settings?.mediaManagement);
-  return {deleteEmptyFolders: false, copyUsingHardlinks: false, recycleBin: ''};
+  const media = validateMediaManagement(settings?.mediaManagement);
+  return {
+    copyUsingHardlinks: false,
+    deleteEmptyFolders: media.deleteEmptyFolders,
+    createEmptyMagazineFolders: media.createEmptyMagazineFolders && !media.deleteEmptyFolders,
+    unmonitorDeletedIssues: media.autoUnmonitorPreviouslyDownloadedIssues,
+    fileDate: media.fileDate,
+    recycleBin: media.recycleBin,
+    recycleBinCleanupDays: media.recycleBinCleanupDays
+  };
 }

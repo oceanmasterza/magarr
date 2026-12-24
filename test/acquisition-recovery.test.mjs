@@ -111,7 +111,7 @@ test('a stuck Usenet job can be marked failed, which frees its issue for another
 test('a copy that cannot be published leaves no staging file behind and never touches the source',async()=>{
  const root=await mkdtemp(path.join(tmpdir(),'magarr-publish-'));try{
   const source=path.join(root,'issue.pdf'),library=path.join(root,'library'),destination=path.join(library,'issue.pdf');await writeFile(source,'%PDF-source');
-  await assert.rejects(verifiedCopy({source,destination,libraryRoot:library,inspect:async()=>({pages:1}),minimumFreeSpaceMiB:0,publish:async(from,to)=>{await writeFile(to,'%PDF-another writer');throw Object.assign(Error('refused'),{code:'EPERM'});}}),{code:'EEXIST'});
+  await assert.rejects(verifiedCopy({source,destination,libraryRoot:library,inspect:async()=>({pages:1}),minimumFreeSpaceMiB:0,publish:async(from,to)=>{await writeFile(to,'%PDF-another writer');throw Object.assign(Error('refused'),{code:'EPERM'});}}),{code:'destination_conflict',status:409});
   assert.deepEqual(await readdir(library),['issue.pdf']);assert.equal(await readFile(destination,'utf8'),'%PDF-another writer');assert.equal(await readFile(source,'utf8'),'%PDF-source');
  }finally{await rm(root,{recursive:true,force:true});}
 });

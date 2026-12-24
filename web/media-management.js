@@ -1,7 +1,9 @@
-// Settings → Media Management, from Radarr MediaManagement.tsx and Naming.tsx.
-// Episode/series/season words are issue/magazine/year. Imports stay copies.
+// Settings → Media Management, after Sonarr's MediaManagement.tsx and Naming.tsx.
+// Episode, series and season are issue, magazine and year. An import is always a copy, so the
+// Sonarr options that only make sense for a moved or hardlinked file are shown as not used.
 
 import {addBrowse} from './folder-browser.js';
+import {openRenamePreview} from './library-files.js';
 
 function el(tag, text, className) {
   const node = document.createElement(tag);
@@ -63,111 +65,132 @@ function textField(label, value, help) {
   return {input, line: row(label, input, help)};
 }
 
+// A Sonarr option Magarr has no use for: shown in its place, switched off, with the reason.
+function notUsed(label, reason) {
+  const entry = check(label, false, 'Not used: ' + reason);
+  entry.input.disabled = true;
+  return entry.line;
+}
+
+export const mediaDefaults = {
+  createEmptyMagazineFolders: false,
+  deleteEmptyFolders: false,
+  skipFreeSpaceCheckWhenImporting: false,
+  autoUnmonitorPreviouslyDownloadedIssues: false,
+  fileDate: 'none',
+  recycleBin: '',
+  recycleBinCleanupDays: 7
+};
+
 export async function renderMediaManagement(host, api) {
   const data = await api('ui-settings');
   const record = data.settings;
   const document = structuredClone(record.document);
   const effective = data.effective;
-  const media = {...{
-    createEmptyMagazineFolders: false,
-    deleteEmptyFolders: false,
-    issueTitleRequired: 'always',
-    skipFreeSpaceCheckWhenGrabbing: false,
-    skipFreeSpaceCheckWhenImporting: false,
-    copyUsingHardlinks: false,
-    useScriptImport: false,
-    scriptImportPath: '',
-    userRejectedExtensions: '',
-    packUpgrade: 'all',
-    packUpgradeThreshold: 0,
-    autoUnmonitorPreviouslyDownloadedIssues: false,
-    downloadPropersAndRepacks: 'preferAndUpgrade',
-    enableDocumentInfo: true,
-    fileDate: 'none',
-    recycleBin: '',
-    recycleBinCleanupDays: 7
-  }, ...(effective.mediaManagement || {})};
-  const watch = effective.libraryWatch || {watchLibrary: false, rescan: 'afterManual'};
+  const media = {...mediaDefaults, ...(effective.mediaManagement || {})};
   const extra = effective.extraFiles || {enabled: false, extensions: []};
   const panel = el('article', undefined, 'card');
-  panel.append(el('h2', 'Media Management'), el('p', 'Naming, folders, importing and file management for magazine copies.', 'muted'));
+  panel.append(el('h2', 'Media Management'));
   const form = el('form');
   form.id = 'mediaManagementSettings';
 
+  // Issue naming: the format, the tokens it may use, and an example that follows what is typed.
   const naming = el('fieldset');
-  naming.append(el('legend', 'Issue naming'));
-  const template = textField('Standard issue format', document.namingTemplate ?? effective.namingTemplate ?? '', 'Tokens: {Publication}, {Edition}, {Year}, {Issue}, {Number}. A stable suffix and the file extension are added. Blank uses the built-in format.');
+  naming.append(el('legend', 'Issue Naming'));
+  const template = textField('Standard Issue Format', document.namingTemplate ?? effective.namingTemplate ?? '', 'Blank: {Magazine}/{Edition}/{Year}/{Magazine} - {Issue}. A short code and the file type are added to every name.');
+  template.input.spellcheck = false;
+  const tokens = el('p', 'File Name Tokens: ');
   const previewIssue = el('select');
-  previewIssue.setAttribute('aria-label', 'Issue to preview');
-  const previewButton = el('button', 'Preview path');
-  previewButton.type = 'button';
-  previewButton.disabled = true;
-  const previewResult = el('p');
-  previewResult.setAttribute('role', 'status');
-  naming.append(template.line, row('Issue to preview', previewIssue), previewButton, previewResult);
+  previewIssue.setAttribute('aria-label', 'Example issue');
+  const sample = el('option', 'Sample issue');
+  sample.value = '';
+  previewIssue.append(sample);
+  const example = el('p');
+  example.setAttribute('role', 'status');
+  const renameButton = el('button', 'Preview Rename');
+  renameButton.type = 'button';
+  naming.append(template.line, tokens, row('Example issue', previewIssue), example, renameButton);
+  let previewSequence = 0, previewTimer = null;
+  const showExample = async () => {
+    const sequence = ++previewSequence;
+    try {
+      const input = {template: template.input.value.trim() || null};
+      if (previewIssue.value) input.issueId = previewIssue.value;
+      const preview = await api('naming-preview', {method: 'POST', body: JSON.stringify(input)});
+      if (sequence !== previewSequence) return;
+      if (!tokens.children.length) for (const item of preview.tokens || []) {
+        const button = el('button', item.token);
+        button.type = 'button';
+        button.title = 'Example: ' + item.example;
+        button.onclick = () => {
+          const field = template.input, start = field.selectionStart ?? field.value.length, end = field.selectionEnd ?? start;
+          field.value = field.value.slice(0, start) + item.token + field.value.slice(end);
+          field.focus();
+          field.setSelectionRange?.(start + item.token.length, start + item.token.length);
+          showExample();
+        };
+        tokens.append(button, ' ');
+      }
+      example.replaceChildren('Example: ', el('code', preview.path));
+    } catch (error) {
+      if (sequence === previewSequence) example.textContent = error.message;
+    }
+  };
+  template.input.oninput = () => { clearTimeout(previewTimer); previewTimer = setTimeout(showExample, 250); };
+  previewIssue.onchange = showExample;
+  showExample();
   api('issues').then(({items}) => {
-    for (const item of items) {
-      const option = el('option', item.id + ' · ' + (item.document.coverLabel || item.document.number || 'Undated'));
+    for (const item of items.slice(0, 500)) {
+      const option = el('option', item.document.coverLabel || item.document.number || item.id);
       option.value = item.id;
       previewIssue.append(option);
     }
-    previewButton.disabled = !items.length;
-  }).catch(error => { previewResult.textContent = error.message; });
-  previewButton.onclick = async () => {
-    previewButton.disabled = true;
-    try {
-      const input = {issueId: previewIssue.value};
-      if (template.input.value.trim()) input.template = template.input.value.trim();
-      const preview = await api('naming-preview', {method: 'POST', body: JSON.stringify(input)});
-      previewResult.replaceChildren(el('code', preview.path), el('p', preview.scope, 'muted'));
-    } catch (error) {
-      previewResult.textContent = error.message + ' Check the template tokens and path length.';
-    } finally {
-      previewButton.disabled = !previewIssue.value;
-    }
-  };
+  }).catch(() => { /* the sample issue is enough */ });
+  renameButton.onclick = () => { openRenamePreview({api}); };
 
   const folders = el('fieldset');
   folders.append(el('legend', 'Folders'));
-  const downloadRoot = textField('Download folder', document.downloadRoot ?? effective.downloadRoot, 'Completed downloads stay here until a verified copy is made.');
-  const libraryRoot = textField('Library root folder', document.libraryRoot ?? effective.libraryRoot, 'Magazine copies are written under this folder.');
+  const downloadRoot = textField('Download folder', document.downloadRoot ?? effective.downloadRoot, 'Where completed downloads are found.');
+  const libraryRoot = textField('Library root folder', document.libraryRoot ?? effective.libraryRoot, 'Where magazine copies are written.');
   for (const [entry, title] of [[downloadRoot, 'Choose the download folder'], [libraryRoot, 'Choose the library root folder']]) addBrowse(entry.input, {api, host: entry.line.children[0], allowCreate: true, title});
-  const createEmpty = check('Create empty magazine folders', media.createEmptyMagazineFolders, 'Create a magazine folder when the magazine is added.');
-  const deleteEmpty = check('Delete empty folders', media.deleteEmptyFolders, 'Not used: Magarr does not delete folders.');
+  const createEmpty = check('Create Empty Magazine Folders', media.createEmptyMagazineFolders, 'Create missing magazine folders during library scan.');
+  const deleteEmpty = check('Delete Empty Folders', media.deleteEmptyFolders, 'Delete empty magazine and year folders during library scan and when issue files are deleted.');
   folders.append(downloadRoot.line, libraryRoot.line, createEmpty.line, deleteEmpty.line);
 
   const importing = el('fieldset');
   importing.append(el('legend', 'Importing'));
-  const titleRequired = select('Issue title required', media.issueTitleRequired, [['always', 'Always'], ['bulkPacks', 'Only for bulk pack releases'], ['never', 'Never']], 'Reject releases that do not include an issue title.');
-  const skipGrab = check('Skip free space check when grabbing', media.skipFreeSpaceCheckWhenGrabbing, 'Grabbing does not require the free-space reserve. The later copy still has to fit.');
-  const skipImport = check('Skip free space check when importing', media.skipFreeSpaceCheckWhenImporting, 'Importing still checks that the verified copy fits, without the extra reserve.');
-  const minimum = numberField('Minimum free space', effective.minimumFreeSpaceMiB, 'Copying pauses when the library drive would have less than this free.', {min: 0, max: 1048576});
+  const skipImport = check('Skip Free Space Check', media.skipFreeSpaceCheckWhenImporting, 'Import without keeping the minimum free space. The file must still fit.');
+  const minimum = numberField('Minimum Free Space', effective.minimumFreeSpaceMiB, 'Prevent import if it would leave less than this amount of disk space available, in MB.', {min: 0, max: 1048576});
   minimum.input.setAttribute('aria-label', 'Minimum free space (MB)');
-  const hardlinks = check('Use hardlinks instead of copy', media.copyUsingHardlinks, 'Not used: Magarr always copies.');
-  const script = check('Import using script', media.useScriptImport, 'Run your own script when importing. The script must copy the file, not move it.');
-  const scriptPath = textField('Import script path', media.scriptImportPath, '');
-  addBrowse(scriptPath.input, {api, host: scriptPath.line.children[0], mode: 'file', files: 'programs', title: 'Choose the import script'});
-  const extraEnabled = check('Import extra files', extra.enabled === true, 'Copy approved extra files next to the magazine.');
-  const extraExtensions = textField('Extra file extensions', Array.isArray(extra.extensions) ? extra.extensions.join(', ') : '', 'Comma-separated suffixes without dots, such as nfo, jpg. Document types cannot be sidecars.');
-  const rejected = textField('User rejected extensions', media.userRejectedExtensions, 'Comma-separated suffixes. Archive and magazine extensions (pdf, epub, cbz, cbr) are not allowed.');
-  const packUpgrade = select('Pack upgrade', media.packUpgrade, [['all', 'All files'], ['threshold', 'Threshold'], ['any', 'Any file']], 'How many files in a pack must be wanted before an upgrade is allowed.');
-  const threshold = numberField('Pack upgrade threshold', media.packUpgradeThreshold, 'Percent of the pack that must be wanted when the threshold policy is selected.', {min: 0, max: 100, step: 0.01});
-  const sidecars = check('Write magazine JSON and OPF sidecars', effective.metadataSidecars === true, 'Small files next to the magazine that other apps can read.');
-  importing.append(titleRequired.line, skipGrab.line, skipImport.line, minimum.line, hardlinks.line, script.line, scriptPath.line, extraEnabled.line, extraExtensions.line, rejected.line, packUpgrade.line, threshold.line, sidecars.line);
+  const extraEnabled = check('Import Extra Files', extra.enabled === true, 'Import matching extra files (nfo, jpg, etc) after importing an issue file.');
+  const extraExtensions = textField('Extra file extensions', Array.isArray(extra.extensions) ? extra.extensions.join(', ') : '', "Comma separated list of extra files to import. Examples: 'nfo, jpg'.");
+  const sidecars = check('Write magazine JSON and OPF sidecars', effective.metadataSidecars === true, 'Write a .magarr.json and an .opf file beside each imported issue.');
+  importing.append(
+    notUsed('Issue Title Required', 'issues are matched by date and number.'),
+    notUsed('Skip Free Space Check When Grabbing', 'free space is checked when the file is imported.'),
+    skipImport.line, minimum.line,
+    notUsed('Use Hardlinks instead of Copy', 'an import is always a copy.'),
+    notUsed('Import Using Script', 'Magarr copies and verifies the file itself.'),
+    extraEnabled.line, extraExtensions.line,
+    notUsed('User Rejected Extensions', 'only PDF, EPUB, CBZ and CBR files are imported.'),
+    notUsed('Pack Upgrade', 'every file of a pack is reviewed before it is imported.'),
+    sidecars.line);
 
   const files = el('fieldset');
-  files.append(el('legend', 'File management'));
-  const unmonitor = check('Unmonitor deleted issues', media.autoUnmonitorPreviouslyDownloadedIssues, 'When a library copy disappears, stop monitoring that issue.');
-  const propers = select('Download propers and repacks', media.downloadPropersAndRepacks, [['preferAndUpgrade', 'Prefer and upgrade'], ['doNotUpgrade', 'Do not upgrade automatically'], ['doNotPrefer', 'Do not prefer']], 'Proper and repack preference for later grabs.');
-  const analyse = check('Analyse document files', media.enableDocumentInfo, 'Read PDF, EPUB and CBZ details while importing.');
-  const rescan = select('Rescan magazine folder after refresh', watch.rescan || 'afterManual', [['always', 'Always'], ['afterManual', 'After manual refresh'], ['never', 'Never']], '');
-  const watchLibrary = check('Watch library for new files', watch.watchLibrary === true, '');
-  const fileDate = select('Change file date', media.fileDate, [['none', 'None'], ['localCoverDate', 'Local cover date'], ['utcCoverDate', 'UTC cover date']], 'Compared with the cover date.');
-  const recycle = textField('Recycling bin', media.recycleBin, 'Not used: Magarr does not delete files.');
-  const cleanup = numberField('Recycling bin cleanup', media.recycleBinCleanupDays, 'Not used: Magarr does not delete files.', {min: 0, max: 3650});
-  files.append(unmonitor.line, propers.line, analyse.line, rescan.line, watchLibrary.line, fileDate.line, recycle.line, cleanup.line);
+  files.append(el('legend', 'File Management'));
+  const unmonitor = check('Unmonitor Deleted Issues', media.autoUnmonitorPreviouslyDownloadedIssues, 'Issues deleted from disk are automatically unmonitored in Magarr.');
+  const fileDate = select('Change File Date', media.fileDate, [['none', 'None'], ['localCoverDate', 'Local Cover Date'], ['utcCoverDate', 'UTC Cover Date']], 'Change file date on import/rescan.');
+  const recycle = textField('Recycling Bin', media.recycleBin, 'Deleted library files go here instead of being permanently deleted. With a recycling bin, an upgrade also moves the copy it replaces here.');
+  addBrowse(recycle.input, {api, host: recycle.line.children[0], allowCreate: true, title: 'Choose the recycling bin folder'});
+  const cleanup = numberField('Recycling Bin Cleanup', media.recycleBinCleanupDays, 'Days before recycled files are removed for good. Set to 0 to disable automatic cleanup.', {min: 0, max: 3650});
+  files.append(
+    unmonitor.line,
+    notUsed('Download Propers and Repacks', 'quality profiles decide upgrades.'),
+    notUsed('Analyse document files', 'every file is always checked before it is imported.'),
+    notUsed('Rescan Magazine Folder after Refresh', 'Refresh & Scan on the Files page scans the library.'),
+    fileDate.line, recycle.line, cleanup.line);
 
-  const save = el('button', 'Save changes', 'primary');
+  const save = el('button', 'Save Changes', 'primary');
   save.type = 'submit';
   const message = el('p');
   message.setAttribute('role', 'status');
@@ -177,43 +200,41 @@ export async function renderMediaManagement(host, api) {
 
   form.onsubmit = async event => {
     event.preventDefault();
+    const days = Number(cleanup.input.value), reserve = Number(minimum.input.value);
+    if (!Number.isInteger(days) || days < 0 || days > 3650) { message.textContent = 'Enter the days to keep recycled files, from 0 to 3650.'; return; }
+    if (!Number.isInteger(reserve) || reserve < 0 || reserve > 1048576) { message.textContent = 'Enter the minimum free space in MB, from 0 to 1048576.'; return; }
     save.disabled = true;
+    message.textContent = 'Saving…';
     try {
       const extensions = extraExtensions.input.value.split(',').map(item => item.trim().replace(/^\./, '').toLowerCase()).filter(Boolean);
+      const foldersChanged = downloadRoot.input.value.trim() !== (document.downloadRoot ?? effective.downloadRoot) || libraryRoot.input.value.trim() !== (document.libraryRoot ?? effective.libraryRoot);
       const next = {
         ...document,
         downloadRoot: downloadRoot.input.value.trim(),
         libraryRoot: libraryRoot.input.value.trim(),
-        minimumFreeSpaceMiB: Number(minimum.input.value),
+        minimumFreeSpaceMiB: reserve,
         metadataSidecars: sidecars.input.checked,
-        libraryWatch: {watchLibrary: watchLibrary.input.checked, rescan: rescan.input.value},
         extraFiles: {enabled: extraEnabled.input.checked, extensions},
+        // Values of options this page does not show are kept as they were saved.
         mediaManagement: {
+          ...(document.mediaManagement || {}),
           createEmptyMagazineFolders: createEmpty.input.checked,
           deleteEmptyFolders: deleteEmpty.input.checked,
-          issueTitleRequired: titleRequired.input.value,
-          skipFreeSpaceCheckWhenGrabbing: skipGrab.input.checked,
           skipFreeSpaceCheckWhenImporting: skipImport.input.checked,
-          copyUsingHardlinks: hardlinks.input.checked,
-          useScriptImport: script.input.checked,
-          scriptImportPath: scriptPath.input.value.trim(),
-          userRejectedExtensions: rejected.input.value.trim(),
-          packUpgrade: packUpgrade.input.value,
-          packUpgradeThreshold: Number(threshold.input.value),
+          copyUsingHardlinks: false,
           autoUnmonitorPreviouslyDownloadedIssues: unmonitor.input.checked,
-          downloadPropersAndRepacks: propers.input.value,
-          enableDocumentInfo: analyse.input.checked,
           fileDate: fileDate.input.value,
           recycleBin: recycle.input.value.trim(),
-          recycleBinCleanupDays: Number(cleanup.input.value)
+          recycleBinCleanupDays: days
         }
       };
       if (template.input.value.trim()) next.namingTemplate = template.input.value.trim();
       else delete next.namingTemplate;
       const result = await api('ui-settings', {method: 'PUT', body: JSON.stringify({kind: 'settings', document: next, expectedRevision: record.revision})});
       record.revision = result.revision;
+      for (const key of Object.keys(document)) delete document[key];
       Object.assign(document, result.document);
-      message.textContent = 'Media management saved. Restart Magarr to apply the free-space reserve.';
+      message.textContent = foldersChanged ? 'Saved. Restart Magarr to use the new folders.' : 'Saved.';
     } catch (error) {
       message.textContent = error.message;
     } finally {

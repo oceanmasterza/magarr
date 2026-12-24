@@ -2,6 +2,7 @@
 // A filename, a page count, or a PDF title is not enough on its own.
 // Acceptance needs a unique ISBN, or two independent signals that name the same issue.
 import {normalize, parseCoverDate} from './matcher.mjs';
+import {parseImportFilename} from '../web/import-recognition.js';
 
 const packPattern = /\b(pack|collection|complete|full year|all issues|issues collection)\b/i;
 
@@ -55,7 +56,8 @@ function collectIssns(text) {
 
 function pdfFields(text) {
   const fields = {};
-  for (const match of String(text || '').matchAll(/^([A-Za-z][A-Za-z ]{0,40}):\s*(.+)$/gm)) fields[match[1].toLowerCase()] = match[2].trim();
+  // Spaces only after the colon: an empty field must not take the next line as its value.
+  for (const match of String(text || '').matchAll(/^([A-Za-z][A-Za-z ]{0,40}):[ \t]*(.*)$/gm)) fields[match[1].toLowerCase()] = match[2].trim();
   return fields;
 }
 
@@ -93,6 +95,21 @@ function publicationIdFor(text, titles) {
     } else for (const id of publicationIds) ids.add(id);
   }
   return ids.size === 1 ? [...ids][0] : null;
+}
+
+// A file name is read the way Library Import reads it when the release-name reader finds no date or number in it:
+// other languages' month names, 14th, 2026.11.14, a bare number before the date.
+function nameDate(name) {
+  const release = parseCoverDate(name), file = parseImportFilename(name);
+  const fuller = file.coverDate && file.datePrecision !== 'year' && (!release?.value || file.coverDate.length > release.value.length && file.coverDate.startsWith(release.value));
+  return fuller ? {label: file.coverLabel, value: file.coverDate, precision: file.datePrecision} : release;
+}
+
+function nameNumber(name) {
+  const marked = issueNumber(name);
+  if (marked) return marked;
+  const file = parseImportFilename(name);
+  return /^\d{1,6}$/.test(file.number) ? String(Number(file.number)) : null;
 }
 
 function sameDate(parsed, issue) {
@@ -171,9 +188,9 @@ export function identifyFile({name = '', text = '', pages = null, issues = []} =
   const named = {
     filenamePublication: publicationIdFor(file.name, titles),
     metadataPublication: publicationIdFor(metadataText, titles),
-    filenameDate: parseCoverDate(file.name),
+    filenameDate: nameDate(file.name),
     metadataDate: parseCoverDate(metadataText),
-    filenameNumber: issueNumber(file.name),
+    filenameNumber: nameNumber(file.name),
     metadataNumber: issueNumber(metadataText),
   };
   const scored = list.map(issue => {

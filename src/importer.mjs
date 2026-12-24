@@ -14,13 +14,13 @@ export async function reserveCopySpace(directory,bytes,minimumFreeSpaceMiB=1024,
 }
 
 export const isWithin = (root,target) => { const rel=path.relative(root,target); return rel!=='' && rel!=='..' && !rel.startsWith('..'+path.sep) && !path.isAbsolute(rel); };
-export async function sha256(filename) { const hash=createHash('sha256');for await(const part of createReadStream(filename))hash.update(part);return hash.digest('hex'); }
+export async function sha256(filename) { const hash=createHash('sha256');for await(const part of createReadStream(filename,{highWaterMark:1048576}))hash.update(part);return hash.digest('hex'); }
 
 // Path equality is not file identity: an existing hard link would let library edits
 // change the seeding original. BigInt preserves full Windows file IDs.
 export async function assertSeparateCopy(source,destination){
   const [original,copy]=await Promise.all([stat(source,{bigint:true}),lstat(destination,{bigint:true})]);
-  if(!copy.isFile()||original.dev===copy.dev&&original.ino===copy.ino)throw Error('Unsafe existing destination: not a separate regular file');
+  if(!copy.isFile()||original.dev===copy.dev&&original.ino===copy.ino)throw refusal('destination_not_separate','Unsafe existing destination: not a separate regular file',409);
 }
 
 export async function sourceFile(root,relative) {
@@ -31,66 +31,100 @@ export async function sourceFile(root,relative) {
   return resolved;
 }
 
-export async function inspectPdf(filename,pdfinfo) {
-  const handle=await open(filename,'r');let header=Buffer.alloc(8);
-  try {await handle.read(header,0,8,0);}finally{await handle.close();}
-  if(!header.toString('ascii').startsWith('%PDF-'))throw new Error('File is not a PDF');
+// A refused file carries a status and a code, so every import path can say why it was refused.
+export const refusal=(code,message,status=422)=>Object.assign(new Error(message),{status,code});
+// Windows programs without long-path support open a path of 260 characters or more only in this form.
+export function programPath(filename){
+  if(process.platform!=='win32'||filename.length<248||filename.startsWith('\\\\?\\'))return filename;
+  return filename.startsWith('\\\\')?'\\\\?\\UNC\\'+filename.slice(2):'\\\\?\\'+filename;
+}
+export async function inspectPdf(filename,pdfinfo,{run=exec}={}) {
+  const handle=await open(filename,'r');let header=Buffer.alloc(8),read=0;
+  try {read=(await handle.read(header,0,8,0)).bytesRead;}finally{await handle.close();}
+  if(!read)throw refusal('file_empty','File is not a PDF: it is empty');
+  if(!header.toString('ascii').startsWith('%PDF-'))throw refusal('not_a_pdf','File is not a PDF');
   if(!pdfinfo)throw Object.assign(new Error('PDF inspection executable is not configured'),{status:409,code:'pdf_inspector_missing'});
-  const {stdout}=await exec(pdfinfo,[filename],{windowsHide:true,timeout:30000,maxBuffer:1024*1024});
+  let stdout,stderr;
+  try{({stdout,stderr}=await run(pdfinfo,[programPath(filename)],{windowsHide:true,timeout:30000,maxBuffer:1024*1024}));}
+  catch(error){
+    if(error?.code==='ENOENT')throw Object.assign(new Error('PDF inspection executable is not configured'),{status:409,code:'pdf_inspector_missing'});
+    if(/Incorrect password/i.test(String(error?.stderr||'')))throw refusal('pdf_password_protected','Encrypted PDF requires a password');
+    throw refusal('pdf_unreadable','PDF page count could not be verified');
+  }
   const pages=Number(stdout.match(/^Pages:\s+(\d+)/m)?.[1]);
-  if(!pages || !Number.isInteger(pages))throw new Error('PDF page count could not be verified');
-  if(/^Encrypted:\s+yes/m.test(stdout))throw new Error('Encrypted PDF requires review');
-  return {pages,pdfVersion:stdout.match(/^PDF version:\s+(\S+)/m)?.[1] || null};
+  if(!pages&&/Incorrect password/i.test(String(stderr||'')))throw refusal('pdf_password_protected','Encrypted PDF requires a password');
+  if(!pages || !Number.isInteger(pages))throw refusal('pdf_unreadable','PDF page count could not be verified');
+  // A PDF that opens without a password is a complete magazine; its print or copy restrictions do not matter to a copy.
+  return {pages,pdfVersion:stdout.match(/^PDF version:\s+(\S+)/m)?.[1] || null,...(/^Encrypted:\s+yes/m.test(stdout)?{encrypted:true}:{})};
 }
 
 // Staging files are the importer's own: only this exact name pattern is ever cleaned up, and never one
 // that a copy in this process is still writing.
 const stagingName=/^\.magarr-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.partial$/,activeStaging=new Set();
-async function removeLeftoverStaging(directory){
+export async function removeLeftoverStaging(directory){
   let names;try{names=await readdir(directory);}catch{return;}
   for(const name of names){const file=path.join(directory,name);if(!stagingName.test(name)||activeStaging.has(file))continue;try{const info=await lstat(file);if(info.isFile()&&!info.isSymbolicLink())await unlink(file);}catch{}}
 }
-export async function verifiedCopy({source, destination, libraryRoot, inspect,expectedSha256,minimumFreeSpaceMiB=1024,getSpace=statfs,publish=link,rename=renameFile}) {
-  await mkdir(libraryRoot,{recursive:true});
-  const root=await realpath(libraryRoot), target=path.resolve(destination);
-  if(!isWithin(root,target))throw new Error('Destination escapes library root');
-  const sourceReal=await realpath(source);if(sourceReal===target)throw new Error('Source and destination must differ');
-  const before=await stat(sourceReal);
-  if(!before.isFile())throw new Error('Source is not a regular file');
-  const inspection=await inspect(sourceReal);const sourceHash=await sha256(sourceReal);
-  if(expectedSha256!==undefined&&sourceHash!==expectedSha256)throw new Error('Reviewed source changed; inspect again');
-  await mkdir(path.dirname(target),{recursive:true});
-  const parent=await realpath(path.dirname(target));
-  if(parent!==root&&!isWithin(root,parent))throw new Error('Destination parent escapes library root');
-  let exists=false;try{await lstat(target);exists=true;}catch(error){if(error.code!=='ENOENT')throw error;}
+const isFileError=error=>!error?.status&&typeof error?.code==='string'&&/^(?:E[A-Z]+|UNKNOWN)$/.test(error.code);
+// What a failed file operation means to the user, by the side it happened on. The file system's own code is
+// kept as the cause; the message never carries a path.
+export function storageRefusal(error,side){
+  if(!isFileError(error))return error;
+  const code=error.code,denied=['EACCES','EPERM','EROFS'].includes(code);
+  const made=side==='source'
+    ?(['ENOENT','ENOTDIR'].includes(code)?refusal('file_not_found','Source file is missing',404):code==='EBUSY'||denied?refusal('source_locked','Source file is in use or not readable',423):refusal('file_unreadable','Source file could not be read',400))
+    :(['ENOSPC','EDQUOT','EFBIG'].includes(code)?refusal('library_disk_full','Library drive is full',507):denied?refusal('library_not_writable','Library folder is not writable',403):code==='ENAMETOOLONG'?refusal('library_path_too_long','Library path is too long',400):code==='EEXIST'?Object.assign(refusal('destination_conflict','Destination collision: existing library file differs',409),{exists:true}):refusal('library_unavailable','Library folder is not available',503));
+  return Object.assign(made,{cause:error});
+}
+const onSource=work=>work().catch(error=>{throw storageRefusal(error,'source');});
+const onLibrary=work=>work().catch(error=>{throw storageRefusal(error,'library');});
+const discard=async staging=>{try{await unlink(staging);}catch{}};
+export async function verifiedCopy({source, destination, libraryRoot, inspect,expectedSha256,minimumFreeSpaceMiB=1024,getSpace=statfs,publish=link,rename=renameFile,copy=copyFile,onPhase=()=>{}}) {
+  const root=await onLibrary(async()=>{await mkdir(libraryRoot,{recursive:true});return realpath(libraryRoot);}), target=path.resolve(destination);
+  if(!isWithin(root,target))throw refusal('invalid_library_destination','Destination escapes library root',400);
+  const sourceReal=await onSource(()=>realpath(source));if(sourceReal===target)throw refusal('source_is_library_copy','Source and destination must differ',409);
+  const before=await onSource(()=>stat(sourceReal));
+  if(!before.isFile())throw refusal('source_not_a_file','Source is not a regular file',400);
+  // Tells a waiting screen what is happening: checking the file, copying it, verifying the copy.
+  onPhase({phase:'checking',size:before.size});
+  const inspection=await onSource(()=>inspect(sourceReal));const sourceHash=await onSource(()=>sha256(sourceReal));
+  if(expectedSha256!==undefined&&sourceHash!==expectedSha256)throw refusal('preview_changed','Reviewed source changed; inspect again',409);
+  const parent=await onLibrary(async()=>{await mkdir(path.dirname(target),{recursive:true});return realpath(path.dirname(target));});
+  if(parent!==root&&!isWithin(root,parent))throw refusal('invalid_library_destination','Destination parent escapes library root',400);
+  let exists=false;try{await lstat(target);exists=true;}catch(error){if(error.code!=='ENOENT')throw storageRefusal(error,'library');}
   if(exists) {
     await assertSeparateCopy(sourceReal,target);
-    const targetReal=await realpath(target);if(!isWithin(root,targetReal)||targetReal===sourceReal)throw new Error('Unsafe existing destination');
-    if(await sha256(targetReal)!==sourceHash)throw new Error('Destination collision: existing library file differs');
-    const after=await stat(sourceReal);
-    if(before.size!==after.size||before.mtimeMs!==after.mtimeMs||before.ino!==after.ino||await sha256(sourceReal)!==sourceHash)throw Error('Source changed during copy verification');
+    const targetReal=await onLibrary(()=>realpath(target));if(!isWithin(root,targetReal)||targetReal===sourceReal)throw refusal('destination_not_separate','Unsafe existing destination',409);
+    if(await onLibrary(()=>sha256(targetReal))!==sourceHash)throw refusal('destination_conflict','Destination collision: existing library file differs',409);
+    const after=await onSource(()=>stat(sourceReal));
+    if(before.size!==after.size||before.mtimeMs!==after.mtimeMs||before.ino!==after.ino||await onSource(()=>sha256(sourceReal))!==sourceHash)throw refusal('source_changed_during_copy','Source changed during copy verification',409);
     await assertSeparateCopy(sourceReal,target);
     return {source:sourceReal,destination:targetReal,sha256:sourceHash,size:before.size,...inspection,alreadyImported:true};
   }
   // Copy into a new staging file. The source is only ever opened for reading.
   await removeLeftoverStaging(parent);
   const staging=path.join(parent,`.magarr-${randomUUID()}.partial`);activeStaging.add(staging);
-  const release=await reserveCopySpace(parent,before.size,minimumFreeSpaceMiB,getSpace);
+  let release=()=>{};
   try{
-  await copyFile(sourceReal,staging,constants.COPYFILE_EXCL);
-  const copyHash=await sha256(staging), after=await stat(sourceReal);
-  if(copyHash!==sourceHash||before.size!==after.size||before.mtimeMs!==after.mtimeMs||await sha256(sourceReal)!==sourceHash)throw new Error('Source changed or copy checksum mismatch; retained staging for diagnosis');
+  release=await reserveCopySpace(parent,before.size,minimumFreeSpaceMiB,getSpace).catch(error=>{throw storageRefusal(error,'library');});
+  // A copy that stops part-way (full disk, share gone) leaves nothing behind: the staging file is this call's own.
+  onPhase({phase:'copying',size:before.size});
+  try{await copy(sourceReal,staging,constants.COPYFILE_EXCL);}
+  catch(error){await discard(staging);const sourceGone=await stat(sourceReal).then(()=>false,()=>true);throw storageRefusal(error,sourceGone?'source':'library');}
+  onPhase({phase:'verifying',size:before.size});
+  const copyHash=await onLibrary(()=>sha256(staging)), after=await onSource(()=>stat(sourceReal));
+  if(copyHash!==sourceHash||before.size!==after.size||before.mtimeMs!==after.mtimeMs||await onSource(()=>sha256(sourceReal))!==sourceHash)throw refusal('source_changed_during_copy','Source changed or copy checksum mismatch; retained staging for diagnosis',409);
   // The hardlink is staging -> final COPY, never source -> destination. link fails if final exists.
   try{await publish(staging,target);}
   catch(error){
-    if(error?.code==='EEXIST'){await unlink(staging);throw error;}
+    if(error?.code==='EEXIST'){await unlink(staging);throw storageRefusal(error,'library');}
     // No hard links on this volume (exFAT, some NAS shares): publish the verified staging file with an
     // exclusive copy instead. Only a file this call created is ever removed.
-    let taken=true;try{await lstat(target);}catch(missing){if(missing.code!=='ENOENT'){await unlink(staging);throw missing;}taken=false;}
-    if(taken){await unlink(staging);throw Object.assign(new Error('Destination collision: existing library file differs'),{code:'EEXIST'});}
+    let taken=true;try{await lstat(target);}catch(missing){if(missing.code!=='ENOENT'){await unlink(staging);throw storageRefusal(missing,'library');}taken=false;}
+    if(taken){await unlink(staging);throw Object.assign(refusal('destination_conflict','Destination collision: existing library file differs',409),{exists:true});}
     // Move the verified staging file (Magarr's own copy, never the download) into place. A crash leaves the
     // staging name or the complete file, never a partial file under the final name.
-    await rename(staging,target);
+    await onLibrary(()=>rename(staging,target));
     return {source:sourceReal,destination:target,sha256:sourceHash,size:before.size,...inspection,alreadyImported:false};
   }
   if(!isWithin(root,staging))throw new Error('Unsafe staging cleanup path');

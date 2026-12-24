@@ -84,7 +84,7 @@ test('a crash while publishing without hard links never leaves a partial file un
   const stale=path.join(folder,'.magarr-00000000-0000-4000-8000-000000000000.partial'),stranger=path.join(folder,'.magarr-notes.partial'),directory=path.join(folder,'.magarr-11111111-1111-4111-8111-111111111111.partial');
   await writeFile(stale,'%PDF-half');await writeFile(stranger,'keep me');await mkdir(directory);
   // The volume refuses hard links, and the process dies the moment the final name is about to be written.
-  let seen=null;await assert.rejects(copy({publish:async(from,to)=>{seen={staging:await readFile(from,'utf8'),final:await readdir(folder)};throw Object.assign(Error('refused'),{code:'EPERM'});},rename:async()=>{throw Object.assign(Error('power lost'),{code:'EIO'});}}),{code:'EIO'});
+  let seen=null;await assert.rejects(copy({publish:async(from,to)=>{seen={staging:await readFile(from,'utf8'),final:await readdir(folder)};throw Object.assign(Error('refused'),{code:'EPERM'});},rename:async()=>{throw Object.assign(Error('power lost'),{code:'EIO'});}}),error=>error.code==='library_unavailable'&&error.cause?.code==='EIO');
   assert.equal(seen.staging,bytes);assert.equal(seen.final.includes('issue.pdf'),false);assert.equal(seen.final.includes(path.basename(stale)),false,'stale staging file removed before the new attempt');
   assert.equal((await readdir(folder)).includes('issue.pdf'),false,'no partial file under the final name');
   // The retry succeeds instead of reporting a destination conflict, and cleans up after the crashed attempt.

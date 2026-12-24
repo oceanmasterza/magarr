@@ -55,6 +55,8 @@ export class JobStore {
       if(event){const inserted=this.putEvent.run(job.id,at,event);this.putSnapshot.run(inserted.lastInsertRowid,JSON.stringify(eventSnapshot(job)));}
       if(['downloading','imported','attention','failed','awaiting-review'].includes(job.state)&&old?.value.state!==job.state)this.putNotification.run(job.id,at,job.state,String(job.title||job.issueId||'Magazine job').slice(0,300));
       this.db.exec('COMMIT');
+      // Told once per finished import, after it is saved (library-files.mjs applies the Media Management options).
+      if(job.state==='imported'&&old?.value.state!=='imported'&&this.onImported)try{this.onImported(copyJson(job));}catch{/* the import itself is complete */}
     }catch(error){this.db.exec('ROLLBACK');throw error;}
   }
   close(){this.db.close();}

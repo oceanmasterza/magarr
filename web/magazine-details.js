@@ -83,7 +83,7 @@ export function renderIssueRow({document=globalThis.document,issue,editionLabel=
   const facts=el('dl');for(const [term,value] of [['Cover date',formatIssueDate(detail.coverDate,settings)],['Release date',release?formatIssueDate(release,settings):null],['Status',status],['Issue',number||null],['Volume',detail.volume??null],['Edition',editionLabel],['Overview',detail.summary||null]]){if(value===null||value===undefined||value==='')continue;facts.append(el('dt',term),el('dd',value));}
   dialog.append(el('h2',name||'Issue'),facts,renderIssueActions({document,issue,monitor,publicationMonitor,monitored,publicationTitle,files,upgradeAvailable,
    onMonitor:handlers.onMonitor,onInteractiveSearch:handlers.onInteractiveSearch&&(input=>{dialog.close();return handlers.onInteractiveSearch(input);}),onQueueSearch:handlers.onQueueSearch,onQueueUpgradeSearch:handlers.onQueueUpgradeSearch,
-   onEditMetadata:handlers.onEditMetadata&&(record=>{dialog.close();return handlers.onEditMetadata(record);}),onFileDate:handlers.onFileDate,onDirectDownload:handlers.onDirectDownload&&(input=>{dialog.close();return handlers.onDirectDownload(input);}),
+   onEditMetadata:handlers.onEditMetadata&&(record=>{dialog.close();return handlers.onEditMetadata(record);}),onFileDate:handlers.onFileDate,fileControls:handlers.fileControls,onDirectDownload:handlers.onDirectDownload&&(input=>{dialog.close();return handlers.onDirectDownload(input);}),
    onChanged:async()=>{dialog.close();await handlers.onChanged?.();}}),close);
   document.body.append(dialog);dialog.showModal();
  });

@@ -4,6 +4,7 @@ import {inspectDocument,supportedDocument,documentFormat} from './document-inspe
 import {stat} from 'node:fs/promises';
 import {sourceFile,inspectPdf,verifiedCopy,sha256} from './importer.mjs';
 import {previewPath} from './matcher.mjs';
+import {importFailureCode} from './import-failures.mjs';
 import {mapSourcePath} from './path-mapping.mjs';
 import {checkPayloadPolicy} from './payload-policy.mjs';
 import {describeTorrent} from './qbittorrent-policy.mjs';
@@ -51,7 +52,7 @@ export class TorrentWorker {
         if(job.state==='imported')job.state='importing';
         job.attempts=(job.attempts||0)+1;
         const safe=['insufficient-library-space','client-job-missing','client-needs-attention','payload-requires-review','catalogue-record-missing','source-size-mismatch','payload-outside-profile'];
-        job.workerError=safe.includes(error.message)?error.message:/^Destination collision/.test(error.message)?'destination-conflict':/^(File is not a PDF|Encrypted PDF|PDF page count|Document archive)/.test(error.message)?'document-unreadable':'client-or-import-error';
+        job.workerError=safe.includes(error.message)?error.message:importFailureCode(error)?importFailureCode(error):/^Destination collision/.test(error.message)?'destination-conflict':/^(File is not a PDF|Encrypted PDF|PDF page count|Document archive)/.test(error.message)?'document-unreadable':'client-or-import-error';
         job.nextAttemptAt=this.clock()+Math.min(300000,15000*2**Math.min(job.attempts,5));
         // A magnet whose add call timed out and that the client still does not know after every retry was
         // never accepted. Nothing exists to reconcile, so it fails cleanly and the issue is searched again.

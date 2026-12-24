@@ -113,6 +113,11 @@ const table=[
  ['POST',/^\/api\/v1\/packs\/(?:preview|grab|inventory|preview-imports|import)$/,'/api/v1/packs/preview'],
 
  ['POST','/api/v1/manual-import'],
+ ['GET','/api/v1/manual-import/status'],
+ ['GET','/api/v1/library/files/options'],
+ ['POST','/api/v1/library/files/delete'],
+ ['POST','/api/v1/library/rename/preview'],
+ ['POST','/api/v1/library/rename/apply'],
  ['POST','/api/v1/manual-import/preview'],
  ['GET','/api/v1/manual-inventory'],
  ['GET','/api/v1/manual-recognition'],

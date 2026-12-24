@@ -98,7 +98,7 @@ export class UiSettings {
     if(kind!=='connections'||!document?.[service]||!values||typeof values!=='object'||Array.isArray(values)||Object.keys(values).some(key=>!allowed.includes(key)))throw Object.assign(Error('Invalid credentials'),{status:400,code:'Invalid credential fields'});
     for(const [key,value]of Object.entries(values)){if(typeof value!=='string'||!value||value.length>4096||/[\r\n]/.test(value))throw Object.assign(Error('Invalid credential value'),{status:400,code:'Invalid credential value'});const name='MAGARR_UI_'+randomUUID().replaceAll('-','').toUpperCase();document[service][key+'Env']=name;secrets[name]=value;newSecrets=true;}
    }
-   let loaded=null,effective=null;try{if(kind==='settings')effective=await loadRuntimeConfig(this.root,process.env,document);else loaded=await loadConnections(this.root,{...process.env,...secrets},document,secrets);}catch(e){throw Object.assign(Error(e.message),{status:400,code:settingsErrorCode(e.message)});}
+   let loaded=null,effective=null;try{if(kind==='settings')effective=await loadRuntimeConfig(this.root,process.env,document);else loaded=await loadConnections(this.root,{...process.env,...secrets},document,secrets);}catch(e){throw Object.assign(Error(e.message),{status:400,code:/^[a-z]+(?:_[a-z]+)+$/.test(e.code||'')?e.code:settingsErrorCode(e.message)});}
    if(effective&&this.listening){
     // Set by the running server. The ports it listens on are its own; any other port must be free now, or the next start fails.
     const wanted=[...(process.env.MAGARR_PORT?[]:[['port',effective.port]]),...(effective.sslEnabled?[['sslPort',effective.sslPort]]:[])].filter(([,port])=>!this.listening.includes(port));
@@ -113,6 +113,8 @@ export class UiSettings {
    await writeFileAtomic(filename,JSON.stringify(document,null,2)+'\n');
    // With the live holder attached (start-server.mjs), saved connections apply now: the next
    // indexer or client call reads them. Without it they wait for a restart as before.
+   // Media Management applies now where the running parts can take it (start-server.mjs).
+   if(kind==='settings'&&this.onSettingsSaved)try{await this.onSettingsSaved();}catch{/* applies at the next start */}
    const live=kind==='connections'&&typeof this.connections?.apply==='function';
    if(live){this.connections.apply(loaded);registry?.applyLegacy(await legacyClientConfigs(loaded));}
    else if(registry)for(const name of ['qbittorrent','sabnzbd'])if(JSON.stringify(before.document[name])!==JSON.stringify(document[name])||Object.keys(credentials[name]||{}).length)registry.markLegacyPending(name);

@@ -103,7 +103,7 @@ async function readBody(req,maxBytes) {
   try{await Promise.race([read,expired]);}finally{clearTimeout(timer);}
   try {const value=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!value||Array.isArray(value)||typeof value!=='object'||nestedBeyond(value,64))throw 0;return value;}catch{throw fail(400,'invalid_json');}
 }
-export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs,profiles,search,acquisition,monitors,manualImporter,publisherRefresh,connectionCheck,telegram,connect,rss,importLists,systemLog,libraryScan,delayProfiles,outboundProxy,metadataReconciliation,discoveryProviders,catalogueService,publicationDiscovery,addTitleSearch=null,publicationIssues,magazineIdentity,magazineMetadata,magazineAdd,magazineAddWorkflow,rootFolders,downloadProgress,taskCommands,acquisitionHistory,libraryReorganize,sourcePolicy,downloadClients,packs,metadataCache,directDownloads,directFeeds,ircDownloads,relayDownloads,opds,shutdown,restart,sessions,passwordAuth,settings,uiSettings,covers,updates,logFiles=null,token,tokenStore,tlsOptions=null,webRoot=new URL('../web/',import.meta.url)}) {
+export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs,profiles,search,acquisition,monitors,manualImporter,publisherRefresh,connectionCheck,telegram,connect,rss,importLists,systemLog,libraryScan,delayProfiles,outboundProxy,metadataReconciliation,discoveryProviders,catalogueService,publicationDiscovery,addTitleSearch=null,publicationIssues,magazineIdentity,magazineMetadata,magazineAdd,magazineAddWorkflow,rootFolders,downloadProgress,taskCommands,acquisitionHistory,libraryReorganize,libraryFiles=null,libraryRename=null,sourcePolicy,downloadClients,packs,metadataCache,directDownloads,directFeeds,ircDownloads,relayDownloads,opds,shutdown,restart,sessions,passwordAuth,settings,uiSettings,covers,updates,logFiles=null,token,tokenStore,tlsOptions=null,webRoot=new URL('../web/',import.meta.url)}) {
   if(typeof token!=='string'||token.length<32)throw new Error('A strong local API token is required');
   const serialLookup=new SerialLookup(magazineIdentity);
   const localCatalogueSearch = new LocalCatalogueSearch(catalogueService?.db);
@@ -122,6 +122,7 @@ export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs
   assets['/api-client.js']=['api-client.js','text/javascript'];
   assets['/queue-import.js']=['queue-import.js','text/javascript'];
   assets['/manual-import-preview.js']=['manual-import-preview.js','text/javascript'];
+  assets['/import-run.js']=['import-run.js','text/javascript'];assets['/library-scan-text.js']=['library-scan-text.js','text/javascript'];assets['/library-files.js']=['library-files.js','text/javascript'];
   assets['/cover-recognition.js']=['cover-recognition.js','text/javascript'];
   assets['/import-recognition.js']=['import-recognition.js','text/javascript'];
   assets['/wanted-issues.js']=['wanted-issues.js','text/javascript'];
@@ -135,6 +136,7 @@ export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs
   assets['/folder-browser.js']=['folder-browser.js','text/javascript'];
   assets['/form-controls.js']=['form-controls.js','text/javascript'];
   assets['/media-management.js']=['media-management.js','text/javascript'];
+  assets['/import-errors.js']=['import-errors.js','text/javascript'];
   assets['/quality-profiles.js']=['quality-profiles.js','text/javascript'];
   assets['/quality-definitions.js']=['quality-definitions.js','text/javascript'];
   assets['/custom-formats.js']=['custom-formats.js','text/javascript'];
@@ -412,8 +414,9 @@ export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs
       const notification=/^\/api\/v1\/notifications\/(\d+)\/read$/.exec(url.pathname);
       if(req.method==='POST'&&notification&&jobs)return send(200,jobs.markNotificationRead(Number(notification[1])));
       if(req.method==='POST'&&url.pathname==='/api/v1/manual-import/preview'&&manualImporter){const input=await body(req);if(typeof input?.issueId!=='string'||!input.issueId||typeof input?.relativePath!=='string'||!input.relativePath)throw fail(400,'invalid_manual_import_request');return send(200,await manualImporter.preview({issueId:input.issueId,relativePath:input.relativePath}).catch(error=>{throw error?.code==='ENOENT'?fail(404,'file_not_found'):error;}));}
-      if(req.method==='POST'&&url.pathname==='/api/v1/manual-import'&&manualImporter)return send(200,await manualImporter.import(await body(req)));
-      if(req.method==='GET'&&url.pathname==='/api/v1/manual-inventory'&&manualImporter)return send(200,await manualImporter.inventory(url.searchParams.get('directory')||''));
+      if(req.method==='POST'&&url.pathname==='/api/v1/manual-import'&&manualImporter){const input=await body(req);if(input?.background===true)return send(202,await manualImporter.start(input));return send(200,await manualImporter.import(input));}
+      if(req.method==='GET'&&url.pathname==='/api/v1/manual-import/status'&&manualImporter)return send(200,await manualImporter.ticket(url.searchParams.get('id')));
+      if(req.method==='GET'&&url.pathname==='/api/v1/manual-inventory'&&manualImporter){const page=name=>url.searchParams.has(name)?Number(url.searchParams.get(name)):undefined;return send(200,await manualImporter.inventory(url.searchParams.get('directory')||'',{offset:page('offset'),limit:page('limit')}));}
       if(url.pathname==='/api/v1/metadata-server'&&req.method==='GET'&&metadataServer)return send(200,await metadataServer.status());
       if(url.pathname==='/api/v1/cover-recognition'&&req.method==='GET'&&coverRecognition)return send(200,coverRecognition.status());
       if(url.pathname==='/api/v1/cover-recognition/settings'&&req.method==='PUT'&&coverRecognition)return send(200,await coverRecognition.save(await body(req)));
@@ -506,6 +509,10 @@ export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs
       if(url.pathname==='/api/v1/library/identify'&&libraryScan&&req.method==='POST'){const input=await body(req);return send(200,await libraryScan.identifyUntracked({limit:input.limit??10,registerAccepted:input.registerAccepted===true}));}
       if(req.method==='POST'&&url.pathname==='/api/v1/library/reorganize/preview'&&libraryReorganize){const input=await body(req);if(typeof input.jobId!=='string')throw fail(409,'library_job_unavailable');return send(200,await libraryReorganize.preview(input));}
       if(req.method==='POST'&&url.pathname==='/api/v1/library/reorganize/apply'&&libraryReorganize)return send(200,await libraryReorganize.apply(await body(req)));
+      if(url.pathname==='/api/v1/library/files/options'&&libraryFiles&&req.method==='GET')return send(200,libraryFiles.options());
+      if(url.pathname==='/api/v1/library/files/delete'&&libraryFiles&&req.method==='POST')return send(200,await libraryFiles.delete(await body(req)));
+      if(url.pathname==='/api/v1/library/rename/preview'&&libraryRename&&req.method==='POST')return send(200,libraryRename.preview(await body(req)));
+      if(url.pathname==='/api/v1/library/rename/apply'&&libraryRename&&req.method==='POST')return send(200,await libraryRename.apply(await body(req)));
       if(req.method==='POST'&&url.pathname==='/api/v1/library/verify-publication'&&libraryScan)return send(200,await libraryScan.verifyPublication(await body(req)));
       if(url.pathname==='/api/v1/library/scan'&&libraryScan){if(req.method==='GET')return send(200,libraryScan.status());if(req.method==='POST'){const trigger=req.headers['content-type']?.split(';')[0]==='application/json'?(await body(req)).trigger||'manual':'manual';if(!['manual','refresh','watch'].includes(trigger))throw fail(400,'invalid_rescan_trigger');return send(202,libraryScan.request(trigger));}throw fail(405,'method_not_allowed');}
       if(req.method==='GET'&&['/api/v1/jobs','/api/v1/library'].includes(url.pathname)) {

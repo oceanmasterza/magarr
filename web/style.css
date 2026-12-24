@@ -1284,3 +1284,15 @@ dialog.rename-preview td{overflow-wrap:anywhere}
 .discover-one-source{margin-top:28px;padding-top:14px;border-top:1px solid var(--hairline)}
 .discover-one-source>summary{cursor:pointer;font-weight:600}
 .discover-one-source[open]>summary{margin-bottom:12px}
+/* The Monitor field's help button sits beside the field's name, as a small round button. */
+label:has(>.monitor-help-button){display:grid!important;grid-template-columns:max-content 1fr;align-items:center;column-gap:8px}
+label:has(>.monitor-help-button)>select{grid-column:1/-1;grid-row:2}
+label>.monitor-help-button{grid-column:2;grid-row:1;justify-self:start;margin:0;width:22px;height:22px;padding:0;line-height:20px;text-align:center}
+/* Library Import: the table fits the page at any width; long messages wrap instead of running off the right edge. */
+body[data-view=manual] #content .card>.arr-table:has(.match-details){table-layout:fixed}
+body[data-view=manual] #content .card>.arr-table:has(.match-details) th:nth-child(1){width:150px}
+body[data-view=manual] #content .card>.arr-table:has(.match-details) th:nth-child(2){width:56px}
+body[data-view=manual] #content .card>.arr-table:has(.match-details) th:nth-child(4){width:110px}
+body[data-view=manual] #content .card>.arr-table:has(.match-details) td{white-space:normal;overflow-wrap:anywhere}
+body[data-view=manual] #content .card>.arr-table:has(.match-details) td>select{width:100%;max-width:100%}
+@media(max-width:768px){body[data-view=manual] #content .card>.arr-table:has(.match-details) th:nth-child(1){width:96px}body[data-view=manual] #content .card>.arr-table:has(.match-details) th:nth-child(4){width:72px}}

@@ -31,8 +31,8 @@ export function renderWantedIssues(host,api,{items=[],onInteractiveSearch,onMana
   confirm.disabled=cancel.disabled=busy;
   for(const [id,box]of boxes){box.checked=selected.has(id);box.disabled=busy||!eligible(byId.get(id));}
  };
- const action=(label,callback,item)=>{
-  const button=el('button',label);
+ const action=(label,callback,item,icon)=>{
+  const button=el('button',icon?undefined:label);if(icon){button.className='icon-button icon-'+icon;button.setAttribute('aria-label',label);}
   button.type='button';
   button.onclick=async()=>{
    if(busy||button.disabled||panel.isConnected===false)return;
@@ -50,9 +50,9 @@ export function renderWantedIssues(host,api,{items=[],onInteractiveSearch,onMana
   const row=el('tr');Object.assign(row.dataset,data(item));const selectionCell=el('td'),box=el('input');box.type='checkbox';box.setAttribute('aria-label','Select '+item.publication+' '+item.coverLabel);boxes.set(item.issueId,box);box.onchange=()=>{if(busy||!eligible(item))return;box.checked?selected.add(item.issueId):selected.delete(item.issueId);review.hidden=true;reviewIds=null;update();};selectionCell.append(box);row.append(selectionCell);
   for(const [text,kind,title] of cellsOf(item)){const cell=el('td',text);if(kind)cell.className=kind;if(title)cell.title=title;row.append(cell);}
   const actions=el('td'),actionRow=actions;actions.className='cell-actions';
-  if(onInteractiveSearch){const b=action('Interactive Search',onInteractiveSearch,item);b.title='Search every source for '+item.publication+' '+item.coverLabel+' and choose a release yourself';actionRow.append(b);}
-  if(onManageMonitor){const b=action('Monitoring',onManageMonitor,item);b.title='Change monitoring for '+item.publication+' '+item.coverLabel;actionRow.append(b);}
-  if(onDirectDownload){const b=action('Add direct download',onDirectDownload,item);b.title='Paste a link to a file for '+item.publication+' '+item.coverLabel+' on the Direct Downloads page';actionRow.append(b);}
+  if(onInteractiveSearch){const b=action('Interactive Search',onInteractiveSearch,item,'interactive');b.title='Search every source for '+item.publication+' '+item.coverLabel+' and choose a release yourself';actionRow.append(b);}
+  if(onManageMonitor){const b=action('Monitoring',onManageMonitor,item,'monitoring');b.title='Change monitoring for '+item.publication+' '+item.coverLabel;actionRow.append(b);}
+  if(onDirectDownload){const b=action('Add direct download',onDirectDownload,item,'download');b.title='Paste a link to a file for '+item.publication+' '+item.coverLabel+' on the Direct Downloads page';actionRow.append(b);}
   row.append(actions);
   box.checked=selected.has(item.issueId);box.disabled=busy||!eligible(item);
   return row;

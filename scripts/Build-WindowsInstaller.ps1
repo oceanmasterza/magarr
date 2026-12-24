@@ -24,6 +24,10 @@ if (!$SkipIconBuild) {
 if (!$PayloadDir) {
     & (Join-Path $PSScriptRoot 'Build-MagarrLauncher.ps1') | Out-Null
     if (!$SkipPayloadBuild) {
+        # The payload takes the service host from this folder as it is, so it is built from the current source every time.
+        & (Join-Path $PSScriptRoot 'Build-ServiceHost.ps1') -OutputDirectory (Join-Path $root 'runtime\service-host-installer-stage') | Out-Null
+    }
+    if (!$SkipPayloadBuild) {
         if (!$SourceCandidate) {
             $audit = & $node (Join-Path $PSScriptRoot 'stage-public-source.mjs') --windows --audit-local | ConvertFrom-Json
             if($LASTEXITCODE -ne 0 -or !$audit.credentialAudit){throw 'Source audit failed.'}

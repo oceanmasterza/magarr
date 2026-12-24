@@ -58,7 +58,8 @@ test('only the newest copies made before a save are kept',async()=>{
  for(let index=0;index<keptSettingsCopies+4;index++){await new Promise(resolve=>setTimeout(resolve,3));revision=(await f.store.save({kind:'settings',document:{...f.document,instanceName:'Copy '+index},expectedRevision:revision})).revision;}
  const names=(await readdir(path.join(f.root,'runtime'))).filter(name=>name.startsWith('settings.json.backup-'));
  assert.equal(names.length,keptSettingsCopies);
- const newest=names.sort().at(-1);assert.equal(JSON.parse(await readFile(path.join(f.root,'runtime',newest),'utf8')).instanceName,'Copy '+(keptSettingsCopies+2));
+ // The newest copy is what the last save wrote, so a damaged file is restored to the latest settings.
+ const newest=names.sort().at(-1);assert.equal(JSON.parse(await readFile(path.join(f.root,'runtime',newest),'utf8')).instanceName,'Copy '+(keptSettingsCopies+3));
  // A file that only looks similar is not one of the copies and stays.
  await writeFile(path.join(f.root,'runtime','settings.json.backup-keep.txt'),'mine');
  await f.store.save({kind:'settings',document:f.document,expectedRevision:revision});

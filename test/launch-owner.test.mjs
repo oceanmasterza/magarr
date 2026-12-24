@@ -133,3 +133,19 @@ test('an upgrade names itself as the lock owner and does not snapshot a runtime 
  assert.match(free.stdout,/No application databases yet/);
  assert.equal((await readdir(path.join(target,'runtime'))).includes('instance.sqlite.owner.json'),false);
 });
+
+test('the service host starts on the last saved settings when the settings file is damaged',()=>{
+ const host=read('dotnet/ServiceHost/Program.cs'),settings=host.slice(host.indexOf('private void ReadSettings'),host.indexOf('private void LaunchChild'));
+ assert.match(settings,/catch \(Exception e\) when \(e is JsonException or IOException or UnauthorizedAccessException\) \{ text = RestoredSettings\(\); \}/);
+ assert.match(settings,/read-startup-config\.mjs/);
+ // The log is open before the settings are read, so the restore is on record.
+ assert.ok(host.indexOf('log = new StreamWriter')<host.indexOf('ReadSettings();'));
+ // A slow first start is given two minutes before the service reports a failure.
+ assert.match(host,/RequestAdditionalTime\(150000\)/);assert.match(host,/TimeSpan\.FromSeconds\(120\)/);
+});
+
+test('the installer build makes the service host from the current source before the payload takes it',()=>{
+ const build=read('scripts/Build-WindowsInstaller.ps1');
+ const host=build.indexOf("Build-ServiceHost.ps1') -OutputDirectory (Join-Path $root 'runtime\\service-host-installer-stage')"),payload=build.indexOf("'build-windows-payload.mjs') $SourceCandidate");
+ assert.ok(host>0&&host<payload);
+});

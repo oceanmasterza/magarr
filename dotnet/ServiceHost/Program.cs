@@ -42,9 +42,10 @@ sealed class MagarrService : ServiceBase
 
     protected override void OnStart(string[] args)
     {
-        if(!verifying)RequestAdditionalTime(60000);
-        ReadSettings();
+        if(!verifying)RequestAdditionalTime(150000);
+        // The log comes first, so a settings file that had to be restored is on record.
         log = new StreamWriter(Path.Combine(root, "runtime", $"service-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.log"), false) { AutoFlush = true };
+        ReadSettings();
         starting = true;
         try
         {
@@ -65,11 +66,31 @@ sealed class MagarrService : ServiceBase
     private void ReadSettings()
     {
         var settingsPath = Path.Combine(root, "runtime", "settings.json");
-        using var settings = JsonDocument.Parse(File.ReadAllText(settingsPath).TrimStart('\uFEFF'));
+        string text;
+        // A settings file that cannot be read gives way to the last copy that loaded, as when the
+        // server starts: scripts/read-startup-config.mjs restores it and answers with the same two values.
+        try { text = File.ReadAllText(settingsPath).TrimStart('\uFEFF'); using var check = JsonDocument.Parse(text); if (check.RootElement.ValueKind != JsonValueKind.Object) throw new JsonException(); }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { text = RestoredSettings(); }
+        using var settings = JsonDocument.Parse(text);
         port = settings.RootElement.TryGetProperty("port", out var value) ? value.GetInt32() : 8786;
         urlBase = settings.RootElement.TryGetProperty("urlBase", out var baseValue) ? baseValue.GetString() ?? "" : "";
         if(urlBase.Length > 100 || (urlBase != "" && !System.Text.RegularExpressions.Regex.IsMatch(urlBase,@"^/[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*$")))throw new InvalidOperationException("Invalid URL base.");
         if (port < 1024 || port > 65535) throw new InvalidOperationException("Invalid application port.");
+    }
+
+    private string RestoredSettings()
+    {
+        var script = Path.Combine(root, "scripts", "read-startup-config.mjs");
+        if (!File.Exists(node) || !File.Exists(script)) throw new FileNotFoundException("Magarr runtime is incomplete.");
+        var start = new ProcessStartInfo(node) { WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        start.ArgumentList.Add(script);
+        using var reader = Process.Start(start) ?? throw new InvalidOperationException("The settings file could not be read.");
+        reader.ErrorDataReceived += (_, e) => WriteLog(e.Data);reader.BeginErrorReadLine();
+        var answer = reader.StandardOutput.ReadToEndAsync();
+        if (!reader.WaitForExit(30000)) { try { reader.Kill(); } catch (InvalidOperationException) { } throw new InvalidOperationException("The settings file could not be read."); }
+        if (reader.ExitCode != 0) throw new InvalidOperationException("The settings file is damaged and no saved copy could be used. Inspect the private service log.");
+        WriteLog("The settings file could not be read. The last saved copy is in use.");
+        return answer.GetAwaiter().GetResult();
     }
 
     private void LaunchChild()
@@ -145,7 +166,7 @@ sealed class MagarrService : ServiceBase
     private async Task WaitForReady()
     {
         var deadline=Stopwatch.StartNew();
-        while(deadline.Elapsed < TimeSpan.FromSeconds(45))
+        while(deadline.Elapsed < TimeSpan.FromSeconds(120))
         {
             if (child!.HasExited) throw new InvalidOperationException("Magarr exited during service startup.");
             try { using var client = await Client(); if (await IsOwnServer(client)) return; } catch (Exception e) when (e is HttpRequestException or IOException or TaskCanceledException or JsonException or KeyNotFoundException) { }

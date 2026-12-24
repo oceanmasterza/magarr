@@ -1281,3 +1281,6 @@ main>header>.page-toolbar-section:not(.right),main>header #page-actions:not(:emp
 .table-controls>input:not([type=checkbox],[type=radio]){flex-basis:110px}
 dialog.rename-preview{width:min(1000px,calc(100vw - 40px))}
 dialog.rename-preview td{overflow-wrap:anywhere}
+.discover-one-source{margin-top:28px;padding-top:14px;border-top:1px solid var(--hairline)}
+.discover-one-source>summary{cursor:pointer;font-weight:600}
+.discover-one-source[open]>summary{margin-bottom:12px}

@@ -44,7 +44,7 @@ export function renderWantedIssues(host,api,{items=[],onInteractiveSearch,onMana
   return button;
  };
  const data=item=>({issueId:item.issueId,status:item.status,monitored:String(item.monitored)});
- const cellsOf=item=>[[item.publication],[item.edition,'cell-nowrap'],[item.number||'—','cell-nowrap'],[item.coverLabel,'cell-nowrap'],[formatIssueDate(item.coverDate,dateSettings),'cell-nowrap'],[(statusLabels[item.status]||item.status)+(item.monitored?'':' · Unmonitored'),'cell-nowrap',metadataTitles[item.metadataStatus]]];
+ const cellsOf=item=>[[item.publication],[item.edition==='Edition unspecified'?'—':item.edition,'cell-nowrap'],[item.number||'—','cell-nowrap'],[item.coverLabel,'cell-nowrap'],[formatIssueDate(item.coverDate,dateSettings),'cell-nowrap'],[(statusLabels[item.status]||item.status)+(item.monitored?'':' · Unmonitored'),'cell-nowrap',metadataTitles[item.metadataStatus]]];
  const sortOf=item=>{const values=[];values[5]=issueDateKey(item);return values;};
  const createRow=item=>{
   const row=el('tr');Object.assign(row.dataset,data(item));const selectionCell=el('td'),box=el('input');box.type='checkbox';box.setAttribute('aria-label','Select '+item.publication+' '+item.coverLabel);boxes.set(item.issueId,box);box.onchange=()=>{if(busy||!eligible(item))return;box.checked?selected.add(item.issueId):selected.delete(item.issueId);review.hidden=true;reviewIds=null;update();};selectionCell.append(box);row.append(selectionCell);

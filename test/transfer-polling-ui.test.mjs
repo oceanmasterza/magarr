@@ -105,8 +105,8 @@ test('the task list keeps its buttons while nothing changed and recovers from a 
  const item={id:'rss',name:'RSS',state:'never-run',enabled:true,running:false,intervalSeconds:30,lastStartedAt:null,lastFinishedAt:null,lastDurationMs:null,nextRunAt:null};
  const document={hidden:false,createElement:tag=>new Node(tag)},host=new Node('main');let up=true,reads=0;
  const view=await renderTaskCommands(host,async()=>{reads++;if(!up)throw Error('Magarr is not responding.');return {items:[structuredClone(item)]};},{document});
- const run=button(host,'Run now');await elapse(t,2000);assert.equal(button(host,'Run now'),run);
- item.state='succeeded';await elapse(t,2000);assert.notEqual(button(host,'Run now'),run);
+ const run=named(host,'Run now: RSS');await elapse(t,2000);assert.equal(named(host,'Run now: RSS'),run);
+ item.state='succeeded';await elapse(t,2000);assert.notEqual(named(host,'Run now: RSS'),run);
  document.hidden=true;reads=0;await elapse(t,2000);assert.equal(reads,0);document.hidden=false;
  up=false;await elapse(t,2000);assert.match(host.textContent,/not responding/);
  for(let second=0;second<12;second++)await elapse(t,1000);assert.equal(reads,3);

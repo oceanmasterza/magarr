@@ -11,7 +11,8 @@ import {readFileSync, statSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
-import {buildTitleDatabase, looseTitle, TITLE_DATABASE_FILE} from '../src/mainstream-database.mjs';
+import {buildTitleDatabase, looseTitle} from '../src/mainstream-database.mjs';
+import {TITLE_DATABASE_FILE} from '../src/metadata-server.mjs';
 
 export function coverageKeys(root) {
   try {

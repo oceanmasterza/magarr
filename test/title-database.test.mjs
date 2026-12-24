@@ -6,7 +6,7 @@ import test from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
 import {openCatalogueIngest, upsertCatalogueTitle} from '../scripts/catalogue-ingest.mjs';
 import {applyDetail, clean, detailQuery, frequencyFrom, parseDetailBindings, politeJson, ENRICH_USER_AGENT} from '../scripts/catalogue-enrich.mjs';
-import {buildTitleDatabase, oneEditApart, TitleDatabase, TITLE_DATABASE_FILE} from '../src/mainstream-database.mjs';
+import {buildTitleDatabase, oneEditApart, TitleDatabase} from '../src/mainstream-database.mjs';
 import {checkIngest, checkShipped, validIssn} from '../scripts/check-title-database.mjs';
 import {measureCoverage} from '../scripts/catalogue-coverage.mjs';
 import {percentile, sampleQueries, timeQueries} from '../scripts/bench-title-search.mjs';
@@ -104,7 +104,7 @@ test('one-edit comparison covers insert, delete, substitute and swap', () => {
 test('a missing or foreign file reports unavailable and a built file opens read-only', () => {
   const folder = mkdtempSync(path.join(os.tmpdir(), 'title-database-'));
   try {
-    assert.equal(TitleDatabase.shipped(folder).search('wired').available, false);
+    assert.equal(new TitleDatabase(path.join(folder, 'none.sqlite')).search('wired').available, false);
     const ingest = openCatalogueIngest();
     seed(ingest);
     const file = path.join(folder, 'title-database.sqlite');
@@ -119,7 +119,14 @@ test('a missing or foreign file reports unavailable and a built file opens read-
     const foreign = path.join(folder, 'other.sqlite');
     const other = new DatabaseSync(foreign); other.exec('CREATE TABLE x (y)'); other.close();
     assert.equal(new TitleDatabase(foreign).search('t3').available, false);
-    assert.equal(TITLE_DATABASE_FILE, 'data/title-database.sqlite');
+    // Held in memory it answers the same, and the file can be removed.
+    const memory = TitleDatabase.inMemory(readFileSync(file));
+    rmSync(file);
+    assert.equal(memory.search('t3').items[0].title, 'T3');
+    assert.equal(memory.info().titles, 13);
+    memory.close();
+    assert.equal(memory.search('t3').available, false);
+    assert.throws(() => assert.ok(TitleDatabase.inMemory(Buffer.from('not a database')).info()));
   } finally { rmSync(folder, {recursive: true, force: true}); }
 });
 

@@ -7,7 +7,7 @@ import {existsSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
-import {TITLE_DATABASE_FILE} from '../src/mainstream-database.mjs';
+import {TITLE_DATABASE_FILE} from '../src/metadata-server.mjs';
 
 export function validIssn(value) {
   if (!/^\d{4}-\d{3}[\dX]$/.test(value || '')) return false;

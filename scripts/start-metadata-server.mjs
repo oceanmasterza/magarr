@@ -1,6 +1,6 @@
 // Starts the Magarr metadata server. Set it up first with scripts/Setup-MetadataServer.ps1.
 // Everything private (settings, TLS key, client list) is in runtime/metadata-server.
-import {copyFile,readFile,readdir,rm,stat} from 'node:fs/promises';
+import {readFile,stat} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -9,23 +9,20 @@ const settings=JSON.parse((await readFile(path.join(directory,'settings.json'),'
 if(!Number.isInteger(settings.port)||settings.port<1024||settings.port>65535)throw Error('runtime/metadata-server/settings.json needs a port');
 // Read by gpu-hub.mjs when it loads, so it is set before the import below.
 if(settings.gpuHubUrl)process.env.MAGARR_GPU_HUB_URL=settings.gpuHubUrl;
-const {createMetadataServer,ClientStore,CoverJobs}=await import('../src/metadata-server.mjs');
-const {TitleDatabase,TITLE_DATABASE_FILE}=await import('../src/mainstream-database.mjs');
+const {createMetadataServer,ClientStore,CoverJobs,TITLE_DATABASE_FILE}=await import('../src/metadata-server.mjs');
+const {TitleDatabase}=await import('../src/mainstream-database.mjs');
 const {readHubCover,testGpuHub}=await import('../src/gpu-hub.mjs');
 const {readConnectionSecrets}=await import('../src/connection-secrets.mjs');
 
-// The server reads its own copy, so a rebuilt title database can replace the original at any time.
+// The whole title database is held in memory. A rebuilt file is picked up within a minute.
 const source=path.join(root,settings.titleDatabase||TITLE_DATABASE_FILE);
 let titles=null,loaded='';
 async function loadTitles(){
  const info=await stat(source),version=Math.round(info.mtimeMs)+'-'+info.size;
  if(version===loaded)return;
- const copy=path.join(directory,'titles-'+version+'.sqlite');
- await copyFile(source,copy);
- const next=new TitleDatabase(copy),details=next.info();
+ const next=TitleDatabase.inMemory(await readFile(source)),details=next.info();
  if(!details)throw Error('The title database cannot be read');
  titles?.close();titles=next;loaded=version;
- for(const name of await readdir(directory))if(/^titles-.*\.sqlite$/.test(name)&&name!==path.basename(copy))await rm(path.join(directory,name),{force:true}).catch(()=>{});
  console.log(`Titles loaded: ${details.titles}`);
 }
 await loadTitles();

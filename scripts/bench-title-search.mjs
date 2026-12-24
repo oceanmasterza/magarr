@@ -12,7 +12,8 @@ import {performance} from 'node:perf_hooks';
 import {statSync} from 'node:fs';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
-import {foldTitle, TitleDatabase, TITLE_DATABASE_FILE} from '../src/mainstream-database.mjs';
+import {foldTitle, TitleDatabase} from '../src/mainstream-database.mjs';
+import {TITLE_DATABASE_FILE} from '../src/metadata-server.mjs';
 
 export function random(seed = 20261223) {
   let state = seed >>> 0;

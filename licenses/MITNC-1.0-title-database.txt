@@ -1,8 +1,9 @@
 ﻿Magarr magazine title database
 
-The licence below applies to data/title-database.sqlite: the selection,
+The licence below applies to the Magarr title database: the selection,
 matching and arrangement of magazine titles made by the Magarr project.
-It is a separate work that Magarr reads as data.
+It is a separate work held on the Magarr server, which answers the title
+searches made in the app. This program does not contain a copy of it.
 
 It does not apply to the Magarr program, which is licensed under
 GPL-3.0-only (see LICENSE), or to third-party components, which keep

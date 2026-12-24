@@ -16,7 +16,7 @@ import {MagazineAdd} from '../src/magazine-add.mjs';
 import {MagazineAddWorkflow} from '../src/magazine-add-workflow.mjs';
 import {createCachedMetadataFetch} from '../src/cached-metadata-fetch.mjs';
 import {MetadataCache,remoteMetadataTtlHours} from '../src/metadata-cache.mjs';
-import {AddTitleSearch} from '../src/add-title-search.mjs';import {TitleDatabase} from '../src/mainstream-database.mjs';import {MetadataClient} from '../src/metadata-client.mjs';import {CoverCheck} from '../src/cover-check.mjs';
+import {AddTitleSearch} from '../src/add-title-search.mjs';import {MetadataClient} from '../src/metadata-client.mjs';import {CoverCheck} from '../src/cover-check.mjs';
 import {editionCompletion} from '../src/metadata-completion.mjs';
 import {MagazineIdentity} from '../src/magazine-identity.mjs';
 import {MagazineMetadata} from '../src/magazine-metadata.mjs';
@@ -179,8 +179,7 @@ const covers=new Covers({root:applicationRoot,metadata,jobs,magazineMetadata,met
 const tags=new TagStore(metadata);
 const plugins=await createPlugins(applicationRoot,{relay:relayDownloads,telegram});
 // The title database shipped with the app answers title searches in about a millisecond; without it the ingest file beside the catalogue is scanned.
-const shippedTitles=TitleDatabase.shipped(applicationRoot);
-const addTitleSearch=new AddTitleSearch({metadataServer,titleDatabase:shippedTitles.available()?shippedTitles:undefined,catalogue:catalogueService.catalogue,readMainstream:()=>readFile(path.join(applicationRoot,'site/catalogue/mainstream-v1.json'),'utf8'),metadata,publicationDiscovery,magazineIdentity,discoveryProviders,search,telegram,metadataCache});
+const addTitleSearch=new AddTitleSearch({metadataServer,catalogue:catalogueService.catalogue,readMainstream:()=>readFile(path.join(applicationRoot,'site/catalogue/mainstream-v1.json'),'utf8'),metadata,publicationDiscovery,magazineIdentity,discoveryProviders,search,telegram,metadataCache});
 Object.defineProperty(addTitleSearch,'telegram',{get:()=>plugins.enabled('telegram')?telegram:null});
 const magazineAdd=new MagazineAdd({tags,discovery:addTitleSearch,retailDiscovery:publicationDiscovery,publicationIssues,magazineIdentity,metadata,profiles,rootFolders,libraryRoot:settings.libraryRoot});
 const magazineAddWorkflow=await MagazineAddWorkflow.fromRoot(applicationRoot,{tags,covers,drafts:magazineAdd,metadata,monitors,profiles,jobs,magazineMetadata,rootFolders});

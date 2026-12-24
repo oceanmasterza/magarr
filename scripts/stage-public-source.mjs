@@ -13,6 +13,8 @@ const upstreamFile=/^(Sonarr\.sln(\.DotSettings)?|stylecop\.json|NuGet\.Config|D
 async function collect(directory){for(const entry of await readdir(path.join(root,directory),{withFileTypes:true})){if(directory==='src'&&(entry.isDirectory()?upstreamDirectory:upstreamFile).test(entry.name))continue;const name=directory+'/'+entry.name;if(excluded.has(name))continue;if(entry.isSymbolicLink())throw Error('Source links are not allowed');if(entry.isDirectory())await collect(name);else if(entry.isFile())names.push(name);}}
 if(windows){
  names.push(...windowsInputs());
+ // Titles come from our server, so an installer without its address could not find any.
+ if(!names.includes(serverAddressFile))throw Error('Run scripts/Setup-MetadataServer.ps1 first: '+serverAddressFile+' is missing');
 }else{
  for(const directory of ['src','web','test','schemas','licenses','config'])await collect(directory);
  for(const directory of ['dotnet/ArrBridge','dotnet/ServiceHost'])for(const file of await readdir(path.join(root,directory),{withFileTypes:true}))if(file.isFile()&&/\.(cs|csproj|Config)$/.test(file.name))names.push(directory+'/'+file.name);

@@ -34,6 +34,7 @@ export function relevanceTier(item, query) {
 const cardFields = ['description', 'coverUrl', 'country', 'frequency', 'issn'];
 // Local politeness throttles. They clear within seconds, so a search waits instead of losing the source.
 const throttleCodes = new Set(['publication_search_rate_limited', 'publication_search_busy', 'identity_search_rate_limited', 'identity_search_busy', 'discovery_rate_limited', 'discovery_busy']);
+const checkQuery = query => { if (typeof query !== 'string' || query.trim().length < 2 || query.length > 100 || /[\u0000-\u001f]/.test(query) || normalizeTitle(query).length < 2) throw fail(400, 'invalid_publication_query'); };
 const clean = (value, max = 300) => typeof value === 'string' ? value.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max) : '';
 
 function stableId(prefix, value) {
@@ -215,26 +216,56 @@ export class AddTitleSearch {
     }
   }
 
-  // Titles from the Magarr metadata server this build was made for. It is asked first, and the
-  // title database shipped with the app answers when it cannot be reached.
+  // Titles from the Magarr metadata server this build was made for. The title database is only there:
+  // an installed app holds no copy, so without the server the other sources answer alone.
   async serverTitles(query) {
-    const found = await this.metadataServer.searchTitles(query, {limit: addTitleResultLimit});
-    return {items: found.items.map(row => typeof row?.id === 'string' ? candidate('Magarr server', stableId('srv', row.id), row.title, {
+    return {items: this.serverItems((await this.metadataServer.searchTitles(query, {limit: addTitleResultLimit})).items)};
+  }
+
+  serverItems(rows) {
+    return (rows || []).map(row => typeof row?.id === 'string' ? candidate('Magarr server', stableId('srv', row.id), row.title, {
       ...row,
       recordType: 'catalogue-title',
       coverage: 'Magarr metadata server. Review the edition before adding.',
-    }) : null).filter(Boolean)};
+    }) : null).filter(Boolean);
   }
 
-  // Bulk import asks this once per magazine name, so it uses only the two fast title lists: the
-  // Magarr server, or the database shipped with the app when the server does not answer.
+  // Bulk import asks for every magazine name in a folder at once, in one request to the server.
+  // `available` is false when the server did not answer, so an empty list is not read as "no such magazine".
+  async knownMany(queries) {
+    if (!Array.isArray(queries) || !queries.length || queries.length > 200) throw fail(400, 'invalid_publication_query');
+    const texts = queries.map(query => clean(query, 100)), wanted = [...new Set(texts.filter(text => text.length > 1))];
+    const found = new Map();
+    let available = false;
+    if (wanted.length && this.metadataServer?.available()) try {
+      const answers = await this.metadataServer.searchMany(wanted, {limit: 25});
+      wanted.forEach((text, index) => found.set(text, this.serverItems(answers[index].items)));
+      available = true;
+    } catch { /* reported as unavailable */ }
+    return {available, results: texts.map((text, index) => {
+      let items = found.get(text) || [], source = 'Magarr server';
+      if (!items.length && text.length > 1) ({items, source: {name: source}} = this.titleDatabaseSearch(text));
+      return {query: queries[index], source, items: items.map(item => ({item, tier: relevanceTier(item, text)})).sort((a, b) => a.tier - b.tier).slice(0, 25).map(({item}) => item)};
+    })};
+  }
+
   async known(query) {
-    const text = clean(query, 100);
-    if (text.length < 2) throw fail(400, 'invalid_publication_query');
-    let items = [], source = 'Magarr server';
-    if (this.metadataServer) try { items = (await this.serverTitles(text)).items; } catch { items = []; }
-    if (!items.length) ({items, source: {name: source}} = this.titleDatabaseSearch(text));
-    return {items: items.map(item => ({item, tier: relevanceTier(item, text)})).sort((a, b) => a.tier - b.tier).slice(0, 25).map(({item}) => item), source};
+    if (clean(query, 100).length < 2) throw fail(400, 'invalid_publication_query');
+    const {available, results: [{items, source}]} = await this.knownMany([query]);
+    return {available, items, source};
+  }
+
+  // What the page shows at once: the server's titles and the ones already here. The full search follows.
+  async first({query} = {}) {
+    checkQuery(query);
+    const local = [this.localCatalogue(query), this.library(query)];
+    let server = null;
+    if (this.metadataServer?.available()) try {
+      const {items} = await this.serverTitles(query);
+      server = {items, source: {name: 'Magarr server', status: 'responded', returned: items.length}};
+    } catch { server = {items: [], source: {name: 'Magarr server', status: 'failed', returned: 0}}; }
+    const answers = server ? [server, ...local] : local;
+    return {...this.remember(query, answers.map(answer => answer.items)), pass: 'first', more: false, sources: answers.map(answer => answer.source)};
   }
 
   catalogueId(row, title) {
@@ -438,7 +469,7 @@ export class AddTitleSearch {
   // reported in `sources` and `failedSources` and never empties the others. `more` is accepted
   // for older clients and no longer changes what is searched.
   async search({query} = {}) {
-    if (typeof query !== 'string' || query.trim().length < 2 || query.length > 100 || /[\u0000-\u001f]/.test(query) || normalizeTitle(query).length < 2) throw fail(400, 'invalid_publication_query');
+    checkQuery(query);
     const key = normalizeTitle(query);
     const buckets = [];
     const sources = [];
@@ -533,6 +564,27 @@ export class AddTitleSearch {
     take('Pocketmags and Google Books', retailJob);
     sources.push({name: 'ISSN Portal', status: 'skipped', returned: 0, reason: 'no-title-search'});
 
+    const failedSources = sources.filter(source => source.status === 'failed' || source.status === 'timed-out').map(source => source.name);
+    const {items, limited, checkedAt} = this.remember(query, buckets);
+    return {
+      query: query.trim(),
+      pass: 'all',
+      more: false,
+      items,
+      sources,
+      failedSources,
+      errors,
+      partialFailure: errors.length > 0 || failedSources.length > 0,
+      limited,
+      cached: false,
+      checkedAt,
+      coverage: 'Every enabled source is searched in one pass: the Magarr server, the mainstream and local catalogues, your library, and configured discovery sources. Successful remote answers are cached for about 30 days. This search does not download magazine files.',
+    };
+  }
+
+  // Merge and rank the sources' titles, and remember the list so one of them can be added.
+  remember(query, buckets) {
+    const key = normalizeTitle(query);
     // One list ranked by relevance across sources. The same title from several sources is one result
     // that lists every source; the first source seen stays the one that is added.
     const groups = new Map();
@@ -565,24 +617,10 @@ export class AddTitleSearch {
       || a.order - b.order);
     const direct = ranked.filter(group => group.tier < 5);
     const merged = [...direct, ...ranked.filter(group => group.tier === 5).slice(0, direct.length ? relatedLimit : relatedLimit * 2)].map(group => group.item);
-    const failedSources = sources.filter(source => source.status === 'failed' || source.status === 'timed-out').map(source => source.name);
     const at = this.clock(), checkedAt = new Date(at).toISOString(), items = merged.slice(0, addTitleResultLimit);
     this.recent.delete(key);
     this.recent.set(key, {at, checkedAt, items: structuredClone(items)});
     if (this.recent.size > 20) this.recent.delete(this.recent.keys().next().value);
-    return {
-      query: query.trim(),
-      pass: 'all',
-      more: false,
-      items,
-      sources,
-      failedSources,
-      errors,
-      partialFailure: errors.length > 0 || failedSources.length > 0,
-      limited: merged.length > addTitleResultLimit,
-      cached: false,
-      checkedAt,
-      coverage: 'Every enabled source is searched in one pass: the mainstream and local catalogues, the title database, your library, and configured discovery sources. Successful remote answers are cached for about 30 days. This search does not download magazine files.',
-    };
+    return {query: query.trim(), items, limited: merged.length > addTitleResultLimit, checkedAt};
   }
 }

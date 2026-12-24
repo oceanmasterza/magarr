@@ -2,7 +2,7 @@
 
 One PC runs this server. Installed copies of Magarr use it for two things:
 
-- **Title search.** Add New asks it first and gets titles from the full title database. If it cannot be reached, the copy of the database shipped with the app answers instead.
+- **Title search.** The title database is only on this server; no installer contains it. The server holds the whole database and its recent answers in memory. Add New shows the server's titles first and then adds the other sources. Bulk import asks for all the names in a folder in one request. If the server cannot be reached, the app says so and shows what its other sources find.
 - **Cover reading.** Library Import, and the check after each import, send it an image of a PDF's front page. The server passes the image to GPU Hub and returns the title, issue and date it read.
 
 The GPU Hub key is only on the server. An installed app never has it.

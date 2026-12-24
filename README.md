@@ -44,7 +44,7 @@ Before [asking for help](https://magarr.media/wiki/asking-for-help.html), remove
 
 See the [contribution guide](CONTRIBUTING.md) for development setup, [website notes](docs/website.md) for public pages and the [release checklist](docs/beta-checklist.md) for outstanding work. Run `npm ci --ignore-scripts` and `npm test` with Node.js 24.14 or later.
 
-Magarr is licensed under [GPL-3.0-only](LICENSE). The magazine title database (`data/title-database.sqlite`) is a separate work under [MITNC-1.0](licenses/MITNC-1.0-title-database.txt). It uses [Sonarr’s](https://github.com/Sonarr/Sonarr) Newznab parser. See the [upstream source manifest](assessment/upstream-manifest.json) for source revisions and attribution.
+Magarr is licensed under [GPL-3.0-only](LICENSE). The magazine title database, which stays on the Magarr server, is a separate work under [MITNC-1.0](licenses/MITNC-1.0-title-database.txt). It uses [Sonarr’s](https://github.com/Sonarr/Sonarr) Newznab parser. See the [upstream source manifest](assessment/upstream-manifest.json) for source revisions and attribution.
 
 <details>
 <summary>Library identification, development and pilot reference</summary>

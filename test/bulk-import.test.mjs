@@ -49,10 +49,18 @@ test('catalogue creation retries reuse records after a lost issue response',asyn
 
 test('scanning several issues asks once per magazine name and proposes an exact title from the title server',async()=>{
  const asked=[],items=['Vogue - October 2026.pdf','Vogue - November 2026.pdf'].map(name=>({relativePath:'D:/'+name,size:1}));
- const api=async(route,options)=>{if(options)throw Error('Unexpected write');if(['issues','editions','publications'].includes(route))return {items:[]};if(route.startsWith('manual-inventory'))return {items};if(route.startsWith('manual-recognition'))return {existingIssueIds:[]};if(route.startsWith('catalogue/search'))return {items:[]};if(route.startsWith('known-titles')){asked.push(route);return {items:[{id:'srv-1',title:'Vogue',language:'en',source:'Magarr server'},{id:'srv-2',title:'Vogue Italia',language:'Italian',source:'Magarr server'}]};}throw Error(route);};
+ const api=async(route,options)=>{if(route==='known-titles'){const {queries}=JSON.parse(options.body);asked.push(queries);return {available:true,results:queries.map(()=>({items:[{id:'srv-1',title:'Vogue',language:'en',source:'Magarr server'},{id:'srv-2',title:'Vogue Italia',language:'Italian',source:'Magarr server'}]}))};}if(options)throw Error('Unexpected write');if(['issues','editions','publications'].includes(route))return {items:[]};if(route.startsWith('manual-inventory'))return {items};if(route.startsWith('manual-recognition'))return {existingIssueIds:[]};if(route.startsWith('catalogue/search'))return {items:[]};throw Error(route);};
  const page=ui(api);await page.button('Scan folder').onclick();
- assert.equal(asked.length,1);
+ assert.deepEqual(asked,[['Vogue']]);
  for(const file of items){assert.equal(page.field('Issue for '+file.relativePath).value,'__new');assert.equal(page.field('Magazine title for '+file.relativePath).value,'Vogue');assert.equal(page.field('Language for '+file.relativePath).value,'en');}
  assert.equal(page.field('Cover date for D:/Vogue - October 2026.pdf').value,'2026-10');assert.equal(page.field('Cover date for D:/Vogue - October 2026.pdf: month').value,'10');
  assert.equal(page.button('Import selected').disabled,true,'nothing is imported before the user confirms');
+});
+test('a scan says when the title server did not answer and asks again on the next search',async()=>{
+ const file='D:/Vogue - October 2026.pdf';let up=false,asked=0;
+ const api=async(route,options)=>{if(['issues','editions','publications'].includes(route)||route.startsWith('catalogue/search'))return {items:[]};if(route.startsWith('manual-inventory'))return {items:[{relativePath:file,size:1}]};if(route.startsWith('manual-recognition'))return {existingIssueIds:[]};if(route.startsWith('known-titles')){asked++;const items=up?[{id:'srv-1',title:'Vogue',language:'en'}]:[];return options?{available:up,results:[{items}]}:{available:up,items};}throw Error(route);};
+ const page=ui(api);await page.button('Scan folder').onclick();
+ assert.ok(page.nodes.some(node=>node.textContent==='The Magarr title server did not answer. Search again later, or enter the details yourself.'));
+ up=true;const before=asked;await page.button('Search').onclick();assert.equal(asked,before+1);
+ assert.ok(page.nodes.some(node=>node.textContent==='Choose the magazine this file belongs to:'));
 });

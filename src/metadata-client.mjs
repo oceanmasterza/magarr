@@ -7,6 +7,7 @@ import https from 'node:https';
 import path from 'node:path';
 import {X509Certificate} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
+import {gunzipSync} from 'node:zlib';
 import {setTimeout as delay} from 'node:timers/promises';
 import {privateJson} from './private-json.mjs';
 
@@ -39,11 +40,11 @@ export class MetadataClient{
  send(origin,route,{method='GET',body,headers={},timeout=15000,maximum=2*1024*1024}={}){
   return new Promise((resolve,reject)=>{
    const pinned=this.certificate?{ca:this.certificate,checkServerIdentity:(host,peer)=>peer.fingerprint256===this.fingerprint?undefined:fail('metadata_server_certificate')}:{};
-   const req=https.request(origin+route,{method,agent:this.agent,signal:this.stopping.signal,rejectUnauthorized:true,...pinned,headers:{Accept:'application/json',...(body?{'Content-Length':body.length}:{}),...headers}},res=>{
+   const req=https.request(origin+route,{method,agent:this.agent,signal:this.stopping.signal,rejectUnauthorized:true,...pinned,headers:{Accept:'application/json','Accept-Encoding':'gzip',...(body?{'Content-Length':body.length}:{}),...headers}},res=>{
     const chunks=[];let size=0;
     res.on('data',chunk=>{if((size+=chunk.length)>maximum)res.destroy(fail('metadata_server_invalid'));else chunks.push(chunk);});
     res.on('error',reject);
-    res.on('end',()=>{let data=null;try{data=JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{}resolve({status:res.statusCode,data,retryAfter:Number(res.headers['retry-after'])||0});});
+    res.on('end',()=>{let data=null;try{const bytes=Buffer.concat(chunks);data=JSON.parse((res.headers['content-encoding']==='gzip'?gunzipSync(bytes,{maxOutputLength:maximum*4}):bytes).toString('utf8'));}catch{}resolve({status:res.statusCode,data,retryAfter:Number(res.headers['retry-after'])||0});});
    });
    const timer=setTimeout(()=>req.destroy(fail('metadata_server_timeout')),timeout);
    req.on('close',()=>clearTimeout(timer));req.on('error',reject);req.end(body);
@@ -74,6 +75,16 @@ export class MetadataClient{
   const answer=await this.request('/v1/titles?limit='+limit+'&q='+encodeURIComponent(query),{timeout});
   if(answer.status!==200||!Array.isArray(answer.data?.items))throw fail(answer.status===429?'metadata_server_busy':'metadata_server_failed');
   return answer.data;
+ }
+ // Many names in one request: a folder of files must not use up the request limit. Answers keep the order asked.
+ async searchMany(queries,{limit=25,timeout=15000}={}){
+  const results=[];
+  for(let at=0;at<queries.length;at+=100){
+   const part=queries.slice(at,at+100),answer=await this.request('/v1/titles/bulk',{method:'POST',body:Buffer.from(JSON.stringify({queries:part,limit})),headers:{'Content-Type':'application/json'},timeout});
+   if(answer.status!==200||answer.data?.results?.length!==part.length)throw fail(answer.status===429?'metadata_server_busy':'metadata_server_failed');
+   results.push(...answer.data.results);
+  }
+  return results;
  }
  // Each installation asks for its own token the first time it sends a cover.
  async token(renew=false){

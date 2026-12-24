@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {createMetadataServer,ClientStore,CoverJobs} from '../src/metadata-server.mjs';
+import {createMetadataServer,ClientStore,CoverJobs,TitleAnswers,TITLE_DATABASE_FILE} from '../src/metadata-server.mjs';
 import {MetadataClient,validateServerConfig} from '../src/metadata-client.mjs';
 import {AddTitleSearch} from '../src/add-title-search.mjs';
 import {CoverRecognition} from '../src/cover-recognition.mjs';
@@ -100,6 +100,44 @@ test('server titles join the add search, and the search works without the server
  const offline=await new AddTitleSearch({titleDatabase:local,metadataServer:{available:()=>true,searchTitles:async()=>{throw Object.assign(Error('x'),{code:'metadata_server_unreachable'});}}}).search({query:'flower'});
  assert.equal(offline.items.length,1);assert.ok(offline.failedSources.includes('Magarr server'));
  assert.equal((await new AddTitleSearch({titleDatabase:local,metadataServer:{available:()=>false}}).search({query:'flower'})).sources.some(row=>row.name==='Magarr server'),false);
+});
+
+test('a repeated search is answered from memory until the title database is rebuilt',()=>{
+ let runs=0;const make=name=>({search:()=>{runs++;return {available:true,items:Array.from({length:60},(_,i)=>({id:'x'+i,title:name+' '+i}))};}});
+ let source=make('Flower');const answers=new TitleAnswers({titles:()=>source,maximumBytes:12000});
+ const first=answers.find('Flower',500);assert.equal(answers.find('  flower ',500),first);assert.equal(runs,1);assert.ok(first.gzip.length<first.json.length);
+ answers.find('flower',10);assert.equal(runs,2);
+ source=make('Rose');assert.match(answers.find('flower',500).json.toString(),/Rose 0/);
+ for(let i=0;i<30;i++)answers.find('query '+i,500);assert.ok(answers.bytes<=12000&&answers.answers.size<10);
+ for(const query of ['x','','a'.repeat(101),'a\u0001b',null])assert.throws(()=>answers.find(query,10),{status:400});
+ source=null;assert.throws(()=>answers.find('flower',10),{status:503});
+});
+
+test('a folder of names is one request, and an unreachable server is reported as such',async t=>{
+ const {client}=await start(t,{limits:{requestsPerMinute:5}}),app=client(),search=new AddTitleSearch({titleDatabase:null,metadataServer:app});
+ const many=await search.knownMany([...Array.from({length:150},(_,i)=>'Unknown '+i),'flower','flower','x']);
+ assert.equal(many.available,true);assert.equal(many.results.length,153);
+ assert.deepEqual(many.results.slice(150).map(row=>row.items.length),[2,2,0]);assert.equal(many.results[151].items[0].source,'Magarr server');
+ assert.deepEqual((await search.known('flower')).items.length,2);
+ await assert.rejects(search.known('x'),{status:400});await assert.rejects(search.knownMany([]),{status:400});await assert.rejects(search.knownMany(Array(201).fill('flower')),{status:400});
+ const away=new AddTitleSearch({titleDatabase:null,metadataServer:client({config:{urls:['https://127.0.0.1:1'],certificate:cert}})});
+ assert.deepEqual(await away.known('flower'),{available:false,items:[],source:'Title database'});
+ const first=await away.first({query:'flower'});assert.deepEqual(first.items,[]);assert.equal(first.sources[0].status,'failed');
+});
+
+test('the first answer needs no other source, and a title from it can be added',async()=>{
+ const slow={search:()=>new Promise(()=>{})},search=new AddTitleSearch({titleDatabase:null,publicationDiscovery:slow,magazineIdentity:slow,metadataServer:{available:()=>true,searchTitles:async()=>({items:rows})}});
+ const found=await search.first({query:'flower'});
+ assert.deepEqual(found.items.map(item=>item.source),['Magarr server','Magarr server']);assert.equal(found.pass,'first');
+ assert.equal(search.recall({query:'flower',candidateId:found.items[0].id}).items[0].title,found.items[0].title);
+ await assert.rejects(search.first({query:'x'}),{status:400});
+});
+
+test('the title database stays out of every installer',async()=>{
+ const {fixedInputs,windowsInputs,runtimeNeeds}=await import('../scripts/windows-package-policy.mjs');
+ const names=[...fixedInputs,...runtimeNeeds().files,...(process.platform==='win32'?windowsInputs():[])];
+ assert.deepEqual(names.filter(name=>/\.sqlite$/.test(name)||name===TITLE_DATABASE_FILE||name==='src/metadata-server.mjs'),[]);
+ for(const file of ['scripts/stage-linux-app.sh','.dockerignore'])assert.equal(/title-database|data\/\*|!data\/?\s/.test(readFileSync(new URL('../'+file,import.meta.url),'utf8')),false,file);
 });
 
 test('cover reading through the server sends only the image, and an unreachable server is a plain error',async()=>{

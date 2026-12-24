@@ -25,18 +25,18 @@ Results stay unverified. Nothing is downloaded by a title search.
 
 ## Title database
 
-Add New can answer from a local, read-only title database instead of waiting for the hosted catalogue. The file is `data/title-database.sqlite`; `TitleDatabase` in `src/mainstream-database.mjs` opens it read-only and immutable, prepares its statements once, and returns the same item shape as the older ingest-database search. When the file is absent the search reports `available: false` and Add New keeps using the hosted catalogue and the live providers.
+The title database is held by the [metadata server](metadata-server.md) and is not part of any installer. The file is `data/title-database.sqlite`. `TitleDatabase.inMemory` in `src/mainstream-database.mjs` loads all of it into memory, and `TitleAnswers` in `src/metadata-server.mjs` keeps up to 64 MB of finished answers there too, until the database is rebuilt. An app asks the server first; without it, Add New uses the hosted catalogue and the live providers.
 
 The file is built from the ingest database, which stays on the build machine:
 
 1. `node scripts/catalogue-ingest.mjs` collects titles (resumable, as before).
 2. `node scripts/catalogue-enrich.mjs enrich --minutes 60` asks Wikidata for every item that is a magazine or a subclass of magazine, most-linked first, and stores alternative labels, ISSN, ISSN-L, publisher, country, language, publication interval, inception and dissolution dates, official website, logo file name and the sitelink count. `misses` looks up titles from the coverage list that are still absent. Both send one request at a time with a generic client name, wait on 429 and 5xx, commit one batch per transaction, and resume from the queue kept in the database.
 3. `node scripts/catalogue-enrich.mjs clean` merges rows with the same normalised title that add no conflicting fact, gives a shared ISSN to the more complete row and records the reason on the other, marks academic journals, newspapers and websites as junk, and records the source of each field under `identifiers_json.provenance`.
-4. `node scripts/build-title-database.mjs` writes the shipped file with every non-junk title (the full tier, about 9 MB); `--tier mainstream` writes a smaller file limited to current titles with an ISSN or publisher.
+4. `node scripts/build-title-database.mjs` writes the server's file with every non-junk title (the full tier, about 9 MB); `--tier mainstream` writes a smaller file limited to current titles with an ISSN or publisher.
 5. `node scripts/check-title-database.mjs` runs the integrity checks on both files and exits 1 on any failure.
 6. `node scripts/catalogue-coverage.mjs --misses` measures the list in `test/fixtures/mainstream-coverage.json`; `node scripts/bench-title-search.mjs` prints cold-open time and p50/p95/max.
 
-To update an installed copy, rebuild the file and ship it with the next release. Nothing in the app writes to it.
+The server loads a rebuilt file within a minute. Installed apps need no update.
 
 Title ids are assigned in rank order: titles still published first, then the most linked and most complete. Exact and prefix lookups use a folded-name table, word lookups use FTS5 with one to three letter prefix indexes, ISSNs have their own table, and a one-edit correction is tried only when nothing matched a whole title or alias. Results are ordered exact title, exact alias, title prefix, word in title, alias prefix or word, correction.
 

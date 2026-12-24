@@ -589,7 +589,7 @@ return json_decode(base64_decode('${encoded}'), true, 512, JSON_THROW_ON_ERROR);
 }
 
 // ---------------------------------------------------------------------------
-// Shipped title database: data/title-database.sqlite
+// Title database: data/title-database.sqlite, held by the metadata server and not shipped to clients.
 //
 // A compact, read-only build of the ingested titles (scripts/build-title-database.mjs).
 // It holds only what Add New search and the add form read. Title ids are assigned in
@@ -605,7 +605,6 @@ import {existsSync, renameSync, rmSync} from 'node:fs';
 import {pathToFileURL as fileUrl} from 'node:url';
 
 export const TITLE_DATABASE_VERSION = 1;
-export const TITLE_DATABASE_FILE = 'data/title-database.sqlite';
 export const TITLE_RESULT_LIMIT = 500;
 export const TITLE_MATCHES = ['exact', 'alias', 'prefix', 'word', 'alias-word', 'fuzzy'];
 const SLOTS = 16;
@@ -752,12 +751,18 @@ export class TitleDatabase {
   constructor(source) {
     this.filename = typeof source === 'string' ? source : '';
     this.db = source && typeof source === 'object' ? source : null;
+    this.owned = Boolean(this.filename);
     this.statements = null;
     this.failed = false;
   }
 
-  static shipped(root) {
-    return new TitleDatabase(`${String(root).replace(/[\\/]+$/, '')}/${TITLE_DATABASE_FILE}`);
+  // The whole file held in memory: searches never touch the disk, and the file can be replaced at any time.
+  static inMemory(bytes) {
+    const db = new DatabaseSync(':memory:');
+    try { db.deserialize(bytes); } catch (error) { db.close(); throw error; }
+    const titles = new TitleDatabase(db);
+    titles.owned = true;
+    return titles;
   }
 
   available() {
@@ -799,8 +804,8 @@ export class TitleDatabase {
 
   close() {
     this.statements = null;
-    try { if (this.filename) this.db?.close(); } catch { /* already closed */ }
-    if (this.filename) this.db = null;
+    try { if (this.owned) this.db?.close(); } catch { /* already closed */ }
+    if (this.owned) this.db = null;
   }
 
   info() {

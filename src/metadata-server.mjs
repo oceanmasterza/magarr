@@ -4,9 +4,12 @@
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import https from 'node:https';
 import {DatabaseSync} from 'node:sqlite';
+import {gzipSync} from 'node:zlib';
 import {imageType} from './gpu-hub.mjs';
 
 export const metadataServerName='magarr-metadata';
+// Only the server has this file. It is never part of an installed app.
+export const TITLE_DATABASE_FILE='data/title-database.sqlite';
 export const maximumCoverBytes=10*1024**2;
 const fail=(status,code,retryAfter)=>Object.assign(Error(code),{status,code,retryAfter});
 const digest=value=>createHash('sha256').update(value).digest('hex');
@@ -97,24 +100,41 @@ function readBody(req,limit){
 
 const publicTitle=row=>Object.fromEntries(['id','title','aliases','publisher','language','country','frequency','issn','firstYear','lastYear','website','sourceUrl','match'].filter(key=>row[key]!==undefined&&row[key]!==null&&row[key]!==''&&!(Array.isArray(row[key])&&!row[key].length)).map(key=>[key,row[key]]));
 
+// Finished answers kept in memory, so a repeated search is neither run nor compressed again.
+// A rebuilt title database starts an empty cache.
+export class TitleAnswers{
+ constructor({titles,maximumBytes=64*1024**2}){Object.assign(this,{titles,maximumBytes,source:null,bytes:0});this.answers=new Map();}
+ find(query,maximum){
+  if(typeof query!=='string'||query.trim().length<2||query.length>100||/[\u0000-\u001f]/.test(query))throw fail(400,'invalid_query');
+  const source=this.titles(),text=query.trim().toLowerCase().replace(/\s+/g,' '),key=maximum+' '+text;
+  if(source!==this.source){this.answers.clear();this.bytes=0;this.source=source;}
+  let answer=this.answers.get(key);
+  if(answer){this.answers.delete(key);this.answers.set(key,answer);return answer;}
+  const found=source?.search(text,{limit:maximum});
+  if(!found?.available)throw fail(503,'titles_unavailable',30);
+  answer={json:Buffer.from(JSON.stringify({items:found.items.map(publicTitle),limited:found.limited===true}))};
+  answer.gzip=answer.json.length>1400?gzipSync(answer.json):null;
+  this.answers.set(key,answer);this.bytes+=size(answer);
+  for(const [name,value] of this.answers){if(this.bytes<=this.maximumBytes||name===key)break;this.answers.delete(name);this.bytes-=size(value);}
+  return answer;
+ }
+}
+const size=answer=>answer.json.length+(answer.gzip?.length||0)+200;
+
 // titles(): the current TitleDatabase. coverStatus(): 'ready', 'unavailable' or 'not-configured'.
 export function metadataHandler({titles,clients,covers=null,coverStatus=async()=>'not-configured',limits={},clock=Date.now}){
  const limit={...defaultLimits,...limits},rates=new Rates(clock);
- const search=(query,maximum)=>{
-  if(typeof query!=='string'||query.trim().length<2||query.length>100||/[\u0000-\u001f]/.test(query))throw fail(400,'invalid_query');
-  const found=titles().search(query.trim(),{limit:maximum});
-  if(!found.available)throw fail(503,'titles_unavailable',30);
-  return {items:found.items.map(publicTitle),limited:found.limited===true};
- };
+ const answers=new TitleAnswers({titles}),wantedRows=(value,most,usual)=>Number.isInteger(value)&&value>0?Math.min(value,most):usual;
  const client=req=>{const id=clients.find(/^Bearer (.+)$/.exec(req.headers.authorization||'')?.[1]);if(!id)throw fail(401,'unknown_client');return id;};
  const route=async(req,url,address)=>{
   const at=req.method+' '+url.pathname;
   if(at==='GET /v1/health'){const info=titles().info();return [200,{service:metadataServerName,status:info?'ready':'starting',titles:info?{count:info.titles,builtAt:info.builtAt}:null,covers:await coverStatus()}];}
-  if(at==='GET /v1/titles'){const wanted=Number(url.searchParams.get('limit')||200);return [200,search(url.searchParams.get('q'),Number.isInteger(wanted)&&wanted>0?Math.min(wanted,500):200)];}
+  if(at==='GET /v1/titles')return [200,answers.find(url.searchParams.get('q'),wantedRows(Number(url.searchParams.get('limit')),500,200))];
   if(at==='POST /v1/titles/bulk'){
    let input;try{input=JSON.parse((await readBody(req,65536)).toString('utf8'));}catch(error){throw error.status?error:fail(400,'invalid_query');}
    if(!Array.isArray(input?.queries)||!input.queries.length||input.queries.length>100)throw fail(400,'invalid_query');
-   return [200,{results:input.queries.map(query=>({query,...search(query,10)}))}];
+   const rows=wantedRows(input.limit,25,10),results=input.queries.map(query=>'{"query":'+JSON.stringify(query)+','+answers.find(query,rows).json.toString().slice(1));
+   return [200,{json:Buffer.from('{"results":['+results.join(',')+']}')}];
   }
   if(at==='POST /v1/clients'){rates.take('register:'+address,limit.registrationsPerDay,86400000);return [201,clients.register(clock())];}
   if(at==='POST /v1/covers'){
@@ -142,10 +162,11 @@ export function metadataHandler({titles,clients,covers=null,coverStatus=async()=
    rates.take('request:'+address,limit.requestsPerMinute,60000);
    [status,payload]=await route(req,new URL(req.url,'https://magarr.invalid'),address);
   }catch(error){if(error.status){status=error.status;payload={error:error.code};retryAfter=error.retryAfter;}}
-  const body=Buffer.from(JSON.stringify(payload));
+  let body=Buffer.isBuffer(payload.json)?payload.json:Buffer.from(JSON.stringify(payload)),packed=false;
+  if(body.length>1400&&/\bgzip\b/.test(req.headers['accept-encoding']||'')){body=payload.gzip||gzipSync(body);packed=true;}
   if(res.destroyed)return;
   // An unread upload would block the next request on this connection.
-  res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Content-Length':body.length,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...(retryAfter?{'Retry-After':retryAfter}:{}),...(req.complete?{}:{Connection:'close'})});
+  res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Content-Length':body.length,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...(packed?{'Content-Encoding':'gzip'}:{}),...(retryAfter?{'Retry-After':retryAfter}:{}),...(req.complete?{}:{Connection:'close'})});
   res.end(body);
  };
 }

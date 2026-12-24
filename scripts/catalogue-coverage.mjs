@@ -11,7 +11,8 @@ import {readFileSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
-import {buildTitleDatabase, looseTitle, TitleDatabase, TITLE_DATABASE_FILE} from '../src/mainstream-database.mjs';
+import {buildTitleDatabase, looseTitle, TitleDatabase} from '../src/mainstream-database.mjs';
+import {TITLE_DATABASE_FILE} from '../src/metadata-server.mjs';
 
 export function measureCoverage(database, fixture) {
   // "Down Beat" answers "DownBeat" and "Science & Vie" answers "Science et Vie".

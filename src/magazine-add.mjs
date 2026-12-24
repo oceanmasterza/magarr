@@ -61,12 +61,25 @@ const factsOf=row=>row&&(Array.isArray(row.issns)||Array.isArray(row.intervals)|
 export class MagazineAdd{
  constructor({discovery,publicationIssues,magazineIdentity=null,metadata,profiles,rootFolders=null,tags=null,libraryRoot='',clock=Date.now,retailDiscovery=null,paceMs=500,sleep=ms=>new Promise(resolve=>{setTimeout(resolve,ms).unref?.();})}={}){
   Object.assign(this,{discovery,publicationIssues,magazineIdentity,metadata,profiles,rootFolders,tags,libraryRoot,clock,retailDiscovery,paceMs,sleep});
-  this.drafts=new Map();this.completed=new Map();this.lookups=new Map();this.tail=Promise.resolve();
+  this.drafts=new Map();this.completed=new Map();this.lookups=new Map();this.names=new Map();this.tail=Promise.resolve();
   // Requests held open for a late answer are let go when Magarr stops.
   this.released=new Promise(resolve=>{this.release=resolve;});
  }
  // The magazine already in the library under this name, if any.
- existing(title,{aliases=true}={}){const wanted=normal(title);return this.metadata.list('publication').find(p=>normal(p.document.title)===wanted||aliases&&p.document.aliases?.some(a=>normal(a)===wanted));}
+ // The magazine already in the library under this name. Every add asks this, so the names are compared as they were
+ // last normalised instead of copying and normalising the whole library each time.
+ existing(title,{aliases=true}={}){
+  const wanted=normal(title),entries=this.metadata.cache?.entries?.('publication');
+  if(!entries)return this.metadata.list('publication').find(p=>normal(p.document.title)===wanted||aliases&&p.document.aliases?.some(a=>normal(a)===wanted));
+  let other=null;
+  for(const {value} of entries){
+   let names=this.names.get(value.id);
+   if(!names||names.revision!==value.revision){names={revision:value.revision,title:normal(value.document.title),aliases:(value.document.aliases||[]).map(alias=>normal(alias))};this.names.set(value.id,names);}
+   if(names.title===wanted)return structuredClone(value);
+   if(aliases&&!other&&names.aliases.includes(wanted))other=value;
+  }
+  return other?structuredClone(other):undefined;
+ }
  choices(){
   const profileChoices=this.profiles.list().map(p=>({id:p.document.id,label:p.document.name||p.document.id}));
   const rootPath=typeof this.libraryRoot==='function'?this.libraryRoot():this.libraryRoot,roots=this.rootFolders?this.rootFolders.list():[{id:'configured-library',path:rootPath,label:rootPath||'Configured library folder'}];

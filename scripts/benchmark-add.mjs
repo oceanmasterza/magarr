@@ -58,6 +58,9 @@ await scenario('retailer never answers',2,{sources:()=>mock.set('retail','hang')
 {
  const lists=['publications','editions','issues','library','publication-monitors','monitors','cutoff-unmet'],from=performance.now(),answers=await Promise.all(lists.map(route=>api.get(route)));
  result.scenarios['magazine page lists after an add']={ms:round(performance.now()-from),kB:round(answers.reduce((sum,answer)=>sum+answer.bytes,0)/1024),each:Object.fromEntries(lists.map((route,index)=>[route,round(answers[index].ms)]))};
+ // The same page reading only the added magazine's records, where the server can answer that.
+ const added=stack.metadata.list('publication').at(-1),scope='?publicationId='+added.id,scoped=lists.map(route=>route==='publications'?route:route+scope),began=performance.now(),own=await Promise.all(scoped.map(route=>api.get(route)));
+ if(typeof stack.magazineAddWorkflow.idle==='function')result.scenarios['magazine page, this magazine only']={ms:round(performance.now()-began),kB:round(own.reduce((sum,answer)=>sum+answer.bytes,0)/1024),each:Object.fromEntries(lists.map((route,index)=>[route,round(own[index].ms)]))};
 }
 if(Number(options.drain)){const ms=await drained(Number(options.drain)*1000);result.backgroundDrainedMs=ms;}
 result.added=stack.metadata.list('publication').length-result.library.publications;

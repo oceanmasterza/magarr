@@ -172,3 +172,12 @@ test('accepting an addition is one durable save, and nothing is left behind when
  // The same confirmed form can simply be sent again.
  f.metadata.insertBatch=insert;const {result}=await added(f);assert.equal(result.issuesAdded,3);assert.equal(f.metadata.list('publication').length,1);
 }finally{f.close();}});
+
+test('at a start, issues a source supplied that were stored without a date get the date their label gives; forecasts and hand-made issues are left alone',async()=>{const f=await setup();try{
+ const {result}=await added(f),source={provider:'pocketmags',record:'https://pocketmags.com/example',retrievedAt:'2026-12-01T00:00:00.000Z'},base={editionId:result.editionId,number:null,volume:null,coverDate:null,datePrecision:'unknown',releaseDate:null,releaseDateStatus:'unknown',summary:'',kind:'regular',status:'user-verified'};
+ f.metadata.insertBatch([{kind:'issue',id:'source-undated',document:{...base,coverLabel:'March 2026'}},{kind:'issue',id:'source-day',document:{...base,coverLabel:'14 February 2026'}},{kind:'issue',id:'source-words',document:{...base,coverLabel:'Spring special'}},{kind:'issue',id:'hand-made',document:{...base,coverLabel:'April 2026'}},{kind:'issue',id:'source-forecast',document:{...base,coverLabel:'May 2026',status:'forecast',summary:'Forecast from the publication frequency; the cover date is an estimate.'}}],source);
+ assert.deepEqual(await f.workflow.resume(),[]);
+ const dated=id=>{const {document}=f.metadata.get('issue',id);return [document.coverDate,document.datePrecision];};
+ assert.deepEqual([dated('source-undated'),dated('source-day'),dated('source-words'),dated('hand-made'),dated('source-forecast')],[['2026-03','month'],['2026-02-14','day'],[null,'unknown'],[null,'unknown'],[null,'unknown']]);
+ assert.equal(f.metadata.get('issue','source-undated').revision,2);assert.equal(await f.workflow.redateStored(),0);assert.equal(f.metadata.get('issue','source-undated').revision,2);
+}finally{f.close();}});

@@ -39,7 +39,7 @@ export class MagazineAddWorkflow{
   for(const row of this.db.prepare('SELECT id,document FROM add_operations').all()){
    let operation;try{operation=JSON.parse(row.document);}catch{continue;}
    // An addition saved by an earlier version: its catalogue step also stored the issues, and its monitoring step did both halves.
-   if(!operation.done&&operation.version!==2){operation.issuesInserted=!!operation.inserted;operation.configured=operation.reconciled=!!operation.monitored;operation.version=2;}
+   if(!operation.done&&operation.version!==2){operation.earlier=true;operation.issuesInserted=!!operation.inserted;operation.configured=operation.reconciled=!!operation.monitored;operation.version=2;}
    this.operations.set(row.id,operation);if(!operation.done)this.pending.add(row.id);
   }
   this.batches=new Map();
@@ -105,7 +105,24 @@ export class MagazineAddWorkflow{
    const operation=this.operations.get(id);if(!operation||operation.done||operation.suspended||operation.attention)continue;
    try{results.push({draftId:id,result:await this.runNow(id)});}catch(error){results.push({draftId:id,error:error.code||'add_recovery_attention'});}
   }
+  try{await this.redateStored();}catch{}
   return results;
+ }
+ // Issues a source supplied whose label could not be read as a date when they were stored ("Feb-26") have no date.
+ // Once the label can be read they get it, at a start, so the magazine's latest issue and its updates work.
+ async redateStored(){
+  const entries=this.metadata?.cache?.entries?.('issue');if(!entries)return 0;
+  const undated=[];for(const {value} of entries){const stored=value.base;if(value.id.startsWith('source-')&&stored.datePrecision==='unknown'&&!stored.coverDate&&stored.status!=='forecast'&&typeof stored.coverLabel==='string'&&coverDate(stored.coverLabel).datePrecision!=='unknown')undated.push(value.id);}
+  const provenance={provider:'magarr',record:'cover-label-date',retrievedAt:new Date(this.clock()).toISOString(),fields:['coverDate','datePrecision']};let changed=0;
+  for(const id of undated){
+   if(this.stopped)break;
+   const issue=this.metadata.get('issue',id);if(!issue||issue.base.datePrecision!=='unknown'||issue.base.coverDate)continue;
+   const dated=coverDate(issue.base.coverLabel);
+   try{this.metadata.refresh('issue',id,{...issue.base,coverDate:dated.coverDate,datePrecision:dated.datePrecision},provenance,issue.revision);changed++;}catch{}
+   // Each is one commit; the server answers other requests in between.
+   await turn();
+  }
+  return changed;
  }
  start(){this.stopped=false;this.resumeBatches();this.kick();}
  async stop(){this.stopped=true;this.drafts?.release?.();clearTimeout(this.timer);this.timer=null;for(const list of this.waiters.values())for(const waiter of list)waiter.reject(fail('magazine_add_stopping',503));this.waiters.clear();await Promise.race([Promise.allSettled([this.loop,this.batchLoop]),new Promise(resolve=>{setTimeout(resolve,2000).unref?.();})]);}
@@ -284,7 +301,7 @@ export class MagazineAddWorkflow{
   }catch(error){operation.notes=[...(operation.notes||[]),{stage:'details',code:error.code||'catalogue_details_not_applied'}];}
  }
  // A label the retailer wrote in a form that was not understood when it was stored has no date. Once it can be read it gets one.
- redatePlan(plan){for(const issue of plan.issueCandidates)if(!issue.forecast&&issue.datePrecision==='unknown'&&!issue.coverDate&&typeof issue.coverLabel==='string')Object.assign(issue,coverDate(issue.coverLabel));}
+ redatePlan(plan){let undated=0;for(const issue of plan.issueCandidates)if(!issue.forecast&&issue.datePrecision==='unknown'&&!issue.coverDate&&typeof issue.coverLabel==='string'){undated++;Object.assign(issue,coverDate(issue.coverLabel));}return undated;}
  redate(operation){
   const provenance=operation.plan.issueProvenance||operation.plan.source;
   for(const issue of childRecords(this.metadata,'issue',[operation.editionId])){
@@ -302,7 +319,7 @@ export class MagazineAddWorkflow{
   // Records that are there already (an earlier attempt, or a correction made since) are kept as they are.
   const missing=records.filter(record=>!this.metadata.get(record.kind,record.id));
   if(missing.length)this.metadata.insertBatch(missing,plan.issueProvenance||plan.source);
-  this.redate(operation);
+  if(missing.length!==records.length)this.redate(operation);
   operation.issuesInserted=true;operation.issueCount=records.length;this.save(id,operation);
  }
  // Monitoring starts once the folder is known and the first issues are stored: "new issues only" counts from them.
@@ -337,7 +354,7 @@ export class MagazineAddWorkflow{
   }
   if(!operation.late&&refresh&&plan.binding.provider==='pocketmags'&&plan.issueCandidates.length&&this.magazineMetadata.reviewInitialMapping&&!operation.initialReviewed){
    const mapping=this.mapping(operation);if(!mapping)throw fail('add_source_mapping_missing');
-   this.redatePlan(plan);this.redate(operation);await turn();
+   if(this.redatePlan(plan)||operation.earlier){this.redate(operation);await turn();}
    // The review is given the source the issues came from, which for a title found elsewhere is not the title's own source.
    if(!mapping.reviewedAt)await this.magazineMetadata.reviewInitialMapping({mappingId:mapping.id,issues:plan.issueCandidates,source:{provider:plan.binding.provider,record:plan.binding.sourceUrl,retrievedAt:(plan.issueProvenance||plan.source).retrievedAt},coverage:plan.coverage});
    operation.initialReviewed=true;this.save(id,operation);

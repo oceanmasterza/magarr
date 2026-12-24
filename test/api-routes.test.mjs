@@ -24,7 +24,7 @@ test('the route table is well formed',()=>{
 test('an address reports the methods of every entry that matches it, with HEAD wherever GET is',()=>{
  assert.deepEqual(allowedMethods('/api/v1/status'),['GET','HEAD']);
  assert.deepEqual(allowedMethods('/api/v1/publications'),['GET','HEAD','POST']);
- assert.deepEqual(allowedMethods('/api/v1/publications/the-magpi'),['GET','HEAD','PUT']);
+ assert.deepEqual(allowedMethods('/api/v1/publications/the-magpi'),['GET','HEAD','PUT','DELETE']);
  assert.deepEqual(allowedMethods('/api/v1/publications/the-magpi/overrides'),['PATCH']);
  assert.deepEqual(allowedMethods('/api/v1/session'),['GET','HEAD','POST','DELETE']);
  assert.deepEqual(allowedMethods('/api/v1/backups/secure'),['POST']);

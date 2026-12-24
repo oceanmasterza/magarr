@@ -46,6 +46,13 @@ node scripts/check-site-layout.mjs --live --screenshots
 - A server administrator must provide a permanent invitation. Verify the server, channel and expiry with the public `https://discord.com/api/v10/invites/{code}` endpoint, not just the landing page status. It cannot confirm member-only setup. For a renewed temporary invite change only `data-invite-code` and `data-expires` in `site/wiki/asking-for-help.html` and rerun the browser check. For a permanent invite update the expiry handling and check accordingly. Never substitute another project's invitation.
 - Libera.Chat uses `https://web.libera.chat/?channels=#magarr`. Confirm that the browser prefills `#magarr` without joining. Encoding `#` as `%23` did not prefill the channel in the public web client.
 
+## Pages
+
+- Every page in `site/` except `404.html` is listed in `site/sitemap.xml` and has a title, a description, a canonical address and Open Graph tags. `test/docs-links.test.mjs` fails when one is missing.
+- `site/404.html` is the page for an address that does not exist. `site/.htaccess` tells the web server to send it (`ErrorDocument 404 /404.html`). Its links start at the site root because it is served for any path. After the next publish, open an address that does not exist and confirm the Magarr page appears; this has not been checked on the live host.
+- The wiki pages under `site/wiki/` are the user guides. `docs/user-guide.md` repeats them for readers on GitHub. Each message on System → Status links to its own heading on `site/wiki/health-checks.html`; keep the `id` of each heading when editing that page.
+- The four `site/img/ui-*.png` screenshots show an older sidebar and need retaking from the current app with sample catalogue data.
+
 ## API reference
 
 `site/docs/api/` is the public reference for the HTTP API a Magarr install serves under `/api/v1`. The default address in the examples is `http://127.0.0.1:8786`. The machine-readable description is `site/docs/api/openapi.json`.

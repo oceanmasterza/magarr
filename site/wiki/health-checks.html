@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Health checks · Wiki · Magarr</title>
+  <meta name="description" content="What each message on System → Status means and how to fix it.">
+  <link rel="canonical" href="https://magarr.media/wiki/health-checks.html">
+  <meta property="og:title" content="Health checks · Wiki · Magarr">
+  <meta property="og:description" content="What each message on System → Status means and how to fix it.">
+  <meta property="og:url" content="https://magarr.media/wiki/health-checks.html">
+  <meta property="og:type" content="article">
+  <meta property="og:image" content="https://magarr.media/img/magarr-icon-96.png">
+  <meta property="og:image:alt" content="Magarr">
+  <link rel="icon" href="../img/magarr-icon-96.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;1,300;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/site.css?v=20261214">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="site-nav">
+    <div class="nav-inner">
+      <a class="brand" href="../index.html#home"><img src="../img/magarr-icon-96.png" alt="">magarr</a>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links">Menu</button>
+      <nav id="nav-links" class="nav-links" aria-label="Magarr">
+        <a href="../index.html#home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 3 12h3v8h5v-5h2v5h5v-8h3z"/></svg>Home</a>
+        <a href="../index.html#download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11l4-4 1.4 1.4L12 17.8 6.6 11.4 8 10l4 4V3zM5 19h14v2H5z"/></svg>Download</a>
+        <a href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l5 5v13H6zM14 3v6h6"/></svg>Wiki</a>
+        <a href="https://github.com/oceanmasterza/magarr"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.2-3.4-1.2-.4-1.1-1.1-1.4-1.1-1.4-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.4 1.1 3 .8.1-.6.4-1.1.6-1.3-2.2-.3-4.6-1.1-4.6-5a3.9 3.9 0 0 1 1-2.7 3.6 3.6 0 0 1 .1-2.6s.8-.3 2.8 1a9.6 9.6 0 0 1 5 0c2-1.3 2.8-1 2.8-1a3.6 3.6 0 0 1 .1 2.6 3.9 3.9 0 0 1 1 2.7c0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.9v2.8c0 .3.2.6.7.5A10 10 0 0 0 12 2z"/></svg>GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <main class="page" id="content">
+    <h1>Health checks</h1>
+    <p><a href="index.html">Wiki</a></p>
+    <p><strong>System → Status</strong> checks folders, free space, downloads, profiles and tasks. Indexers and download clients are tested on their own settings pages.</p>
+    <h2 id="root-folder-unavailable">A root folder is unavailable</h2>
+    <p>Magarr cannot open a library folder. Check that the drive is connected and that the folder still exists. A Windows Service cannot open a mapped drive (<code>X:\</code>) or a network path unless its account can reach it. Change the folder under <strong>Settings → Media Management</strong>.</p>
+    <h2 id="free-space">A folder is below the configured free-space reserve</h2>
+    <p>The drive has less free space than the reserve under <strong>Settings → Media Management</strong>. Imports stop until there is room. Free space on the drive or lower the reserve.</p>
+    <h2 id="download-folder-unavailable">The download folder is unavailable</h2>
+    <p>Magarr cannot open the download folder. Check that the drive is connected, then check the folder under <strong>Settings → Media Management</strong>.</p>
+    <h2 id="downloads-need-attention">Downloads need attention</h2>
+    <p>A download failed, or its file could not be matched to one issue. Open <strong>Activity → Queue</strong> and retry it, choose the issue, or mark it as failed to search for another release.</p>
+    <h2 id="download-client-restart">Download client changes need a restart</h2>
+    <p>A download client was added or changed. Restart Magarr to use it.</p>
+    <h2 id="damaged-records">Saved magazine records are damaged and hidden</h2>
+    <p>Magarr could not read some records in its database. They are left as they are and hidden. <a href="backup-restore.html">Restore a backup</a> taken before the damage.</p>
+    <h2 id="no-quality-profiles">No quality profiles are configured</h2>
+    <p>A magazine needs a quality profile before anything is downloaded for it. Add one under <strong>Settings → Profiles</strong>.</p>
+    <h2 id="pdf-inspector">The PDF inspector is not set up</h2>
+    <p>Magarr checks every PDF with Poppler's <code>pdfinfo</code> before it imports it. The Windows installer includes it. Run Magarr setup again, or enter the path to <code>pdfinfo</code> under <strong>Settings → General</strong>.</p>
+    <h2 id="task-failed">A task failed or was interrupted</h2>
+    <p>A scheduled task did not finish. Open <strong>System → Tasks</strong> and run it again. The reason is under <strong>System → Events</strong>.</p>
+  </main>
+  <footer class="footer">
+    <p>© 2026 Magarr. <a href="../privacy.html">Privacy</a></p>
+  </footer>
+  <script src="../js/site.js?v=20261214"></script>
+</body>
+</html>

@@ -5,7 +5,7 @@ Magarr is self-hosted. **There is no Magarr website account**, no emailed passwo
 ## What to do after install
 
 1. Start Magarr (Start Menu shortcut or Windows service).
-2. Open `http://127.0.0.1:8786` **on the same PC**.
+2. Open `http://127.0.0.1:8786` **on the same PC**. The published 0.1.0 beta listens on port 8787 instead.
 3. When the page says **Create your Magarr login**, invent any username and a password of at least 12 characters, then confirm the password.
 4. Remember that pair. Magarr stores it only under the install’s `runtime/` on that computer. It is **not** your Windows user password.
 
@@ -19,7 +19,7 @@ Use **Forgot password?** on the sign-in page. Magarr writes a one-time recovery 
 
 ## Advanced: API key (optional)
 
-Only for scripts or old unlock flows. Magarr creates a random key in:
+Only for scripts. Magarr creates a random key in:
 
 `{install}\runtime\api-token`
 

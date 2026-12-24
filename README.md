@@ -4,7 +4,7 @@
 
 # Magarr
 
-**Plugin preview** · [Set up Relay XDCC and Telegram](docs/plugins.md). These controls are in development. Check for **Settings → Plugins** in your build.
+Relay (IRC and XDCC) and Telegram downloads are built in and stay off until you enable them under **Settings → Plugins**. The published 0.1.0 beta predates them. [Set up Relay and Telegram](docs/plugins.md).
 
 Magarr is a magazine collection manager for Usenet and BitTorrent users. It monitors RSS feeds for new issues, sends releases to your download client and organizes PDF, EPUB and CBZ files in your library.
 
@@ -15,7 +15,7 @@ Imports are verified copies. Magarr never moves or deletes the original download
 ## Getting Started
 
 1. Download the [Windows x64 beta](https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-windows-beta). The installer is **unsigned**. [Verify the SHA-256](https://magarr.media/wiki/installation.html) before running it. Windows SmartScreen may display a warning.
-2. Start Magarr, open `http://127.0.0.1:8786` on the same computer and [create a local login](https://magarr.media/wiki/first-login.html). No website account is needed.
+2. Start Magarr, open `http://127.0.0.1:8787` on the same computer and [create a local login](https://magarr.media/wiki/first-login.html). No website account is needed. The published 0.1.0 beta listens on port 8787; installers built from current source listen on port 8786.
 3. Add your magazines or enable the optional list under **Settings → Import Lists**. The [public catalogue](https://magarr.media/catalogue/mainstream-v1.json) contains metadata, not magazine files.
 
 Windows is the primary supported platform. The [Linux x64 tarball](https://github.com/oceanmasterza/magarr/releases/tag/v0.1.0-linux-experimental) is an [experimental manual install](docs/linux-installer.md). The `.deb` is not supported. [Docker Compose](docs/docker-installer.md) builds locally. [NAS archives](docs/nas-installer.md) are experimental, not verified Package Center or App Center packages.
@@ -24,7 +24,7 @@ Windows is the primary supported platform. The [Linux x64 tarball](https://githu
 
 ## Support
 
-- [Wiki](https://magarr.media/wiki/) and [FAQ](https://magarr.media/wiki/faq.html) — installation, library management and troubleshooting.
+- [Wiki](https://magarr.media/wiki/) and [FAQ](https://magarr.media/wiki/faq.html) — installation, library management and troubleshooting. The same guides are in [docs/user-guide.md](docs/user-guide.md).
 - [Forums](https://github.com/oceanmasterza/magarr/discussions) — search answers or post a setup question.
 - [Discord](https://magarr.media/wiki/asking-for-help.html#discord) — find the current Magarr invitation and setup help.
 - [IRC](https://web.libera.chat/?channels=#magarr) — `#magarr` on Libera.Chat.
@@ -42,9 +42,9 @@ Before [asking for help](https://magarr.media/wiki/asking-for-help.html), remove
 
 ## Contributing
 
-See the [contribution guide](CONTRIBUTING.md) for development setup, [website notes](docs/website.md) for public pages and the [release checklist](docs/beta-checklist.md) for outstanding work. Run `npm ci --ignore-scripts` and `npm test` with Node.js 24.14 or later.
+See the [contribution guide](CONTRIBUTING.md) for development setup, [website notes](docs/website.md) for public pages, the [release checklist](docs/beta-checklist.md) for outstanding work and the [changelog](CHANGELOG.md) for what changed. Run `npm ci --ignore-scripts` and `npm test` with Node.js 24.14 or later.
 
-Magarr is licensed under [GPL-3.0-only](LICENSE). The magazine title database, which stays on the Magarr server, is a separate work under [MITNC-1.0](licenses/MITNC-1.0-title-database.txt). It uses [Sonarr’s](https://github.com/Sonarr/Sonarr) Newznab parser. See the [upstream source manifest](assessment/upstream-manifest.json) for source revisions and attribution.
+Magarr is licensed under [GPL-3.0-only](LICENSE) and uses [Sonarr’s](https://github.com/Sonarr/Sonarr) Newznab parser. See the [upstream source manifest](assessment/upstream-manifest.json) for source revisions and attribution, and the [third-party notices](THIRD-PARTY-NOTICES.txt). The magazine title database is a separate work under [MITNC-1.0](licenses/MITNC-1.0-title-database.txt). It stays on the Magarr server and is not part of any installer.
 
 <details>
 <summary>Library identification, development and pilot reference</summary>
@@ -85,6 +85,8 @@ On **Magazines → Files**, **Refresh & Scan** lists the folder. **Identify untr
 - [Linux path smoke evidence](docs/linux-path.md)
 - [Website](docs/website.md)
 - [Telegram channels, web settings and download controls](docs/telegram.md)
+- [Magarr metadata server](docs/metadata-server.md)
+- [Title catalogue scripts](docs/catalogue-scripts.md)
 - [Pilot catalogue](data/pilot-catalogue.json)
 - [Pinned upstream source manifest](assessment/upstream-manifest.json)
 

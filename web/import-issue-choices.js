@@ -69,7 +69,7 @@ export function matchingImportIssues(name, {issues = [], editions = [], publicat
     choices.push({
       id: issue.id,
       publicationId: publication.id,
-      label: [publication.document?.title || 'Unknown publication', edition.document?.label || 'Unknown edition', issue.document?.coverLabel || issue.id].join(' · ')
+      label: [publication.document?.title || 'Unknown magazine', edition.document?.label || 'Unknown edition', issue.document?.coverLabel || issue.id].join(' · ')
     });
   }
   choices.sort((a, b) => a.label.localeCompare(b.label, 'en', {numeric: true, sensitivity: 'base'}));

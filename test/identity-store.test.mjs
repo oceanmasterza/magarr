@@ -34,7 +34,7 @@ test('ambiguous aliases do not change title or silently insert ISSNs',()=>{
   db.review(doc);db.review({...doc,title:'Regional Review',issns:['1047-5141']});
   const r=db.suggest(result('Fine Arts Journal'),{text:'',vision:{}});
   assert.equal(r.publicationTitle,'Fine Arts Journal');assert.deepEqual(r.issns,[]);
-  assert.ok(r.warnings.some(s=>s.includes('multiple publications')));
+  assert.ok(r.warnings.some(s=>s.includes('Several magazines match')));
  }finally{db.close();}
 });
 test('evidence may retrieve a record but never writes a new identity',()=>{

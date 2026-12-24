@@ -2,7 +2,7 @@
 
 Search results for regular torrent PDF magazines offer **Download for inspection**. Its separate confirmation explains permanent seeding and the absence of library import. This lets a user examine a magazine whose catalogue metadata is incomplete, without falsely labelling it an automatic match.
 
-The authenticated `POST /api/v1/grab-inspection` requires `resultId` and `confirmed:true`. It accepts only current torrent search results for recognised regular magazine publications, with eligible PDF quality, no VIP restriction and no pack/special/video classification. Torrent metadata must contain exactly one PDF within the profile size limits. Submission intent and inspection-only intent are durable before the client call. Existing torrent identities are retained without resubmission.
+The authenticated `POST /api/v1/grab-inspection` requires `resultId` and `confirmed:true`. It accepts only current torrent search results for recognized regular magazine publications, with eligible PDF quality, no VIP restriction and no pack/special/video classification. Torrent metadata must contain exactly one PDF within the profile size limits. Submission intent and inspection-only intent are durable before the client call. Existing torrent identities are retained without resubmission.
 
 After completion, the worker validates the PDF, records its hash/page count and transitions to `awaiting-review`. It never resolves a catalogue identity or creates a library copy for this mode. Downloads and notifications display that state. Use the existing Manual import workflow only after inspecting the file and verifying catalogue metadata. Original files and all torrents are retained indefinitely.
 

@@ -84,8 +84,8 @@ This checks glibc and package differences. It is not a supported install path. I
 ## Still open
 
 - End-to-end search/import against a live Newznab on Linux (owner-supplied indexer credentials)
-- A Docker Hub image. A local compose install that was started in a container is in [docker-installer.md](docker-installer.md).
-- A supported `.deb` package
+- No Docker Hub image. A local compose install that was started in a container is in [docker-installer.md](docker-installer.md).
+- No supported `.deb` package
 - Fly or Render beyond the smoke (owner login, then proxy trust in `settings.json`)
 
 The Linux x64 tarball install is deployable. Windows remains the primary supported desktop path. Artifacts: GitHub release `v0.1.0-linux-experimental`.

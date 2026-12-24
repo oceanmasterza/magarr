@@ -54,7 +54,7 @@ export class MetadataReconciliation{
    if(typeof first(m.issue)==='string')patch.number=first(m.issue).slice(0,1000);
    // Archive date/upload date does not establish the publisher's release date.
    if(!Object.keys(patch).length)throw fail(422,'metadata_provider_no_fields');
-   return {...this.preview({kind,id,expectedRevision,patch,provenance:{provider:'Internet Archive (unverified item metadata)',record:'https://archive.org/details/'+identifier,retrievedAt:new Date(this.clock()).toISOString()}}),warning:'Verify publication, edition and issue identity. Archive dates are not imported as release dates.'};
+   return {...this.preview({kind,id,expectedRevision,patch,provenance:{provider:'Internet Archive (unverified item metadata)',record:'https://archive.org/details/'+identifier,retrievedAt:new Date(this.clock()).toISOString()}}),warning:'Check the magazine, edition and issue. Archive dates are not used as release dates.'};
   }catch(error){if(error.status)throw error;throw fail(502,'metadata_provider_invalid');}finally{this.archiveBusy=false;}
  }
 }

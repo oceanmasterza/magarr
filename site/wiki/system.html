@@ -4,6 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>System · Wiki · Magarr</title>
+  <meta name="description" content="Status, Tasks, Backup, Updates and Events under System in Magarr.">
+  <link rel="canonical" href="https://magarr.media/wiki/system.html">
+  <meta property="og:title" content="System · Wiki · Magarr">
+  <meta property="og:description" content="Status, Tasks, Backup, Updates and Events under System in Magarr.">
+  <meta property="og:url" content="https://magarr.media/wiki/system.html">
+  <meta property="og:type" content="article">
+  <meta property="og:image" content="https://magarr.media/img/magarr-icon-96.png">
+  <meta property="og:image:alt" content="Magarr">
   <link rel="icon" href="../img/magarr-icon-96.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -27,14 +35,14 @@
   <main class="page" id="content">
     <h1>System</h1>
     <p><a href="index.html">Wiki</a></p>
-    <p>The web UI listens on port <code>8786</code>. The Windows Service name is <code>Magarr</code>. An install stops and deletes an existing Magarr service, then creates that same service again. There is one service and one port.</p>
-    <p>System has Status, Tasks, Backups, Updates, and Logs.</p>
+    <p>The web UI listens on port <code>8786</code>. The Windows Service name is <code>Magarr</code>. Setup upgrades an existing installation and keeps the same service and port. There is one service and one port.</p>
+    <p>System has Status, Tasks, Backup, Updates and Events.</p>
     <ul>
-      <li><strong>Status</strong> shows the running version, torrent retention, and that imports are copies.</li>
+      <li><strong>Status</strong> shows the running version, torrent retention, that imports are copies, and the <a href="health-checks.html">health checks</a>.</li>
       <li><strong>Tasks</strong> lists scheduled work.</li>
-      <li><strong>Backups</strong> writes local database snapshots. Those snapshots leave out credentials, configuration, and media. Back up before you replace an install.</li>
-      <li><strong>Updates</strong> is the update page for this install.</li>
-      <li><strong>Logs</strong> are lifecycle and API diagnostics. Request bodies, credentials, URLs, and provider responses are not logged. Download detail is under Activity → History.</li>
+      <li><strong>Backup</strong> saves database snapshots and encrypted backups. Only an encrypted backup holds settings and passwords. See <a href="backup-restore.html">Backup and restore</a>.</li>
+      <li><strong>Updates</strong> links to the newest release. Magarr does not install updates by itself. See <a href="updating.html">Updating and uninstalling</a>.</li>
+      <li><strong>Events</strong> lists starts, stops and failed requests. Request bodies, credentials, URLs, and provider responses are not logged. The log files are listed under <a href="troubleshooting.html#logs">Troubleshooting</a>. Download detail is under Activity → History.</li>
     </ul>
     <p>The API key stays in the install folder. Do not publish it. First-run sign-in is on the <a href="first-login.html">First login</a> page.</p>
   </main>

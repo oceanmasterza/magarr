@@ -142,13 +142,13 @@ export class IdentityStore{
   const change=!same&&!conflict&&!best.related&&(!key.startsWith(identityKey(best.r.title))||best.printed||best.r.source==='reviewed')&&(!identityKey(best.r.title).startsWith(key)||!alreadyNamed||best.logo||best.r.source==='reviewed')&&(alternate||best.printed&&(best.masthead||best.recurring||best.imprintMatch||best.r.source==='reviewed')||best.recurring&&best.masthead||best.r.source==='reviewed'&&best.exact||best.imprintMatch);
   if(change){title=best.r.title;warnings.push('Identity evidence suggests a different title. Check the masthead and edition.');}
   if(!change&&!conflict&&!direct.length&&!byId.length&&!imprint&&seriesKey.length>=7&&seriesKey!==key&&topKey.startsWith(seriesKey)&&words(series).split(' ').length>=2){
-   title=series;warnings.push('The cover leads with a series name. Check the publication and issue title.');
+   title=series;warnings.push('The cover leads with a series name. Check the magazine and issue title.');
   }
-  if(conflict)warnings.push('Similar matches for multiple publications. Review the identity.');
+  if(conflict)warnings.push('Several magazines match. Review the suggestion.');
   const selected=scored.filter(s=>s.exact||s.related||s.printed||change&&identityKey(s.r.title)===identityKey(title));
   const refs=selected.slice(0,10).map(({r})=>r);
   const candidatesIds=uniq(refs.flatMap(r=>r.issns));
-  if(candidatesIds.some(id=>!local.includes(id)))warnings.push('Reference ISSNs are suggestions. Check publication, market and medium.');
+  if(candidatesIds.some(id=>!local.includes(id)))warnings.push('Reference ISSNs are suggestions. Check the magazine, market and medium.');
   if(refs.length)evidence.push('Identity records: '+uniq(refs.map(r=>r.title+' ('+r.source+')')).join(', '));
   return {...proposal,publicationTitle:title,references:refs,referenceIssns:candidatesIds,warnings,evidence};
  }

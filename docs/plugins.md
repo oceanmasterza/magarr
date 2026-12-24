@@ -1,6 +1,6 @@
 # Relay XDCC and Telegram plugins
 
-This guide covers the plugin preview. If **Settings → Plugins** is missing, your build predates these controls. Check [Magarr releases](https://github.com/oceanmasterza/magarr/releases) for availability.
+Relay (IRC and XDCC) and Telegram downloads are built into Magarr. If **Settings → Plugins** is missing, your build predates them. Check [Magarr releases](https://github.com/oceanmasterza/magarr/releases) for a newer one.
 
 Both plugins start off, including on the first upgrade to a build with these controls. Enable either or both in **Settings → Plugins**. Each selection is saved immediately. **Enabled** allows Magarr to run the plugin. Use **Configure** to finish connecting it.
 

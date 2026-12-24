@@ -8,7 +8,7 @@ const help={
  'client-job-missing':['Download not found in the client','Check the existing client job. Retry reconciliation after restoring its visibility; Magarr will not resubmit it.'],
  'client-needs-attention':['qBittorrent needs attention','Inspect the torrent in qBittorrent and restore access to its files. Keep the torrent and original files.'],
  'payload-requires-review':['Downloaded contents need review','Use Manual import to map individual PDFs. Automatic import expects one complete PDF.'],
- 'catalogue-record-missing':['Catalogue record is missing','Restore the issue and its parent edition/publication, then retry reconciliation.'],
+ 'catalogue-record-missing':['Catalogue record is missing','Restore the issue, its edition and its magazine, then retry.'],
  'source-size-mismatch':['Source file size does not match','Check completion and file integrity in the client before retrying.'],
  'storage-outside-download-root':['Download folder does not match configuration','Check the configured source mapping and download root, then retry reconciliation.'],
  'ambiguous-client-job':['Several client jobs match','Inspect the client history to resolve the job identity. Magarr will not choose or remove a job automatically.'],

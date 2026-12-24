@@ -120,7 +120,7 @@ function identityPanel(api,el){
    }
   }catch{note.textContent='The identity database is unavailable.';}finally{find.disabled=false;}
  };
- const findRow=el('div');findRow.className='path-row';findRow.append(q,find);panel.append(summary,el('p','Search the magazines Magarr can recognise from a cover. A blank search lists the ones you confirmed.'),findRow,note,identityEditor(api,el,'',()=>{q.value='';draw();}),items);
+ const findRow=el('div');findRow.className='path-row';findRow.append(q,find);panel.append(summary,el('p','Search the magazines Magarr can recognize from a cover. A blank search lists the ones you confirmed.'),findRow,note,identityEditor(api,el,'',()=>{q.value='';draw();}),items);
  panel.ontoggle=()=>{if(panel.open)draw();};find.onclick=draw;
  return panel;
 }

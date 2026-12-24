@@ -1,6 +1,10 @@
 {
   "name": "magarr",
   "version": "0.1.0",
+  "description": "Magazine collection manager for Usenet and BitTorrent users",
+  "homepage": "https://magarr.media/",
+  "repository": {"type": "git", "url": "git+https://github.com/oceanmasterza/magarr.git"},
+  "bugs": {"url": "https://github.com/oceanmasterza/magarr/issues"},
   "private": true,
   "type": "module",
   "scripts": {

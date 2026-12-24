@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Importing magazines you already have · Wiki · Magarr</title>
+  <meta name="description" content="Copy a folder of magazine files into your Magarr library, or register files that are already in it.">
+  <link rel="canonical" href="https://magarr.media/wiki/library-import.html">
+  <meta property="og:title" content="Importing magazines you already have · Wiki · Magarr">
+  <meta property="og:description" content="Copy a folder of magazine files into your Magarr library, or register files that are already in it.">
+  <meta property="og:url" content="https://magarr.media/wiki/library-import.html">
+  <meta property="og:type" content="article">
+  <meta property="og:image" content="https://magarr.media/img/magarr-icon-96.png">
+  <meta property="og:image:alt" content="Magarr">
+  <link rel="icon" href="../img/magarr-icon-96.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;1,300;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/site.css?v=20261214">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="site-nav">
+    <div class="nav-inner">
+      <a class="brand" href="../index.html#home"><img src="../img/magarr-icon-96.png" alt="">magarr</a>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links">Menu</button>
+      <nav id="nav-links" class="nav-links" aria-label="Magarr">
+        <a href="../index.html#home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 3 12h3v8h5v-5h2v5h5v-8h3z"/></svg>Home</a>
+        <a href="../index.html#download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11l4-4 1.4 1.4L12 17.8 6.6 11.4 8 10l4 4V3zM5 19h14v2H5z"/></svg>Download</a>
+        <a href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l5 5v13H6zM14 3v6h6"/></svg>Wiki</a>
+        <a href="https://github.com/oceanmasterza/magarr"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.2-3.4-1.2-.4-1.1-1.1-1.4-1.1-1.4-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.4 1.1 3 .8.1-.6.4-1.1.6-1.3-2.2-.3-4.6-1.1-4.6-5a3.9 3.9 0 0 1 1-2.7 3.6 3.6 0 0 1 .1-2.6s.8-.3 2.8 1a9.6 9.6 0 0 1 5 0c2-1.3 2.8-1 2.8-1a3.6 3.6 0 0 1 .1 2.6 3.9 3.9 0 0 1 1 2.7c0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.9v2.8c0 .3.2.6.7.5A10 10 0 0 0 12 2z"/></svg>GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <main class="page" id="content">
+    <h1>Importing magazines you already have</h1>
+    <p><a href="index.html">Wiki</a></p>
+    <p>An import is a verified copy. The file you import from stays where it is, and a torrent keeps seeding.</p>
+    <h2 id="folder">Import a folder</h2>
+    <ol>
+    <li>Open <strong>Magazines → Library Import</strong>.</li>
+    <li>Under <strong>Bulk import</strong>, choose the folder to import from in the folder window, then choose <strong>Scan this folder</strong>. Magarr lists the PDF, EPUB, CBZ and CBR files in that folder and its subfolders.</li>
+    <li>Check the magazine and issue chosen for each file. Search for another match, enter a new issue, or choose <strong>Skip this file</strong>.</li>
+    <li>Tick <strong>I checked the magazine and issue chosen for each file</strong> and choose <strong>Import selected</strong>.</li>
+    </ol>
+    <p>A magazine that is not in your library yet is looked up by name on the Magarr server. A file whose content was imported before is matched to the same issue again.</p>
+    <h2 id="cover-reading">Cover reading</h2>
+    <p>When a file name is not enough, Magarr can read the front page of a PDF. Open <strong>Cover reading</strong> on the Library Import page to switch it on. Only an image of the front page is sent to the Magarr server. The file and your library stay on your computer. A suggestion needs your review before the file is imported.</p>
+    <h2 id="in-place">Files already in the library folder</h2>
+    <p>For PDFs that are already inside a root folder, open <strong>Magazines → Files</strong>, choose <strong>Refresh &amp; Scan</strong>, then <strong>Identify untracked files</strong>. A confident match is registered where it is. The file is not moved or copied. A match based on the file name alone waits for your review. The rules are in <a href="https://github.com/oceanmasterza/magarr/blob/main/docs/identify-library-files.md">Identifying PDFs you already have</a>.</p>
+  </main>
+  <footer class="footer">
+    <p>© 2026 Magarr. <a href="../privacy.html">Privacy</a></p>
+  </footer>
+  <script src="../js/site.js?v=20261214"></script>
+</body>
+</html>

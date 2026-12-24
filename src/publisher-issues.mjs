@@ -10,11 +10,16 @@ const fail=(code,status=502)=>Object.assign(Error(code),{code,status});
 const months='January February March April May June July August September October November December'.split(' ');
 export const magazineProviders=[{id:'national-geographic-overdrive',label:'National Geographic — OverDrive library listing (review only)',url:nationalGeographicArchiveUrl,available:true,archiveKinds:['regular']},{id:'economist-fujisan',label:'The Economist — Fujisan retailer (review only)',url:FUJISAN_ECONOMIST_URL,available:true,archiveKinds:['regular']},{id:'pocketmags',label:'Pocketmags',url:'',available:true,archiveKinds:['regular','special']},{id:'new-scientist',label:'New Scientist',url:'https://www.newscientist.com/issue/',available:true,archiveKinds:['regular']},{id:'national-geographic',label:'National Geographic',url:'https://www.nationalgeographic.com/magazine',available:true},{id:'history-extra',label:'HistoryExtra (formerly BBC History)',url:historyExtraUrl,available:true,archiveKinds:['regular']},{id:'economist-newsstand',label:'The Economist — Newsstand retailer (review only)',url:economistNewsstandUrl,available:true,archiveKinds:['regular']}];
 const plain=s=>s.replace(/<[^>]*>/g,' ').replace(/&nbsp;|&#160;/g,' ').replace(/\s+/g,' ').trim();
-export function coverDate(label){
- const m=/^(?:(\d{1,2}) )?([A-Za-z]+) (\d{4})$/.exec(label),month=m&&months.findIndex(v=>v.toLowerCase()===m[2].toLowerCase());
- if(!m||month<0)return {coverDate:null,datePrecision:'unknown'};
- const date=m[3]+'-'+String(month+1).padStart(2,'0')+(m[1]?'-'+m[1].padStart(2,'0'):'');
- if(m[1]&&(!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date))return {coverDate:null,datePrecision:'unknown'};
+// A cover label as a date: "March 2026", "14 March 2026", "Mar 2026", "Sept. 2026" and a retailer's "Feb-26".
+// A two-digit year is this century unless that is more than two years ahead.
+export function coverDate(label,now=Date.now()){
+ const none={coverDate:null,datePrecision:'unknown'},text=typeof label==='string'?label.trim():'';
+ const m=/^(?:(\d{1,2}) )?([A-Za-z]{3,9})\.?(?: (\d{4})|[ -](\d{2}))$/.exec(text);if(!m||(m[1]&&!m[3]))return none;
+ const word=m[2].toLowerCase(),month=months.findIndex(v=>v.toLowerCase()===word||(word.length<v.length&&(word===v.slice(0,3).toLowerCase()||(word==='sept'&&v==='September'))));
+ if(month<0)return none;
+ let year=m[3];if(!year){const limit=new Date(now).getUTCFullYear()+2,short=2000+Number(m[4]);year=String(short>limit?short-100:short);}
+ const date=year+'-'+String(month+1).padStart(2,'0')+(m[1]?'-'+m[1].padStart(2,'0'):'');
+ if(m[1]&&(!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date))return none;
  return {coverDate:date,datePrecision:m[1]?'day':'month'};
 }
 export function validatePublisherUrl(provider,value){

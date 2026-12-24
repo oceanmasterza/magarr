@@ -170,6 +170,7 @@ test('API page lists install routes that the application implements', async () =
     if (patterns.some(pattern => pattern.test(sample(route)))) return true;
     if (route.startsWith('/api/v1/covers/')) return api.includes("'/api/v1/covers/'");
     if (route.startsWith('/api/v1/blocklist/')) return api.includes("'/api/v1/blocklist/'");
+    if (route.startsWith('/api/v1/magazine-add/bulk/')) return api.includes("'/api/v1/magazine-add/bulk/'");
     if (route.startsWith('/api/v1/opds/files/')) return api.includes("'/api/v1/opds/files/'");
     if (route.startsWith('/api/v1/backups/{')) return api.includes("'/api/v1/backups/secure-backup-'");
     if (route.startsWith('/api/v1/metadata-reconciliation/')) {

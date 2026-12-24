@@ -10117,8 +10117,8 @@
         "summary": "Retries a failed add-magazine draft.",
         "operationId": "post_api_v1_magazine_add_retry",
         "responses": {
-          "200": {
-            "description": "Success.",
+          "202": {
+            "description": "Accepted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10170,6 +10170,163 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/magazine-add/draft": {
+      "get": {
+        "tags": [
+          "Add magazine"
+        ],
+        "summary": "Returns a prepared add-magazine draft, with any details that arrived since it was prepared.",
+        "operationId": "get_api_v1_magazine_add_draft",
+        "parameters": [
+          {
+            "name": "draftId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Draft id."
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Set to 1 to hold the request until the draft changes or a short time has passed."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Response body."
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/magazine-add/bulk": {
+      "post": {
+        "tags": [
+          "Add magazine"
+        ],
+        "summary": "Accepts a list of magazine titles to add in the background.",
+        "operationId": "post_api_v1_magazine_add_bulk",
+        "responses": {
+          "202": {
+            "description": "Accepted. The body holds the batch id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Response body."
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "example": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/magazine-add/bulk/{batchId}": {
+      "get": {
+        "tags": [
+          "Add magazine"
+        ],
+        "summary": "Returns the progress of a list of magazines being added, with a result for each title.",
+        "operationId": "get_api_v1_magazine_add_bulk_batchId",
+        "parameters": [
+          {
+            "name": "batchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Batch id."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Response body."
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ]
       }
     },
     "/api/v1/magazine-add/cover": {

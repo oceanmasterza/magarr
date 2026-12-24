@@ -66,3 +66,17 @@ test('Search review says so when no indexer is set up and never queues by itself
  assert.match(ui.controls.review.textContent,/No indexer is set up yet \(Settings → Indexers\)/);
  assert.deepEqual(routes,['ui-settings']);
 }));
+test('Wanted lists released issues only, newest cover date first, and sorts the date column by date',()=>harness(async options=>{
+ const ui=renderWantedIssues(new Node('div'),async()=>({queued:[],skipped:[]}),{...options,dateSettings:{date:'iso'},items:[issue('may',{coverLabel:'May 2026',coverDate:'2026-05'}),issue('future',{coverLabel:'March 2027',coverDate:'2027-03',released:false}),issue('dec',{coverLabel:'5 December 2026',coverDate:'2026-12-05',released:true}),issue('undated',{coverLabel:'Summer special',coverDate:null}),issue('oct',{coverLabel:'October 2026',coverDate:'2026-10'})]});
+ const ids=()=>ui.table.tBodies[0].rows.map(row=>row.dataset.issueId);
+ assert.deepEqual(ids(),['issue-dec','issue-oct','issue-may','issue-undated']);
+ assert.equal(ui.table.tBodies[0].rows[0].cells[5].textContent,'2026-12-05');
+ const header=ui.table.tHead.rows[0].cells[5];assert.match(header.textContent,/^Cover date/);
+ header.children[0].onclick();assert.deepEqual(ids(),['issue-undated','issue-may','issue-oct','issue-dec']);
+ header.children[0].onclick();assert.deepEqual(ids(),['issue-dec','issue-oct','issue-may','issue-undated']);
+ assert.equal(ui.controls.selection.textContent,'');ui.controls.selectPage.onclick();assert.equal(ui.controls.selection.textContent,'4 issues selected');
+}));
+test('Wanted puts its buttons in the page toolbar when one is given and says one line when nothing is missing',()=>harness(async options=>{
+ const toolbar=new Node('div'),ui=renderWantedIssues(new Node('div'),async()=>({}),{...options,toolbarHost:toolbar,items:[issue(1,{status:'available'})],onUnmonitorSelected:async()=>({}),onManualImport:()=>{}});
+ assert.match(toolbar.textContent,/Search Selected.*Search All.*Unmonitor Selected.*Manual Import/);assert.doesNotMatch(ui.panel.textContent,/Search Selected/);assert.match(ui.panel.textContent,/No missing issues/);
+}));

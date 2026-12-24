@@ -159,7 +159,7 @@ test('poster select toggles a tile without activating it', () => {
   assert.equal(pressed(magazine), true);
   assert.equal(button.classList.contains('is-selected'), true);
   assert.equal(ui.bar.hidden, false);
-  assert.equal(ui.bar.querySelector('span').textContent, '1 selected');
+  assert.equal(ui.bar.querySelector('span').textContent, '1 magazine selected');
   assert.deepEqual(ui.selectedIds(), ['a']);
 
   fire(button, 'click');
@@ -177,7 +177,7 @@ test('shift-click selects the inclusive range between posters', () => {
   assert.equal(ranged.stopped, true);
   assert.deepEqual(tiles.map(pressed), [true, true, true, false]);
   assert.deepEqual(ui.selectedIds(), ['a', 'b', 'c']);
-  assert.equal(ui.bar.querySelector('span').textContent, '3 selected');
+  assert.equal(ui.bar.querySelector('span').textContent, '3 magazines selected');
 
   fire(selectButton(tiles[3]), 'click');
   fire(selectButton(tiles[1]), 'click', {shiftKey: true});
@@ -195,7 +195,7 @@ test('edit reports selected publication ids and skips tiles without ids', () => 
   fire(selectButton(tiles[2]), 'click', {shiftKey: true});
   assert.equal(pressed(tiles[1]), true);
   assert.deepEqual(ui.selectedIds(), ['a', 'c']);
-  assert.equal(ui.bar.querySelector('span').textContent, '2 selected');
+  assert.equal(ui.bar.querySelector('span').textContent, '2 magazines selected');
   fire(ui.bar.querySelector('button'), 'click');
   assert.equal(ui.bar.querySelector('button').textContent, 'Edit');
   assert.deepEqual(edited, [['a', 'c']]);
@@ -211,7 +211,7 @@ test('escape on the grid clears the selection', () => {
   assert.equal(tiles[0].querySelector(':scope>button.poster-select').classList.contains('is-selected'), false);
   assert.deepEqual(ui.selectedIds(), []);
   assert.equal(ui.bar.hidden, true);
-  assert.equal(ui.bar.querySelector('span').textContent, '0 selected');
+  assert.equal(ui.bar.querySelector('span').textContent, '0 magazines selected');
   assert.deepEqual(edited, []);
   fire(selectButton(tiles[1]), 'click', {shiftKey: true});
   assert.deepEqual(ui.selectedIds(), ['b']);
@@ -240,7 +240,7 @@ test('refresh rebinds tiles and keeps selection for ids that remain', () => {
   ui.refresh();
   assert.equal(redrawn[0].querySelectorAll(':scope>button.poster-select').length, 1);
   assert.equal(ui.bar.hidden, false);
-  assert.equal(ui.bar.querySelector('span').textContent, '2 selected');
+  assert.equal(ui.bar.querySelector('span').textContent, '2 magazines selected');
 
   const event = fire(selectButton(redrawn[1]), 'click');
   assert.equal(event.stopped, true);

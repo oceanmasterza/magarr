@@ -1,6 +1,6 @@
 // Poster multi-select for the magazine grid. Tile clicks stay with the page;
 // this module only owns the select control, the selection bar, and rebinding.
-export function bindPosterSelect(grid, {onEdit, document} = {}) {
+export function bindPosterSelect(grid, {onEdit, onDelete, document} = {}) {
   const doc = document ?? globalThis.document;
   const chosen = new Set();
   let anchorTile = null;
@@ -14,10 +14,26 @@ export function bindPosterSelect(grid, {onEdit, document} = {}) {
   edit.textContent = 'Edit';
   const clearButton = doc.createElement('button');
   clearButton.type = 'button';
-  clearButton.textContent = 'Clear selection';
+  clearButton.textContent = 'Unselect All';
   clearButton.addEventListener('click', clear);
+  const remove = doc.createElement('button');
+  remove.type = 'button';
+  remove.textContent = 'Delete';
+  remove.classList.add('danger');
+  remove.addEventListener('click', () => {
+    if (typeof onDelete === 'function') onDelete(selectedIds());
+  });
+  const all = doc.createElement('button');
+  all.type = 'button';
+  all.textContent = 'Select All';
+  all.addEventListener('click', () => {
+    for (const tile of tiles()) paint(tile, true);
+    updateBar();
+  });
   count.setAttribute('aria-live', 'polite');
-  bar.append(count, edit, clearButton);
+  bar.append(count, edit);
+  if (typeof onDelete === 'function') bar.append(remove);
+  bar.append(all, clearButton);
   bar.hidden = true;
 
   const tiles = () => [...grid.querySelectorAll('.publication-tile')];
@@ -70,8 +86,9 @@ export function bindPosterSelect(grid, {onEdit, document} = {}) {
 
   function updateBar() {
     const ids = selectedIds();
-    count.textContent = ids.length + ' selected';
-    bar.hidden = ids.length === 0;
+    count.textContent = ids.length + (ids.length === 1 ? ' magazine selected' : ' magazines selected');
+    edit.disabled = remove.disabled = ids.length === 0;
+    bar.hidden = ids.length === 0 && !grid.dataset?.selecting;
   }
 
   function currentAnchor() {
@@ -125,5 +142,5 @@ export function bindPosterSelect(grid, {onEdit, document} = {}) {
     if (typeof onEdit === 'function') onEdit(selectedIds());
   });
   refresh();
-  return {bar, selectedIds, refresh};
+  return {bar, selectedIds, refresh, clear};
 }

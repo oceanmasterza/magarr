@@ -30,7 +30,7 @@ export function yearGroupExpanded(year,years,settings={}){
 
 export function libraryViewPreferences(storage){
  let saved={};try{saved=JSON.parse(storage.getItem('magarr-library-view')||'{}')||{};}catch{}
- return {mode:['Posters','Table'].includes(saved.mode)?saved.mode:'Posters',sort:['Title','Issue count'].includes(saved.sort)?saved.sort:'Title',descending:saved.descending===true,tagId:typeof saved.tagId==='string'&&saved.tagId.length<=128?saved.tagId:''};
+ return {mode:['Posters','Table'].includes(saved.mode)?saved.mode:'Posters',sort:['Title','Publisher','Issue count','Missing','Latest Issue','Next Issue','Size on Disk'].includes(saved.sort)?saved.sort:'Title',descending:saved.descending===true,tagId:typeof saved.tagId==='string'&&saved.tagId.length<=128?saved.tagId:'',filter:['all','monitored','unmonitored','missing'].includes(saved.filter)?saved.filter:'all',size:['Small','Medium','Large'].includes(saved.size)?saved.size:'Medium'};
 }
 export function saveLibraryViewPreferences(storage,value){
  const normalized=libraryViewPreferences({getItem:()=>JSON.stringify(value)});try{storage.setItem('magarr-library-view',JSON.stringify(normalized));}catch{}return normalized;

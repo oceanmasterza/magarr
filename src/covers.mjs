@@ -1,8 +1,8 @@
 import {inspectZip,validateArchiveImage} from './document-inspection.mjs';
 import {inspectRar} from './rar-inspection.mjs';
-import {mkdir,readFile,rename,rm,writeFile} from 'node:fs/promises';
+import {mkdir,readdir,readFile,rename,rm,writeFile} from 'node:fs/promises';
 import {execFile} from 'node:child_process';
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {promisify} from 'node:util';
 import path from 'node:path';
 import {SourceCovers,sourceCoverUrl} from './source-covers.mjs';
@@ -54,6 +54,13 @@ export class Covers{
   const file=this.importedFile(publicationId);
   const own=file&&await this.fileCover(file).catch(()=>null);
   return own||this.sourceForPublication(publicationId);
+ }
+ // The magazines that have a cover to ask for: an imported file, a cover remembered from the source, or a source that
+ // supplies one. Nothing is rendered or fetched, so a page can leave the others on their placeholder without a request.
+ async known(){
+  const stored=new Set(await readdir(path.join(this.root,'runtime','covers')).catch(()=>[]));
+  const mapped=new Set((this.magazineMetadata?.status?.().mappings||[]).filter(mapping=>mapping.provider==='pocketmags').map(mapping=>this.metadata.get('edition',mapping.editionId)?.document.publicationId));
+  return this.metadata.list('publication').map(publication=>publication.id).filter(id=>this.importedFile(id)||mapped.has(id)||stored.has('publication-'+createHash('sha256').update(id).digest('hex')+'.json'));
  }
  importedFile(publicationId){
   if(this.jobs.db&&this.metadata.db)return (this.files??=new ImportedFiles(this.metadata,this.jobs)).get(publicationId);

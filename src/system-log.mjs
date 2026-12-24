@@ -8,5 +8,6 @@ export class SystemLog{
   const window=Math.floor(this.clock()/60000);if(window!==this.window){this.window=window;this.count=0;}if(this.count++>=100)return;
   this.db.prepare('INSERT INTO system_logs(at,level,event,status,operation) VALUES(?,?,?,?,?)').run(this.clock(),level,event,status,operation);this.prune();
  }
+ clear(){const deleted=Number(this.db.prepare('DELETE FROM system_logs').run().changes);return {deleted};}
  list(level=null){if(level!==null&&!Object.hasOwn(levels,level))throw Error('Invalid log level');const items=level?this.db.prepare('SELECT * FROM system_logs WHERE level=? ORDER BY id DESC LIMIT 500').all(level):this.db.prepare('SELECT * FROM system_logs ORDER BY id DESC LIMIT 500').all();return {items,logLevel:this.logLevel,retentionDays:this.logRetentionDays,maximumRows:10000,maximumEventsPerMinute:100};}
 }

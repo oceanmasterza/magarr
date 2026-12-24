@@ -75,3 +75,13 @@ test('the newest imported file of a publication is the one a scan of every job f
   assert.ok(found>500);
  }finally{await f.close();}
 });
+test('the list of known covers names magazines with an imported file or a remembered source cover, and renders nothing',async()=>{
+ let starts=0;const f=await fixture(4,{run:async()=>{starts++;}});try{
+  f.imported(1);
+  const {createHash}=await import('node:crypto');await mkdir(path.join(f.root,'runtime','covers'),{recursive:true});
+  await writeFile(path.join(f.root,'runtime','covers','publication-'+createHash('sha256').update('p3').digest('hex')+'.json'),'{}');
+  assert.deepEqual(await f.covers.known(),['p1','p3']);assert.equal(starts,0);
+  f.imported(0);assert.deepEqual(await f.covers.known(),['p0','p1','p3'],'a new import is seen without restarting');
+ }finally{await f.close();}
+ const empty=await fixture(2);try{assert.deepEqual(await empty.covers.known(),[],'no covers folder yet');}finally{await empty.close();}
+});

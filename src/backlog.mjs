@@ -1,4 +1,6 @@
-export function buildBacklog({issues,editions,publications,jobs,monitors,publicationMonitors=[]}){
+import {issueReleased,localDate} from '../web/issue-order.mjs';
+// An issue whose date is still to come is marked released:false, so Wanted lists only what is out.
+export function buildBacklog({issues,editions,publications,jobs,monitors,publicationMonitors=[],today=localDate()}){
   const byEdition=new Map(editions.map(item=>[item.id,item]));
   const byPublication=new Map(publications.map(item=>[item.id,item]));
   const byIssue=new Map(monitors.map(item=>[item.issueId,item]));
@@ -21,6 +23,6 @@ export function buildBacklog({issues,editions,publications,jobs,monitors,publica
     const verified=['publisher-verified','user-verified'].includes(issue.document.status);
     // A forecast issue is wanted like a verified one; metadataStatus still says it is a forecast.
     const status=imported.length?'available':pending?'in-progress':attention?'attention':verified||issue.document.status==='forecast'?'missing':'metadata-review';
-    return {issueId:issue.id,publicationId:publication?.id||null,editionId:edition?.id||null,publication:publication?.document.title||'Unknown publication',edition:edition?.document.label||'Unresolved edition',coverLabel:issue.document.coverLabel,number:issue.document.number||null,status,monitored,metadataStatus:issue.document.status,verifiedCopies:imported.length,distinctContents:new Set(imported.map(j=>j.import.sha256)).size,jobIds:acquisitions.map(j=>j.id)};
+    return {issueId:issue.id,publicationId:publication?.id||null,editionId:edition?.id||null,publication:publication?.document.title||'Unknown publication',edition:edition?.document.label||'Unresolved edition',coverLabel:issue.document.coverLabel,number:issue.document.number||null,coverDate:issue.document.coverDate||null,released:issueReleased(issue,today),status,monitored,metadataStatus:issue.document.status,verifiedCopies:imported.length,distinctContents:new Set(imported.map(j=>j.import.sha256)).size,jobIds:acquisitions.map(j=>j.id)};
   });
 }

@@ -2,7 +2,8 @@ import {LocalCatalogueSearch} from './local-catalogue-search.mjs';
 import {SourceSearch} from './source-search.mjs';
 import {systemHealth} from './system-health.mjs';
 import {profileReferences} from './profile-references.mjs';
-import {exportMagazineCalendar} from './calendar-export.mjs';
+import {exportMagazineCalendar,calendarDays} from './calendar-export.mjs';
+import {MagazineDelete} from './magazine-delete.mjs';
 import {completedTitle} from './metadata-completion.mjs';
 import {metadataCoverage} from './metadata-coverage.mjs';
 import http from 'node:http';
@@ -101,7 +102,7 @@ async function readBody(req,maxBytes) {
   try{await Promise.race([read,expired]);}finally{clearTimeout(timer);}
   try {const value=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!value||Array.isArray(value)||typeof value!=='object'||nestedBeyond(value,64))throw 0;return value;}catch{throw fail(400,'invalid_json');}
 }
-export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs,profiles,search,acquisition,monitors,manualImporter,publisherRefresh,connectionCheck,telegram,connect,rss,importLists,systemLog,libraryScan,delayProfiles,outboundProxy,metadataReconciliation,discoveryProviders,catalogueService,publicationDiscovery,addTitleSearch=null,publicationIssues,magazineIdentity,magazineMetadata,magazineAdd,magazineAddWorkflow,rootFolders,downloadProgress,taskCommands,acquisitionHistory,libraryReorganize,sourcePolicy,downloadClients,packs,metadataCache,directDownloads,directFeeds,ircDownloads,relayDownloads,opds,shutdown,restart,sessions,passwordAuth,settings,uiSettings,covers,updates,token,tokenStore,tlsOptions=null,webRoot=new URL('../web/',import.meta.url)}) {
+export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs,profiles,search,acquisition,monitors,manualImporter,publisherRefresh,connectionCheck,telegram,connect,rss,importLists,systemLog,libraryScan,delayProfiles,outboundProxy,metadataReconciliation,discoveryProviders,catalogueService,publicationDiscovery,addTitleSearch=null,publicationIssues,magazineIdentity,magazineMetadata,magazineAdd,magazineAddWorkflow,rootFolders,downloadProgress,taskCommands,acquisitionHistory,libraryReorganize,sourcePolicy,downloadClients,packs,metadataCache,directDownloads,directFeeds,ircDownloads,relayDownloads,opds,shutdown,restart,sessions,passwordAuth,settings,uiSettings,covers,updates,logFiles=null,token,tokenStore,tlsOptions=null,webRoot=new URL('../web/',import.meta.url)}) {
   if(typeof token!=='string'||token.length<32)throw new Error('A strong local API token is required');
   const serialLookup=new SerialLookup(magazineIdentity);
   const localCatalogueSearch = new LocalCatalogueSearch(catalogueService?.db);
@@ -109,6 +110,7 @@ export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs
   const withTelegram = new SourceSearch({discoveryProviders,telegram,search});
   const sourceSearch = {run: input => (plugins && !plugins.enabled('telegram') ? sources : withTelegram).run(input)};
   const tags=metadata?.db?new TagStore(metadata):null;
+  const magazineDelete=metadata?.db&&jobs?.save?new MagazineDelete({metadata,jobs,monitors,tags,rootFolders,libraryRoot:settings?.libraryRoot,downloadRoot:settings?.downloadRoot}):null;
   const currentToken=()=>tokenStore?.value||token;
   const sessionKey=()=>passwordAuth?.sessionKey(currentToken())||currentToken();
   const {urlBase,instanceName}=uiHostSettings(settings);
@@ -122,6 +124,13 @@ export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs
   assets['/cover-recognition.js']=['cover-recognition.js','text/javascript'];
   assets['/import-recognition.js']=['import-recognition.js','text/javascript'];
   assets['/wanted-issues.js']=['wanted-issues.js','text/javascript'];
+  assets['/issue-order.mjs']=['issue-order.mjs','text/javascript'];
+  assets['/calendar-link.js']=['calendar-link.js','text/javascript'];
+  assets['/magazine-details.js']=['magazine-details.js','text/javascript'];
+  assets['/magazine-index.js']=['magazine-index.js','text/javascript'];
+  assets['/log-files.js']=['log-files.js','text/javascript'];
+  assets['/backup-names.mjs']=['backup-names.mjs','text/javascript'];
+  assets['/magazine-add-form.js']=['magazine-add-form.js','text/javascript'];
   assets['/folder-browser.js']=['folder-browser.js','text/javascript'];
   assets['/form-controls.js']=['form-controls.js','text/javascript'];
   assets['/media-management.js']=['media-management.js','text/javascript'];
@@ -165,6 +174,10 @@ export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs
       // Public static assets may be opened from another site or the browser extension.
       // Cross-site API requests remain forbidden even if they carry a valid token.
       if(req.headers['sec-fetch-site']==='cross-site')throw fail(403,'cross_site_request');
+      const sendCalendar=()=>{const result=exportMagazineCalendar({metadata,monitors,basis:url.searchParams.get('basis')||'cover',includeUnmonitored:(url.searchParams.get('includeUnmonitored')??url.searchParams.get('unmonitored'))!=='false',pastDays:calendarDays(url.searchParams.get('pastDays')),futureDays:calendarDays(url.searchParams.get('futureDays'))});res.writeHead(200,{'Content-Type':'text/calendar; charset=utf-8','Content-Disposition':'attachment; filename="magarr-calendar.ics"','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Magarr-Event-Count':String(result.eventCount)});return res.end(result.text);};
+      // A calendar app cannot sign in, so its feed address carries the API key, as Sonarr's iCal link does.
+      // Only this read-only feed accepts a key in the address.
+      if(req.method==='GET'&&url.pathname==='/feed/v1/calendar/magarr.ics'){if(!equalToken(url.searchParams.get('apikey'),currentToken()))throw fail(401,'authentication_required');return sendCalendar();}
       const bearer=equalToken(req.headers.authorization,`Bearer ${currentToken()}`),cookieValue=readSessionCookie(req.headers.cookie,port);
       const finishAuthentication=()=>{sessions.revokeAll();const created=sessions.create(sessionKey());res.setHeader('Set-Cookie',sessionCookie(port,created.value,created.expiresAt,secure,urlBase));return send(200,{authenticated:true,expiresAt:created.expiresAt});};
       if(req.method==='GET'&&url.pathname==='/api/v1/auth/options')return send(200,passwordAuth?.options?.()||{passwordEnabled:!!passwordAuth?.settings().enabled,setupRequired:false});
@@ -208,7 +221,7 @@ export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs
         if(req.method==='DELETE'){sessions.revoke(cookieValue);res.setHeader('Set-Cookie',clearSessionCookie(port,urlBase));return send(200,{authenticated:false});}
       }
       try{systemLog?.record('debug','api-request',{operation:['GET','HEAD'].includes(req.method)?'read':'write'});}catch{}
-      if(req.method==='GET'&&url.pathname==='/api/v1/calendar.ics'){const result=exportMagazineCalendar({metadata,monitors,basis:url.searchParams.get('basis')||'cover',includeUnmonitored:url.searchParams.get('includeUnmonitored')!=='false'});res.writeHead(200,{'Content-Type':'text/calendar; charset=utf-8','Content-Disposition':'attachment; filename="magarr-calendar.ics"','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Magarr-Event-Count':String(result.eventCount)});return res.end(result.text);}
+      if(req.method==='GET'&&url.pathname==='/api/v1/calendar.ics')return sendCalendar();
       if(req.method==='GET'&&url.pathname==='/api/v1/acquisition-history'&&acquisitionHistory)return send(200,acquisitionHistory.list({eventType:url.searchParams.get('eventType')||'all',publicationId:url.searchParams.get('publicationId')||'',cursor:url.searchParams.get('cursor'),pageSize:Number(url.searchParams.get('pageSize')||50)}));
       if(url.pathname==='/api/v1/packs/settings'&&packs){if(req.method==='GET')return send(200,packs.settings());if(req.method==='PUT')return send(200,packs.saveSettings(await body(req)));throw fail(405,'method_not_allowed');}
       const packMethod=new Map([['/api/v1/packs/preview','preview'],['/api/v1/packs/grab','grab'],['/api/v1/packs/inventory','inventory'],['/api/v1/packs/preview-imports','previewImports'],['/api/v1/packs/import','importReviewed']]).get(url.pathname);if(packMethod&&packs){if(req.method!=='POST')throw fail(405,'method_not_allowed');const input=await body(req,256*1024);if(packMethod==='inventory'&&typeof input.parentId!=='string')throw fail(409,'pack_not_ready');return send(200,await packs[packMethod](input));}
@@ -299,6 +312,9 @@ export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs
       if(url.pathname==='/api/v1/publication-discovery/settings'&&publicationDiscovery){if(req.method==='GET')return send(200,publicationDiscovery.status());if(req.method==='PUT')return send(200,await publicationDiscovery.save(await body(req)));throw fail(405,'method_not_allowed');}
       if(url.pathname==='/api/v1/metadata-coverage'&&metadata&&req.method==='GET')return send(200,metadataCoverage({metadata,publisherRefresh,monitors,magazineMetadata},url.searchParams.get('publicationId')));
       if(url.pathname==='/api/v1/logs'&&systemLog&&req.method==='GET')return send(200,systemLog.list(url.searchParams.get('level')));
+      if(url.pathname==='/api/v1/logs'&&systemLog&&req.method==='DELETE')return send(200,systemLog.clear());
+      if(url.pathname==='/api/v1/log-files'&&logFiles){if(req.method==='GET')return send(200,await logFiles.list());if(req.method==='DELETE')return send(200,await logFiles.clear());throw fail(405,'method_not_allowed');}
+      if(req.method==='GET'&&url.pathname.startsWith('/api/v1/log-files/')&&logFiles){let name;try{name=decodeURIComponent(url.pathname.slice('/api/v1/log-files/'.length));}catch{throw fail(400,'invalid_log_file');}const file=await logFiles.read(name);res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Content-Disposition':'attachment; filename="'+file.name+'"','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});return res.end(file.bytes);}
       if(url.pathname==='/api/v1/import-lists'&&importLists){if(req.method==='GET')return send(200,importLists.status());if(req.method==='PUT')return send(200,await importLists.save(await body(req)));throw fail(405,'method_not_allowed');}
       if(url.pathname==='/api/v1/import-lists/refresh'&&importLists&&req.method==='POST')return send(200,await importLists.refresh((await body(req)).id));
       if(url.pathname==='/api/v1/import-lists/import'&&importLists&&req.method==='POST')return send(200,await importLists.apply(await body(req)));
@@ -310,6 +326,7 @@ export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs
       if(url.pathname==='/api/v1/ui-settings'&&uiSettings){if(req.method==='GET')return send(200,await uiSettings.get());if(req.method==='PUT')return send(200,await uiSettings.save(await body(req)));}
       if(req.method==='GET'&&url.pathname.startsWith('/api/v1/magazine-search/cover/')&&typeof addTitleSearch?.cover==='function'){const cover=await addTitleSearch.cover(url.pathname.slice(30));if(!cover)throw fail(404,'cover_unavailable');res.writeHead(200,{'Content-Type':cover.contentType,'Content-Length':cover.body.length,'Cache-Control':'private, max-age=86400','X-Content-Type-Options':'nosniff'});return res.end(cover.body);}
       if(req.method==='GET'&&url.pathname==='/api/v1/magazine-add/cover'&&magazineAdd&&covers){const urlValue=magazineAdd.coverUrl(url.searchParams.get('draftId'));if(!urlValue)throw fail(404,'cover_unavailable');const bytes=await covers.source(urlValue);if(!bytes)throw fail(404,'cover_unavailable');res.writeHead(200,{'Content-Type':bytes[0]===255?'image/jpeg':bytes.subarray(0,4).toString()==='RIFF'?'image/webp':'image/png','Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff'});return res.end(bytes);}
+      if(req.method==='GET'&&url.pathname==='/api/v1/covers'&&covers)return send(200,{items:await covers.known()});
       if(req.method==='GET'&&url.pathname.startsWith('/api/v1/covers/')&&covers){const id=url.pathname.slice('/api/v1/covers/'.length);if(!/^[a-zA-Z0-9._-]{1,128}$/.test(id))throw fail(400,'invalid_cover');const bytes=await covers.get(id);if(!bytes)throw fail(404,'cover_unavailable');const ETag=entityTag(bytes);if(matchesTag(req.headers['if-none-match'],ETag)){res.writeHead(304,{'Cache-Control':'private, max-age=3600',ETag});return res.end();}res.writeHead(200,{'Content-Type':bytes[0]===255?'image/jpeg':bytes.subarray(0,3).toString()==='GIF'?'image/gif':bytes.subarray(0,4).toString()==='RIFF'?'image/webp':'image/png','Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff',ETag});return res.end(bytes);}
       if(req.method==='GET'&&url.pathname==='/api/v1/status')return send(200,{apiVersion:1,metadataSchemaVersion:1,torrentRetention:'forever',sourceImport:'copy',supportedFormats:search?.supportedFormats||['pdf','epub','cbz']});
       if(url.pathname==='/api/v1/auth/api-key'&&tokenStore&&sessions){
@@ -491,6 +508,9 @@ export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs
         const items=all.filter(j=>url.pathname.endsWith('/jobs')||j.state==='imported').map(j=>({id:j.id,pack:j.pack===true,packFileCount:j.pack?j.metadata?.files?.length||0:0,downloadClientId:j.downloadClientId||null,parentTorrentId:j.parentTorrentId||null,issueId:j.issueId,protocol:j.protocol,state:j.state,title:j.title,attempts:j.attempts||0,error:jobDiagnostics(j)?.code||null,diagnostics:jobDiagnostics(j),nextAttemptAt:j.nextAttemptAt||null,inspectionOnly:j.inspectionOnly===true,inspectionResolution:j.inspectionResolution?{manualJobId:j.inspectionResolution.manualJobId,issueId:j.inspectionResolution.issueId}:null,inspection:j.inspection?{size:j.inspection.size,pages:j.inspection.pages,sha256:j.inspection.sha256}:null,import:j.import?{destination:j.import.destination,format:j.import.format||null,sha256:j.import.sha256,size:j.import.size,pages:j.import.pages}:null}));
         return send(200,{items});
       }
+      const removal=magazineDelete&&/^\/api\/v1\/publications\/([a-zA-Z0-9][a-zA-Z0-9._-]{0,127})(\/removal)?$/.exec(url.pathname);
+      if(removal?.[2]&&req.method==='GET')return send(200,await magazineDelete.preview(removal[1]));
+      if(removal&&!removal[2]&&req.method==='DELETE')return send(200,await magazineDelete.remove(removal[1],await body(req)));
       const match=/^\/api\/v1\/(publications|editions|issues)(?:\/([a-zA-Z0-9][a-zA-Z0-9._-]{0,127}))?(?:\/(overrides|clear-overrides))?$/.exec(url.pathname);
       if(!match)throw fail(404,'not_found');
       const kind={publications:'publication',editions:'edition',issues:'issue'}[match[1]],id=match[2],action=match[3];

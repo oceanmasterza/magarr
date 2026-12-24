@@ -23,3 +23,9 @@ test('a monitored forecast issue is wanted, and is never reported as verified',(
  const issues=[{id:'f',document:{editionId:'en',coverLabel:'March 2026',status:'forecast'}},{id:'u',document:{editionId:'en',coverLabel:'February 2026',status:'user-verified'}},{id:'l',document:{editionId:'en',coverLabel:'January 2026',status:'local-unverified'}}];
  const rows=buildBacklog({issues,editions:[{id:'en',document:{publicationId:'p',label:'English'}}],publications:[{id:'p',document:{title:'Magazine'}}],jobs:[],monitors:issues.map(i=>({issueId:i.id,enabled:true})),publicationMonitors:[]});
  assert.deepEqual(rows.map(row=>[row.issueId,row.status,row.monitored,row.metadataStatus]),[['f','missing',true,'forecast'],['u','missing',true,'user-verified'],['l','metadata-review',true,'local-unverified']]);});
+test('an issue whose date is still to come is not released, and one without a date is',()=>{
+ const issue=(id,coverDate,extra={})=>({id,document:{editionId:'en',coverLabel:id,coverDate,status:'forecast',...extra}});
+ const rows=buildBacklog({today:'2026-12-24',issues:[issue('day-past','2026-12-24'),issue('day-future','2026-12-25'),issue('month-now','2026-12'),issue('month-future','2027-01'),issue('year-now','2026'),issue('year-future','2027'),issue('undated',null),issue('released-early','2027-01',{releaseDate:'2026-12-20',releaseDateStatus:'confirmed'}),issue('released-late','2026-12',{releaseDate:'2026-12-28',releaseDateStatus:'estimated'})],editions:[],publications:[],jobs:[],monitors:[]});
+ assert.deepEqual(rows.map(row=>[row.issueId,row.released]),[['day-past',true],['day-future',false],['month-now',true],['month-future',false],['year-now',true],['year-future',false],['undated',true],['released-early',true],['released-late',false]]);
+ assert.equal(rows[0].coverDate,'2026-12-24');assert.equal(rows[6].coverDate,null);
+});

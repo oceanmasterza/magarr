@@ -16,7 +16,8 @@ export class TaskCommands{
   };
   target[method]=(...args)=>entry.invoke('scheduled',args);return this.status(id);
  }
- status(id){const e=this.entries.get(id);if(!e)throw fail(404,'task_not_found');const interval=typeof e.intervalSeconds==='function'?e.intervalSeconds():e.intervalSeconds,next=e.nextRunAt();return {id:e.id,name:e.name,...structuredClone(e.state),running:!!e.pending,enabled:e.enabled()===true,intervalSeconds:Number.isFinite(interval)&&interval>0?interval:null,nextRunAt:Number.isFinite(next)&&next>0?next:null};}
+ // A task that does not say when it runs next is due one interval after it last started; an overdue one is due now.
+ status(id){const e=this.entries.get(id);if(!e)throw fail(404,'task_not_found');const interval=typeof e.intervalSeconds==='function'?e.intervalSeconds():e.intervalSeconds,supplied=e.nextRunAt(),enabled=e.enabled()===true,seconds=Number.isFinite(interval)&&interval>0?interval:null,now=this.clock();const next=Number.isFinite(supplied)&&supplied>0?supplied:enabled&&seconds?Math.max(now,(e.state.lastStartedAt??now)+seconds*1000):null;return {id:e.id,name:e.name,...structuredClone(e.state),running:!!e.pending,enabled,intervalSeconds:seconds,nextRunAt:next};}
  list(){return {items:[...this.entries.keys()].map(id=>this.status(id)),runs:this.db.prepare('SELECT id,task_id AS taskId,name,trigger,state,started_at AS startedAt,finished_at AS finishedAt,duration_ms AS durationMs FROM task_runs ORDER BY id DESC LIMIT 50').all()};}
  async drain(){while(true){const pending=[...this.entries.values()].map(e=>e.pending).filter(Boolean);if(!pending.length)return;await Promise.allSettled(pending);}}
  async run(id){const e=this.entries.get(id);if(!e)throw fail(404,'task_not_found');if(!e.enabled())throw fail(409,'task_disabled');try{await e.invoke('manual',[]);}catch{/* Return recorded failure; never expose provider errors or credentials. */}return this.status(id);}

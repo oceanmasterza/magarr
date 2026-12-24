@@ -3,7 +3,8 @@ const validId=value=>typeof value==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,99}
 const schemaHash=labels=>{let hash=2166136261;for(const char of labels.join('|'))hash=Math.imul(hash^char.charCodeAt(0),16777619);return (hash>>>0).toString(16);};
 function cleanPrefs(value,columns,filterIds,defaultPageSize){return {pageSize:sizes.includes(value?.pageSize)?value.pageSize:defaultPageSize,page:Number.isSafeInteger(value?.page)&&value.page>=0&&value.page<100000?value.page:0,sortColumn:columns.includes(value?.sortColumn)?value.sortColumn:null,descending:value?.descending===true,hiddenColumns:Array.isArray(value?.hiddenColumns)?[...new Set(value.hiddenColumns.filter(id=>columns.includes(id)))].slice(0,Math.max(0,columns.length-1)):[],filterId:filterIds.includes(value?.filterId)?value.filterId:'all'};}
 // A long list passes records instead of rows, so only the pages that are looked at are built:
-// {create: () => row, values?: text of each column for sorting and filtering, dataset?: data for the filters}.
+// {create: () => row, values?: text of each column for sorting and filtering, sortValues?: what a column sorts by
+// when that is not its text (a date), dataset?: data for the filters}.
 export function enhancePersistentTable(table,{viewId,storage=globalThis.localStorage,defaultPageSize=25,filters=[],records=null}={}){
  if(mounted.has(table))return mounted.get(table);if(!validId(viewId)||!sizes.includes(defaultPageSize)||!Array.isArray(filters)||filters.length>30||filters.some(filter=>!validId(filter.id)||filter.id==='all'||typeof filter.label!=='string'||filter.label.length>100||typeof filter.predicate!=='function')||new Set(filters.map(filter=>filter.id)).size!==filters.length)throw Error('Invalid table preferences configuration');
  const body=table.tBodies?.[0],headers=[...(table.tHead?.rows?.[0]?.cells||[])];if(!body||!headers.length)return null;
@@ -39,7 +40,7 @@ export function enhancePersistentTable(table,{viewId,storage=globalThis.localSto
   if(column>=0){
    const direction=preferences.descending?-1:1;
    selected=matches.map(row=>{
-    if(row.create)return {row,value:valuesOf(row)[column]??''};
+    if(row.create)return {row,value:row.sortValues?.[column]??valuesOf(row)[column]??''};
     const cell=row.cells[column];
     return {row,value:cell?.dataset?.sortValue??cell?.textContent??''};
    }).sort((a,b)=>direction*collator.compare(a.value,b.value)).map(item=>item.row);

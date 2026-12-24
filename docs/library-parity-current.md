@@ -23,10 +23,23 @@ Root integration requires the `bulk-library-options.js` asset and mounting the c
 ## Other relevant behavior checked
 
 - Publication details now have explicit monitoring, issue search, reviewed upgrade search, history, scoped verification and retained-copy organization. Source-specific release certainty must remain visible; a magazine cover month is not a TV air date.
-- Calendar exact-day spillover entries now appear in visible adjacent-month cells. Month-only issues remain separate. Export includes only confirmed day dates.
+- Calendar exact-day spillover entries now appear in visible adjacent-month cells. A month-dated issue is shown on the first day of its month. The iCal Link (`/feed/v1/calendar/magarr.ics?apikey=…`) carries day-dated and month-dated issues and says in each entry whether the date is an estimate.
 - Library views retain display, sorting, filtering and column preferences; history uses global date/time formatting. Neither establishes complete visual equivalence without browser comparison.
 - Root movement/deletion options in upstream apps must not be copied as destructive defaults: the user's required behavior retains seeding sources and existing copies. Magarr exposes reviewed additional-copy organization instead.
 
 ## Verification and remaining acceptance
 
 `test/bulk-library-options.test.mjs` covers actual controls, deduplicated publication scope, unrelated tag preservation, clear-tag intent, optimistic conflicts, atomic root assignment and failed-persistence preservation. Existing root-folder tests cover protected paths and junction rejection. Root route and app integration must be tested after wiring. Bulk metadata-source policy editing and library-grid multi-selection are still separate potential parity work; this change does not claim to implement them.
+
+## Library screens, December 2026
+
+Compared with `frontend/src/Series`, `frontend/src/AddSeries`, `frontend/src/Wanted`, `frontend/src/Activity` and `frontend/src/System` of the retained Sonarr source. Checked through the API on a running copy and with DOM-free tests; none of it was looked at in a browser.
+
+- **Magazines index** (`web/magazine-index.js`): filters All, Monitored Only, Unmonitored Only, Missing Issues; sorts Title, Publisher, Issue count, Missing, Latest Issue, Next Issue, Size on Disk; poster sizes; Select Magazines with Select All, Unselect All, Edit and Delete; a cover is requested only for a magazine listed by `GET /api/v1/covers`.
+- **A magazine's page** (`web/magazine-details.js`, `web/publication-actions.js`): poster, monitored toggle, Path, Size on Disk, Quality Profile, counts; the toolbar in Sonarr's order; years newest first, each with a monitored toggle and a have / released bar; issue rows newest first with the monitored toggle first. While an add is still fetching the magazine's issues the page says "Fetching issues…" and draws again when the add has finished.
+- **Edit and Delete**: Edit holds title, publisher, alternate titles and the root folder for new imports. Delete (`src/magazine-delete.mjs`) asks first; "Delete N Issue Files" removes only imported copies inside a root folder. Downloads, torrents and files registered in place are never touched.
+- **Add window** (`web/magazine-add-form.js`): poster and overview beside Root Folder (with Add a new path, which opens the folder window), Monitor (with help), Quality Profile, Tags, and "Start search for missing issues" beside Add.
+- **Wanted**: only released issues are listed, newest first. **Issues**: one table by cover date.
+- **System**: Tasks as Scheduled and Queue tables with intervals in words and real next-run times; Log Files (`src/log-files.mjs`); Clear on Events; backups listed by file name and size.
+
+Not present: removing an item from the queue (with or without blocklisting), and Rename and Set Tags in the select bar of the index.

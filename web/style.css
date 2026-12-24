@@ -1274,3 +1274,4 @@ body[data-view=metadata] #content .arr-table td:nth-child(3) :is(input,select,te
 body[data-view=metadata] #content .arr-table td:nth-child(3)>label{display:grid;gap:4px}
 
 body[data-view=backups] .arr-table td:nth-child(2){overflow-wrap:anywhere}
+.modal-body>.form-status:not(:empty){position:sticky;bottom:calc(-1*var(--modalBodyPadding));z-index:1;margin:12px calc(-1*var(--modalBodyPadding)) calc(-1*var(--modalBodyPadding));padding:10px var(--modalBodyPadding);background:var(--paperCard);border-top:1px solid var(--hairline)}

@@ -22,6 +22,20 @@ function Write-SetupDone([int]$Code){
  [IO.File]::WriteAllText(($ProgressFile+'.pending'),[string]$Code)
  [IO.File]::Move(($ProgressFile+'.pending'),($ProgressFile+'.done'))
 }
+function Get-SetupFailureText($Failure){
+ # What the user reads. A helper program's own sentence, without the wrapper around it.
+ $text=[string]$Failure.Exception.Message
+ if(!$text){$text=[string]$Failure}
+ return ($text -replace '^Native command failed with exit code -?\d+\.\s*(?=\S)','').Trim()
+}
+function Wait-SetupUntil([scriptblock]$Test,[int]$Seconds){
+ # Counts its own tries instead of reading the clock, so a PC that sleeps during Setup does not use up the wait.
+ for($try=0;$try -lt $Seconds*2;$try++){
+  if(& $Test){return $true}
+  Start-Sleep -Milliseconds 500
+ }
+ return [bool](& $Test)
+}
 $ErrorActionPreference='Stop'
 $script:setupExitCode=1
 $script:setupError=''
@@ -41,19 +55,13 @@ if($PlanOnly){
  return
 }
 if($ApplicationRoot -eq [IO.Path]::GetPathRoot($ApplicationRoot)){throw 'Cannot install into a drive root.'}
-for($current=$ApplicationRoot;$current;$current=Split-Path $current -Parent){if((Test-Path -LiteralPath $current) -and ((Get-Item -LiteralPath $current -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Linked installation paths are not allowed.'};if($current -eq [IO.Path]::GetPathRoot($current)){break}}
+$link=Get-MagarrLinkInPath $ApplicationRoot
+if($link){throw ('Linked installation paths are not allowed: '+$link+' is a link or a OneDrive folder. Choose a normal folder on a local drive.')}
 $receipt=Join-Path $ApplicationRoot '.magarr-installer/receipt.json'
 $upgrading=Test-Path -LiteralPath $receipt
-if(!$upgrading -and (Test-Path -LiteralPath $ApplicationRoot)){
- foreach($entry in Get-ChildItem -LiteralPath $ApplicationRoot -Force){
-  if($entry.Name -eq '.magarr-installer' -and ($entry.Attributes -band [IO.FileAttributes]::Directory) -and !($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)){
-   foreach($file in Get-ChildItem -LiteralPath $entry.FullName -Force){if($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $file.Name -notmatch '^unins[0-9]{3}\.(exe|dat|msg)$'){throw 'Unregistered installer state has been retained.'}}
-   continue
-  }
-  # Allow leftover Inno uninstall stubs from a failed prior attempt in this empty target.
-  if(!$entry.PSIsContainer -and $entry.Name -match '^unins[0-9]{3}\.(exe|dat|msg)$'){continue}
-  throw 'Choose an empty folder. Existing unregistered installations are retained.'
- }
+if(!$upgrading){
+ $blocker=Get-MagarrFirstInstallBlocker $ApplicationRoot
+ if($blocker){throw ('Choose an empty folder. '+$ApplicationRoot+' already contains '+(Split-Path $blocker -Leaf)+', which Setup did not put there.')}
 }
 Assert-MagarrInstallTarget $ApplicationRoot $ServiceName $Port
 $oldService=Get-MagarrInstalledService $ApplicationRoot
@@ -107,6 +115,11 @@ try{
   $pdf=& (Join-Path $PSScriptRoot 'Prepare-InstallerPdf.ps1') -ApplicationRoot $ApplicationRoot
   Invoke-NativeChecked $node @((Join-Path $PSScriptRoot 'initialize-package.mjs'),$ApplicationRoot,$pdf,[string]$Port)
  }
+ elseif(Test-MagarrPdfToolsMissing $ApplicationRoot){
+  # Uninstall took the PDF tools with the program and kept the settings that point at them.
+  Write-SetupProgress 'settings' 0 1 'Downloading the PDF tools...'
+  $null=& (Join-Path $PSScriptRoot 'Prepare-InstallerPdf.ps1') -ApplicationRoot $ApplicationRoot
+ }
  if($InstallTelegram){Write-SetupProgress 'telegram' 0 1 'Installing Telegram support (download may take several minutes)...';& (Join-Path $PSScriptRoot "Install-TelegramSupport.ps1") -ApplicationRoot $ApplicationRoot}
  if($oldService -and !$preparedService -and ($InstallService -or [string]$oldService.StartType -ne 'Disabled')){
   # Sonarr recreates the service as automatic, so one that was disabled runs again.
@@ -137,42 +150,55 @@ try{
  Write-SetupProgress 'ready' 0 1 'Waiting for Magarr web UI...'
  $urlBase=Get-MagarrUrlBase $settings.urlBase
  $readyUrl='http://127.0.0.1:'+$Port+$urlBase+'/'
- $deadline=[DateTime]::UtcNow.AddSeconds(60)
- $ready=$false
- while([DateTime]::UtcNow -lt $deadline){
-  if(Test-MagarrReady $ApplicationRoot $Port $urlBase){$ready=$true;break}
-  Start-Sleep -Milliseconds 500
- }
- if(!$ready){throw ('Magarr installed but the web UI did not respond at '+$readyUrl+' within 60 seconds. Check the Magarr service and setup log.')}
+ if(!(Wait-SetupUntil {Test-MagarrReady $ApplicationRoot $Port $urlBase} 60)){throw ('Magarr installed but the web UI did not respond at '+$readyUrl+' within 60 seconds. Check the Magarr service and setup log.')}
  Write-SetupProgress 'done' 1 1 'Magarr is ready'
  $build=(Get-FileHash -LiteralPath (Join-Path $packageRoot 'source-manifest.json') -Algorithm SHA256).Hash.ToLowerInvariant()
  [ordered]@{passed=$true;upgraded=$upgrading;serviceInstalled=($InstallService -or [bool]$oldService);serviceName=$ServiceName;port=$Port;manifestSha256=$build;checkedAt=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $ApplicationRoot 'runtime/setup-result.json') -Encoding utf8
  $script:setupExitCode=0
+ # The new version answers, so the copies kept for undoing this Setup are no longer needed.
+ # Tidying up never turns a finished Setup into a failed one.
+ try{Invoke-NativeChecked $node @((Join-Path $PSScriptRoot 'install-package.mjs'),'prune',$ApplicationRoot)}catch{Write-Output ('Old Setup copies were not removed: '+(Get-SetupFailureText $_))}
 }catch{
  $script:setupExitCode=1
+ # The first error is the reason. Whatever goes wrong while undoing is added to it, never put in its place.
+ $reason=Get-SetupFailureText $_
+ $notUndone=New-Object System.Collections.Generic.List[string]
+ $manual=$false
  if($installed){
-  $service=Get-MagarrInstalledService $ApplicationRoot
-  if($service){
-   if(!$oldService -and !$createdService){throw 'Unexpected Magarr service registration. Manual recovery required; no service was changed.'}
-   if($service.Status -ne 'Stopped'){Stop-Service $service.Name;$service.WaitForStatus('Stopped',[TimeSpan]::FromSeconds(120))}
-   if($createdService){Invoke-NativeChecked (Join-Path $env:SystemRoot 'System32/sc.exe') @('delete',$service.Name)}
+  try{
+   $service=Get-MagarrInstalledService $ApplicationRoot
+   if($service){
+    if(!$oldService -and !$createdService){$manual=$true;throw 'an unexpected Magarr service is registered for this folder and was left alone'}
+    if($service.Status -ne 'Stopped'){Stop-Service $service.Name;$service.WaitForStatus('Stopped',[TimeSpan]::FromSeconds(120))}
+    if($createdService){Invoke-NativeChecked (Join-Path $env:SystemRoot 'System32/sc.exe') @('delete',$service.Name)}
+   }
+   # This also ends a copy that does not answer yet, so the first error is the one the user sees.
+   else{$null=Stop-MagarrFolderServers $ApplicationRoot}
+  }catch{$notUndone.Add('stop the new version ('+(Get-SetupFailureText $_)+')')}
+ }
+ if($upgrading -and $installed -and !$manual){
+  try{
+   $result=Get-Content -LiteralPath (Join-Path $ApplicationRoot '.magarr-installer/last-install.json') -Raw | ConvertFrom-Json
+   Invoke-NativeChecked $node @((Join-Path $PSScriptRoot 'install-package.mjs'),'rollback',$ApplicationRoot,(Split-Path $result.transaction -Leaf))
+  }catch{$notUndone.Add('put the previous program files back ('+(Get-SetupFailureText $_)+')')}
+  if($snapshotReady){
+   try{Invoke-NativeChecked $node @((Join-Path $PSScriptRoot 'upgrade-state.mjs'),'restore',$ApplicationRoot)}
+   catch{$notUndone.Add('put the previous databases back ('+(Get-SetupFailureText $_)+')')}
   }
-  # This also ends a copy that does not answer yet, so the first error is the one the user sees.
-  else{$null=Stop-MagarrFolderServers $ApplicationRoot}
  }
- if($upgrading -and $installed){
-  $result=Get-Content -LiteralPath (Join-Path $ApplicationRoot '.magarr-installer/last-install.json') -Raw | ConvertFrom-Json
-  Invoke-NativeChecked $node @((Join-Path $PSScriptRoot 'install-package.mjs'),'rollback',$ApplicationRoot,(Split-Path $result.transaction -Leaf))
-  if($snapshotReady){Invoke-NativeChecked $node @((Join-Path $PSScriptRoot 'upgrade-state.mjs'),'restore',$ApplicationRoot)}
+ if(!$manual){
+  try{
+   if($wasServiceRunning -and (Get-Service $oldService.Name).Status -eq 'Stopped'){Start-Service $oldService.Name}
+   elseif($wasBackgroundRunning){& (Join-Path $ApplicationRoot 'scripts/Start-MagarrBackground.ps1') | Out-Null}
+  }catch{$notUndone.Add('start the previous version again ('+(Get-SetupFailureText $_)+')')}
  }
- if($wasServiceRunning -and (Get-Service $oldService.Name).Status -eq 'Stopped'){Start-Service $oldService.Name -ErrorAction SilentlyContinue}
- elseif($wasBackgroundRunning){& (Join-Path $ApplicationRoot 'scripts/Start-MagarrBackground.ps1')}
- throw
+ if($notUndone.Count){$reason+=' Setup could not '+($notUndone -join ', and could not ')+'.'}
+ elseif($upgrading){$reason+=' The version that was installed before is still in place.'}
+ throw $reason
 }finally{Stop-Transcript | Out-Null}
 }catch{
  $script:setupExitCode=1
- $script:setupError=[string]$_.Exception.Message
- if(!$script:setupError){$script:setupError=[string]$_}
+ $script:setupError=Get-SetupFailureText $_
  throw
 }finally{
  try{if($script:setupExitCode -ne 0){Write-SetupSidecar '.error' $script:setupError}}

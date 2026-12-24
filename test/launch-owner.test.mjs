@@ -77,10 +77,21 @@ test('the tray and the shortcut do not start a user copy while the service is ru
 
 test('the installer creates one owner: the service or the Startup shortcut, never both',()=>{
  const installer=read('distribution/Magarr.iss');
- const startup=installer.split(/\r?\n/).filter(line=>line.includes('{commonstartup}'));
- assert.equal(startup.length,2);
- assert.match(startup[0],/^Name: "\{commonstartup\}\\Magarr";.*Start-MagarrTray\.ps1.*; Check: not ServiceOwnsMagarr$/);
+ // The entries of the [Icons] and [InstallDelete] sections that touch the Startup folder.
+ const startup=installer.split(/\r?\n/).filter(line=>/^(?:Name|Type): /.test(line)&&line.includes('{commonstartup}'));
+ assert.equal(startup.length,3);
+ assert.match(startup[0],/^Name: "\{commonstartup\}\\Magarr";.*Start-MagarrTray\.ps1.*; Tasks: not nostartup; Check: not ServiceOwnsMagarr$/);
  assert.match(startup[1],/^Type: files; Name: "\{commonstartup\}\\Magarr\.lnk"; Check: ServiceOwnsMagarr$/);
+ // "Do not start automatically" removes the entry an earlier Setup made.
+ assert.match(startup[2],/^Type: files; Name: "\{commonstartup\}\\Magarr\.lnk"; Tasks: nostartup$/);
+ // Sonarr's three ways to start. One is chosen, and a registered service leaves only the first.
+ const tasks=installer.slice(installer.indexOf('[Tasks]'),installer.indexOf('[Icons]')).split(/\r?\n/).filter(line=>line.includes('GroupDescription: "Start automatically"'));
+ assert.deepEqual(tasks.map(line=>/^Name: "([a-z]+)"/.exec(line)[1]),['service','startupshortcut','nostartup']);
+ assert.ok(tasks.every(line=>/Flags: exclusive/.test(line)));
+ assert.deepEqual(tasks.map(line=>/Check: not MagarrServiceRegistered$/.test(line)),[false,true,true]);
+ // An upgrade keeps how the installation starts now unless the person chooses otherwise.
+ assert.match(installer,/if CurPageID = wpSelectTasks then ApplyInstalledStartChoice;/);
+ assert.match(installer,/UsePreviousTasks=no/);
  assert.ok(installer.indexOf('[InstallDelete]')>installer.indexOf('[Icons]')&&installer.indexOf('[InstallDelete]')<installer.indexOf('[Run]'));
  const owns=installer.slice(installer.indexOf('function ServiceOwnsMagarr: Boolean;'),installer.indexOf('function ShouldOpenMagarr'));
  assert.match(owns,/WizardIsTaskSelected\('service'\) or\s+RegKeyExists\(HKLM, 'SYSTEM\\CurrentControlSet\\Services\\Magarr'\)/);

@@ -33,3 +33,26 @@ test('stop and restart during initial check invalidate the old scheduler generat
  checker.start();const stopping=checker.stop();checker.start();resolve(new Response(JSON.stringify(envelope())));await stopping;await new Promise(r=>setImmediate(r));
  assert.equal(calls,1);assert.ok(checker.timer);await checker.stop();t.mock.timers.tick(45);await new Promise(r=>setImmediate(r));assert.equal(calls,1);
 });
+
+test('no network, a wrong answer and a damaged key leave Magarr running and say so',async()=>{
+ const {mkdtemp,mkdir,writeFile,rm}=await import('node:fs/promises'),os=await import('node:os'),path=await import('node:path'),{pathToFileURL}=await import('node:url');
+ const answers=[()=>{throw new TypeError('fetch failed');},async()=>new Response('<html>Sign in to this network</html>',{headers:{'Content-Type':'text/html'}}),async()=>new Response('{}',{status:500}),
+  async()=>new Response('{"payload":7}'),async()=>new Response(JSON.stringify({...envelope(),signature:'A'.repeat(86)+'=='})),()=>new Promise((_,reject)=>setTimeout(()=>reject(new DOMException('timed out','TimeoutError')),5))];
+ const checker=new UpdateChecker({publicKey:pem,clock:()=>now});
+ for(const answer of answers){checker.fetcher=answer;const state=await checker.check();assert.deepEqual([state.status,state.release,state.lastCheckedAt],['unavailable',null,new Date(now).toISOString()]);}
+ // The next good answer is used.
+ checker.fetcher=async()=>new Response(JSON.stringify(envelope()));assert.equal((await checker.check()).status,'available');
+ // An answer for the installed version, or an older one, offers nothing.
+ checker.fetcher=async()=>new Response(JSON.stringify(envelope({...release,version:'0.1.0'})));assert.deepEqual([(await checker.check()).status,checker.status().release.available],['current',false]);
+ const folder=await mkdtemp(path.join(os.tmpdir(),'magarr-updates-')),root=pathToFileURL(folder+path.sep);
+ try{
+  await mkdir(path.join(folder,'config'));
+  assert.equal((await UpdateChecker.fromRoot(root)).status().status,'not_configured');
+  await writeFile(path.join(folder,'config','update-public-key.pem'),'not a key');assert.equal((await UpdateChecker.fromRoot(root)).status().status,'not_configured');
+  await rm(path.join(folder,'config','update-public-key.pem'));await mkdir(path.join(folder,'config','update-public-key.pem'));assert.equal((await UpdateChecker.fromRoot(root)).status().status,'not_configured');
+  await rm(path.join(folder,'config','update-public-key.pem'),{recursive:true});await writeFile(path.join(folder,'config','update-public-key.pem'),pem);await writeFile(path.join(folder,'package.json'),'{"version":"0.3.1"}');
+  const ready=await UpdateChecker.fromRoot(root);assert.deepEqual([ready.status().status,ready.status().currentVersion],['not_checked','0.3.1']);
+  // The installed version comes from the package, so a release that is not newer is not offered.
+  ready.clock=()=>now;ready.fetcher=async()=>new Response(JSON.stringify(envelope()));assert.equal((await ready.check()).status,'current');
+ }finally{await rm(folder,{recursive:true,force:true});}
+});

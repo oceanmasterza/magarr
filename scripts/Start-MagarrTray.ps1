@@ -9,6 +9,8 @@ $script:trayExiting=$false
 $script:trayRestarting=$false
 $script:trayBusy=$false
 $script:trayMisses=0
+$script:trayGone=0
+$script:trayRelaunch=$false
 $script:lastTrayOpen=[datetime]::MinValue
 $windowsPowerShell=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 if(!$TrayProcess){
@@ -34,6 +36,17 @@ if(!(Test-MagarrSamePath $launchRoot $script:trayApplicationRoot)){
     }
     return
 }
+# Setup replaces these two files during an upgrade. The tray that runs the old ones then hands over to a new one.
+$script:trayScriptPath=$PSCommandPath
+function Get-MagarrTrayScriptStamp {
+    $stamp=''
+    foreach($file in @($script:trayScriptPath,(Join-Path $script:trayScriptRoot 'Background-Process.ps1'))){
+        $item=Get-Item -LiteralPath $file -ErrorAction Stop
+        $stamp+=[string]$item.Length+':'+[string]$item.LastWriteTimeUtc.Ticks+';'
+    }
+    return $stamp
+}
+$script:trayScriptStamp=Get-MagarrTrayScriptStamp
 $digest=[System.Security.Cryptography.SHA256]::Create()
 try{$key=([BitConverter]::ToString($digest.ComputeHash([Text.Encoding]::UTF8.GetBytes($script:trayApplicationRoot.ToLowerInvariant())))).Replace('-','')}finally{$digest.Dispose()}
 $mutex=New-Object System.Threading.Mutex($false,('Local\MagarrTray-'+$key))
@@ -204,6 +217,28 @@ function Start-MagarrForTray {
     }
     if(-not (Wait-MagarrTrayUp 50)){throw 'Magarr did not come up. The tray icon stays hidden.'}
 }
+function Restart-MagarrFromTray {
+    # The running Magarr restarts itself: the service host starts it again, or its own background
+    # start does. A signed-in user may do this; stopping and starting a Windows service needs an administrator.
+    $old=$null
+    try{
+        $endpoint=Get-MagarrTrayEndpoint
+        $old=Get-MagarrListenerOwner $script:trayApplicationRoot ([int]$endpoint.Port)
+        if(-not $old){return $false}
+        $token=(Get-Content -LiteralPath (Join-Path $script:trayApplicationRoot 'runtime/api-token') -Raw).Trim()
+        $url='http://127.0.0.1:'+[int]$endpoint.Port+$endpoint.UrlBase+'/api/v1/system/restart'
+        $response=Invoke-RestMethod $url -Method Post -ContentType 'application/json' -Body '{}' -Headers @{Authorization=('Bearer '+$token)} -TimeoutSec 5
+        if(-not $response.restarting){return $false}
+    }catch{return $false}
+    # Up again means a new process answers, not the one that was asked to restart.
+    for($try=0;$try -lt 300;$try++){
+        Start-Sleep -Milliseconds 500
+        $now=$null
+        try{$now=Get-MagarrListenerOwner $script:trayApplicationRoot ([int]$endpoint.Port)}catch{$now=$null}
+        if($now -and $now -ne $old -and (Test-MagarrTrayUp)){return $true}
+    }
+    throw 'Magarr did not come back after the restart.'
+}
 $script:trayOnRestart={
     param($sender,$e)
     if($script:trayBusy -or $script:trayExiting){return}
@@ -212,8 +247,12 @@ $script:trayOnRestart={
     try{
         $script:trayIcon.Visible=$false
         [System.Windows.Forms.Application]::DoEvents()
-        Stop-MagarrForTray
-        Start-MagarrForTray
+        if(-not (Restart-MagarrFromTray)){
+            Stop-MagarrForTray
+            Start-MagarrForTray
+        }
+        $script:trayMisses=0
+        $script:trayGone=0
         $script:trayIcon.Visible=$true
     }catch{
         $script:trayIcon.Visible=$false
@@ -279,21 +318,30 @@ $script:trayOnTimer={
     if($script:trayBusy -or $script:trayRestarting -or $script:trayExiting){return}
     $up=$false
     try{$up=Test-MagarrTrayUp}catch{$up=$false}
+    $alive=$false;$setup=$false;$changed=$false
     if($up){
-        $script:trayMisses=0
-        $script:trayIcon.Visible=$true
-        return
+        try{$changed=((Get-MagarrTrayScriptStamp) -ne $script:trayScriptStamp)}catch{$changed=$false}
+    }else{
+        try{$alive=Test-MagarrTrayHostAlive}catch{$alive=$false}
+        # Setup holds this file while it replaces the program.
+        try{$setup=Test-Path -LiteralPath (Join-Path $script:trayApplicationRoot '.magarr-installer\lock')}catch{$setup=$false}
     }
-    $alive=$false
-    try{$alive=Test-MagarrTrayHostAlive}catch{$alive=$false}
-    if(-not $alive){
+    # Magarr was uninstalled: this script is gone with the rest of the program, so the tray ends now.
+    $removed=$false
+    if(-not $up -and -not $setup){try{$removed=-not (Test-Path -LiteralPath $script:trayScriptPath)}catch{$removed=$false}}
+    if($removed){$script:trayGone=[int]::MaxValue-1}
+    # A restart from inside the app and an upgrade both leave a gap in which nothing answers. The tray waits through it.
+    $step=Get-MagarrTrayStep $up $alive $setup $script:trayMisses $script:trayGone $changed
+    $script:trayMisses=$step.Misses
+    $script:trayGone=$step.Gone
+    if($step.Action -eq 'show'){$script:trayIcon.Visible=$true}
+    elseif($step.Action -eq 'hide'){$script:trayIcon.Visible=$false}
+    elseif($step.Action -eq 'relaunch' -or $step.Action -eq 'exit'){
+        $script:trayRelaunch=($step.Action -eq 'relaunch')
         $script:trayIcon.Visible=$false
         $script:trayExiting=$true
         $script:trayForm.Close()
-        return
     }
-    $script:trayMisses++
-    if($script:trayMisses -ge 2){$script:trayIcon.Visible=$false}
 }
 $timer.Interval=5000
 $timer.add_Tick($script:trayOnTimer)
@@ -318,4 +366,8 @@ try{
 }finally{
     $timer.Stop();$timer.Dispose();$script:trayIcon.Visible=$false;$script:trayIcon.Icon=$null;$script:trayIcon.Dispose();if(-not $form.IsDisposed){$form.Dispose()};$menu.Dispose();$context.Dispose();if($ownsIcon){$magarrIcon.Dispose()}
     if($ownsMutex){$mutex.ReleaseMutex()};$mutex.Dispose()
+    # Only after the name is free: the new tray would otherwise see this one and leave.
+    if($script:trayRelaunch){
+        Start-Process -FilePath $windowsPowerShell -ArgumentList ('-NoProfile -STA -ExecutionPolicy Bypass -File "'+$script:trayScriptPath+'" -TrayProcess') -WorkingDirectory $script:trayApplicationRoot -WindowStyle Hidden
+    }
 }

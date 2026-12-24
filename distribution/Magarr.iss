@@ -13,11 +13,24 @@ AppPublisher=Magarr contributors
 AppPublisherURL=https://magarr.media/
 AppSupportURL=https://magarr.media/wiki/installation.html
 AppUpdatesURL=https://github.com/oceanmasterza/magarr/releases
+AppContact=https://github.com/oceanmasterza/magarr/issues
+VersionInfoVersion=0.1.0.0
+VersionInfoProductName=Magarr
+VersionInfoProductTextVersion=0.1.0{#BuildLabel}
+VersionInfoCompany=Magarr contributors
+VersionInfoDescription=Magarr Setup
 DefaultDirName={commonappdata}\Magarr
 DefaultGroupName=Magarr
+; Same as Sonarr: one Start menu folder, no page that asks for its name, no network folder.
+DisableProgramGroupPage=yes
+AllowUNCPath=no
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+; The bundled Node.js and .NET runtimes need Windows 10 or Windows Server 2016 and later.
+MinVersion=10.0
+; A second Setup started while this one works waits for it instead of copying into the same folder.
+SetupMutex=MagarrSetup-BA74FE8D-7301-4473-B130-5A558EA6C678,Global\MagarrSetup-BA74FE8D-7301-4473-B130-5A558EA6C678
 WizardStyle=modern
 OutputDir=..\output
 OutputBaseFilename=Magarr-0.1.0-windows-x64-beta
@@ -27,6 +40,11 @@ LicenseFile={#PayloadDir}\LICENSE
 InfoBeforeFile={#PayloadDir}\licenses\MITNC-1.0-title-database.txt
 UninstallDisplayIcon={app}\assets\magarr.ico
 UninstallDisplayName=Magarr
+; Setup unpacks to a temporary folder and its own script copies from there, so Inno cannot
+; measure the installation. The build passes the size of the program files.
+#ifdef PayloadBytes
+UninstallDisplaySize={#PayloadBytes}
+#endif
 CreateUninstallRegKey=yes
 Uninstallable=yes
 SetupIconFile=magarr.ico
@@ -45,31 +63,33 @@ Source: "{#PayloadDir}\scripts\Background-Process.ps1"; Flags: dontcopy
 Source: "{#PayloadDir}\*"; DestDir: "{tmp}\magarr-payload"; Flags: recursesubdirs createallsubdirs deleteafterinstall
 
 [Tasks]
-Name: "service"; Description: "Run Magarr as a Windows Service (recommended)"; GroupDescription: "How Magarr runs:"; Flags: checkedonce
-Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: checkedonce
-Name: "launchui"; Description: "Open Magarr in your browser when setup finishes"; GroupDescription: "When setup finishes:"; Flags: checkedonce
-Name: "telegram"; Description: "Install Telegram runtime (enable the plugin later in Settings > Plugins)"; GroupDescription: "Optional features:"; Flags: unchecked
+; The same three ways to start as Sonarr's Setup, with its wording. Exactly one is chosen.
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"
+Name: "service"; Description: "Install Windows Service (Starts when the computer starts as the NT SERVICE\Magarr user, you will need to change the user to access network shares)"; GroupDescription: "Start automatically"; Flags: exclusive
+; Setup keeps a Magarr service that is already registered, so the other two are offered only without one.
+Name: "startupshortcut"; Description: "Create shortcut in Startup folder (Starts when you log into Windows)"; GroupDescription: "Start automatically"; Flags: exclusive unchecked; Check: not MagarrServiceRegistered
+Name: "nostartup"; Description: "Do not start automatically"; GroupDescription: "Start automatically"; Flags: exclusive unchecked; Check: not MagarrServiceRegistered
+Name: "telegram"; Description: "Install Telegram support (downloads Python and the Telegram library)"; GroupDescription: "Plugins"; Flags: unchecked
 
 [Icons]
 ; Magarr.exe has no window of its own. A shortcut to powershell.exe shows a terminal first.
 Name: "{group}\Magarr"; Filename: "{app}\runtime\launcher\Magarr.exe"; Parameters: "-File ""{app}\scripts\Open-Magarr.ps1"" -AlsoTray"; WorkingDir: "{app}"; IconFilename: "{app}\assets\magarr.ico"; IconIndex: 0; Comment: "Open Magarr in your browser"
 Name: "{commondesktop}\Magarr"; Filename: "{app}\runtime\launcher\Magarr.exe"; Parameters: "-File ""{app}\scripts\Open-Magarr.ps1"" -AlsoTray"; WorkingDir: "{app}"; Tasks: desktopicon; IconFilename: "{app}\assets\magarr.ico"; IconIndex: 0; Comment: "Open Magarr in your browser"
 Name: "{group}\Magarr Tray"; Filename: "{app}\runtime\launcher\Magarr.exe"; Parameters: "-File ""{app}\scripts\Start-MagarrTray.ps1"""; WorkingDir: "{app}"; IconFilename: "{app}\assets\magarr.ico"; IconIndex: 0; Comment: "Magarr tray icon. Click opens Magarr in the browser"
-Name: "{commonstartup}\Magarr"; Filename: "{app}\runtime\launcher\Magarr.exe"; Parameters: "-File ""{app}\scripts\Start-MagarrTray.ps1"""; WorkingDir: "{app}"; IconFilename: "{app}\assets\magarr.ico"; IconIndex: 0; Comment: "Magarr tray icon. Click opens Magarr in the browser"; Check: not ServiceOwnsMagarr
+Name: "{commonstartup}\Magarr"; Filename: "{app}\runtime\launcher\Magarr.exe"; Parameters: "-File ""{app}\scripts\Start-MagarrTray.ps1"""; WorkingDir: "{app}"; IconFilename: "{app}\assets\magarr.ico"; IconIndex: 0; Comment: "Magarr tray icon. Click opens Magarr in the browser"; Tasks: not nostartup; Check: not ServiceOwnsMagarr
 Name: "{group}\Uninstall Magarr"; Filename: "{uninstallexe}"; IconFilename: "{app}\assets\magarr.ico"; IconIndex: 0
 
 [InstallDelete]
 ; Sonarr installs either the Windows service or a Startup shortcut, never both.
 ; With the service, an earlier Startup entry is removed so sign-in cannot start a second copy.
 Type: files; Name: "{commonstartup}\Magarr.lnk"; Check: ServiceOwnsMagarr
+; "Do not start automatically" also takes away the entry an earlier Setup made.
+Type: files; Name: "{commonstartup}\Magarr.lnk"; Tasks: nostartup
 
 [Run]
-Filename: "{app}\runtime\launcher\Magarr.exe"; Parameters: "-File ""{app}\scripts\Open-Magarr.ps1"" -AlsoTray"; Description: "Open Magarr in your browser"; Flags: nowait postinstall skipifsilent; Tasks: launchui; Check: ShouldOpenMagarr
+Filename: "{app}\runtime\launcher\Magarr.exe"; Parameters: "-File ""{app}\scripts\Open-Magarr.ps1"" -AlsoTray"; Description: "Open Magarr Web UI"; Flags: nowait postinstall skipifsilent; Check: ShouldOpenMagarr
 
 [Code]
-function GetTickCount: DWORD;
-  external 'GetTickCount@kernel32.dll stdcall';
-
 var
   SetupProgressPage: TOutputProgressWizardPage;
   SourceServicePage: TOutputMsgWizardPage;
@@ -84,6 +104,13 @@ var
   SetupProgressFile: String;
   SetupDoneFile: String;
   SetupExitCode: Integer;
+  PlanFailure: String;
+  StartChoiceApplied: Boolean;
+
+function MagarrServiceRegistered: Boolean;
+begin
+  Result := RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\Magarr');
+end;
 
 function QueryMagarrPlan(const AppDir: String; var Mode, ServiceRoot: String): Boolean;
 var
@@ -103,9 +130,15 @@ begin
   Args := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
     ExpandConstant('{tmp}\Setup-Package.ps1') + '" -PlanOnly -ApplicationRoot "' +
     AppDir + '" -PlanFile "' + PlanFile + '"';
-  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Args, '', SW_HIDE, ewWaitUntilTerminated, ExitCode) or (ExitCode <> 0) then
+  PlanFailure := '';
+  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Args, '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then begin
+    PlanFailure := 'Setup could not start Windows PowerShell: ' + SysErrorMessage(ExitCode) + ' Setup needs it to install Magarr. Nothing was changed.';
     Exit;
-  if not LoadStringFromFile(PlanFile, LineAnsi) then Exit;
+  end;
+  if (ExitCode <> 0) or not LoadStringFromFile(PlanFile, LineAnsi) then begin
+    PlanFailure := 'Windows PowerShell ended with code ' + IntToStr(ExitCode) + ' before Setup could look for an installed Magarr. A policy or a security program on this PC may block PowerShell scripts. Nothing was changed.';
+    Exit;
+  end;
   Line := Trim(String(LineAnsi));
   SplitAt := Pos('|', Line);
   if SplitAt = 0 then Mode := Line
@@ -135,6 +168,8 @@ begin
     Result := 'A Magarr service is registered to another installation (' + ServiceRoot + '). No service was changed. Upgrade its original installation instead.'
   else if Mode = 'conflict' then
     Result := 'A Magarr service is registered to another installation. No service was changed. Upgrade its original installation instead.'
+  else if PlanFailure <> '' then
+    Result := PlanFailure
   else
     Result := 'Magarr could not read the existing service. No service was changed.';
 end;
@@ -142,6 +177,11 @@ end;
 function SelectedInstallDir: String;
 begin
   Result := RemoveBackslash(WizardForm.DirEdit.Text);
+end;
+
+function StartupShortcutFile: String;
+begin
+  Result := ExpandConstant('{commonstartup}\Magarr.lnk');
 end;
 
 procedure FitBlockedPageMessage;
@@ -417,8 +457,41 @@ begin
   if (SourceServicePage <> nil) and (CurPageID = SourceServicePage.ID) then Result := False;
 end;
 
+function StartChoiceNamed(const List: String): Boolean;
+var
+  Names: String;
+begin
+  Names := ',' + Lowercase(List) + ',';
+  StringChangeEx(Names, ' ', '', True);
+  StringChangeEx(Names, '!', '', True);
+  Result := (Pos(',service,', Names) > 0) or (Pos(',startupshortcut,', Names) > 0) or (Pos(',nostartup,', Names) > 0);
+end;
+
+procedure ApplyInstalledStartChoice;
+begin
+  { An upgrade starts from how this installation starts now. Someone who chose the Startup
+    shortcut, or no automatic start, is not moved to the Windows service by pressing Next.
+    A start choice named in /TASKS or /MERGETASKS is left as it is. }
+  if StartChoiceApplied then Exit;
+  StartChoiceApplied := True;
+  { Uninstall removes the Telegram runtime and keeps the Telegram sign-in. Setup into such a
+    folder proposes the runtime again. }
+  if DirExists(AddBackslash(SelectedInstallDir) + 'runtime\telegram') and
+     (not DirExists(AddBackslash(SelectedInstallDir) + 'runtime\telegram-python')) and
+     (Pos('telegram', Lowercase(ExpandConstant('{param:TASKS|}') + ExpandConstant('{param:MERGETASKS|}'))) = 0) then
+    WizardSelectTasks('telegram');
+  if StartChoiceNamed(ExpandConstant('{param:TASKS|}')) or StartChoiceNamed(ExpandConstant('{param:MERGETASKS|}')) then Exit;
+  if MagarrServiceRegistered then Exit;
+  if not FileExists(AddBackslash(SelectedInstallDir) + '.magarr-installer\receipt.json') then Exit;
+  if FileExists(StartupShortcutFile) then
+    WizardSelectTasks('startupshortcut')
+  else
+    WizardSelectTasks('nostartup');
+end;
+
 procedure CurPageChanged(CurPageID: Integer);
 begin
+  if CurPageID = wpSelectTasks then ApplyInstalledStartChoice;
   if (SourceServicePage <> nil) and (CurPageID = SourceServicePage.ID) then
     ShowFinishedInstallChoice
   else
@@ -437,7 +510,8 @@ begin
   FinishedChoiceButtons := False;
   AdoptedExistingInstall := False;
   AnnouncedAdopt := False;
-  SetupProgressPage := CreateOutputProgressPage('Setting up Magarr', 'Copying application files and applying your choices. First install usually finishes within a couple of minutes; optional Telegram support takes longer.');
+  StartChoiceApplied := False;
+  SetupProgressPage := CreateOutputProgressPage('Setting up Magarr', 'Setup copies the program, starts Magarr and checks that it answers.');
   SourceServicePage := CreateOutputMsgPage(wpSelectDir, 'Magarr is already registered', 'Close this window. Setup will not create a second service or change the existing one.', '');
   SourceServicePage.MsgLabel.WordWrap := True;
   SourceServicePage.MsgLabel.AutoSize := False;
@@ -474,6 +548,9 @@ begin
     RegWriteStringValue(HKLM64, MagarrUninstallKey, 'UninstallString', '"' + Uninstaller + '"');
     RegWriteStringValue(HKLM64, MagarrUninstallKey, 'QuietUninstallString', '"' + Uninstaller + '" /SILENT');
     RegWriteStringValue(HKLM64, MagarrUninstallKey, 'DisplayIcon', ExpandConstant('{app}\assets\magarr.ico'));
+#ifdef PayloadBytes
+    RegWriteDWordValue(HKLM64, MagarrUninstallKey, 'EstimatedSize', {#PayloadBytes} div 1024);
+#endif
     RegWriteDWordValue(HKLM64, MagarrUninstallKey, 'NoModify', 1);
     RegWriteDWordValue(HKLM64, MagarrUninstallKey, 'NoRepair', 1);
     Log('Magarr Add/Remove Programs entry written for ' + App);
@@ -528,8 +605,7 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  Started: DWORD;
-  QuietExitCode: Integer;
+  Looks, QuietExitCode: Integer;
   Detail: String;
 begin
   if CurStep <> ssPostInstall then Exit;
@@ -541,11 +617,13 @@ begin
     SetupProgressPage.Show;
     if not RunSetupPackage then
       FailSetup('Magarr setup could not be started. Inspect the setup log before retrying.');
-    Started := GetTickCount;
+    Looks := 0;
     while not FileExists(SetupDoneFile) do begin
-      { 30 minute safety ceiling for optional Telegram downloads. }
-      if (GetTickCount - Started) > (30 * 60 * 1000) then
-        FailSetup('Magarr setup timed out. Inspect the setup log before retrying.');
+      { 30 minutes of looking, five looks a second. Time the PC spends asleep is not counted,
+        so waking it does not end a Setup that is still at work. }
+      Looks := Looks + 1;
+      if Looks > (30 * 60 * 5) then
+        FailSetup('Magarr Setup did not finish within 30 minutes. It may still be working. The log is in ' + ExpandConstant('{app}') + '\.magarr-installer.');
       RefreshSetupProgress;
       Sleep(200);
     end;
@@ -573,33 +651,54 @@ begin
     SuppressibleMsgBox(Detail, mbInformation, MB_OK, IDOK);
 end;
 
-function RunUninstallScript(const ExtraArgs: String): Boolean;
+function RunUninstallScript(const ExtraArgs: String; var Reason: String): Boolean;
 var
   ExitCode: Integer;
-  Args: String;
+  Args, ErrorFile: String;
+  Detail: AnsiString;
 begin
+  Reason := '';
   if (UninstallScriptPath = '') or (not FileExists(UninstallScriptPath)) then begin
+    Reason := UninstallScriptPath + ' is missing.';
     Result := False;
     Exit;
   end;
-  Args := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + UninstallScriptPath + '" -ApplicationRoot "' + ExpandConstant('{app}') + '" ' + ExtraArgs;
-  Result := Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Args, '', SW_HIDE, ewWaitUntilTerminated, ExitCode) and (ExitCode = 0);
+  { The script writes the reason here when it cannot go on. The file is outside the folder it removes. }
+  ErrorFile := ExpandConstant('{tmp}\magarr-uninstall.error');
+  if FileExists(ErrorFile) then DeleteFile(ErrorFile);
+  Args := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + UninstallScriptPath + '" -ApplicationRoot "' + ExpandConstant('{app}') + '" ' + ExtraArgs + ' -ErrorFile "' + ErrorFile + '"';
+  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Args, '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then begin
+    Reason := 'Windows PowerShell could not be started: ' + SysErrorMessage(ExitCode);
+    Result := False;
+    Exit;
+  end;
+  Result := ExitCode = 0;
+  if (not Result) and LoadStringFromFile(ErrorFile, Detail) then Reason := Trim(String(Detail));
 end;
 
 function InitializeUninstall(): Boolean;
+var
+  Reason: String;
 begin
   UninstallScriptPath := ExpandConstant('{app}\scripts\Uninstall-Package.ps1');
-  Result := RunUninstallScript('-ServiceOnly');
-  if not Result then SuppressibleMsgBox('Magarr could not be stopped safely. No uninstall will proceed.', mbError, MB_OK, IDOK);
+  Result := RunUninstallScript('-ServiceOnly', Reason);
+  if not Result then begin
+    if Reason <> '' then Reason := ' ' + Reason;
+    SuppressibleMsgBox('Magarr could not be stopped, so nothing was removed.' + Reason, mbError, MB_OK, IDOK);
+  end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  Extra: String;
+  Extra, Reason: String;
 begin
   if CurUninstallStep = usPostUninstall then begin
-    Extra := '-RemoveInstallDirectory';
-    if not RunUninstallScript(Extra) then
-      SuppressibleMsgBox('Magarr could not finish removing the installation folder.', mbError, MB_OK, IDOK);
+    Extra := '-RemoveInstallDirectory -RemoveFirewallRules';
+    if not RunUninstallScript(Extra, Reason) then begin
+      if Reason <> '' then Reason := ' ' + Reason;
+      SuppressibleMsgBox('Magarr could not finish removing the installation folder.' + Reason, mbError, MB_OK, IDOK);
+    end else if (not UninstallSilent) and DirExists(ExpandConstant('{app}')) then
+      { Same as Sonarr: uninstalling removes the program and keeps the data. }
+      SuppressibleMsgBox('Settings, databases, logs and magazines were kept in ' + ExpandConstant('{app}') + '.', mbInformation, MB_OK, IDOK);
   end;
 end;

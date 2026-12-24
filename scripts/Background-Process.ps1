@@ -60,6 +60,49 @@ function Test-MagarrSourceCheckout([string]$Root) {
     if(Test-MagarrPackagedInstall $Root){return $false}
     return (Test-Path -LiteralPath (Join-Path $Root '.git')) -or (Test-Path -LiteralPath (Join-Path $Root 'runtime\settings.json'))
 }
+function Get-MagarrLinkInPath([string]$Path) {
+    # The first folder on the way to $Path that is a link (junction, symbolic link, OneDrive folder). $null when there is none.
+    for($current=$Path;$current;$current=Split-Path $current -Parent){
+        if((Test-Path -LiteralPath $current) -and ((Get-Item -LiteralPath $current -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)){return $current}
+        if($current -eq [IO.Path]::GetPathRoot($current)){break}
+    }
+    return $null
+}
+function Get-MagarrFirstInstallBlocker([string]$ApplicationRoot) {
+    # A first install needs an empty folder. What an earlier Setup that failed or was ended left
+    # behind does not count: its own records, the files its plan names, and folders it emptied.
+    # Returns the first entry Setup did not put there, or $null.
+    if(!(Test-Path -LiteralPath $ApplicationRoot)){return $null}
+    $ours=New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+    $state=Join-Path $ApplicationRoot '.magarr-installer'
+    if(Test-Path -LiteralPath $state){
+        $folder=Get-Item -LiteralPath $state -Force
+        if(!$folder.PSIsContainer -or ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint)){return $folder.FullName}
+        foreach($item in @(Get-ChildItem -LiteralPath $state -Force)){
+            if($item.Attributes -band [IO.FileAttributes]::ReparsePoint){return $item.FullName}
+            if($item.PSIsContainer){
+                if($item.Name -notmatch '^transaction-[a-f0-9-]{36}$'){return $item.FullName}
+                $plan=Join-Path $item.FullName 'plan.json'
+                if((Test-Path -LiteralPath $plan) -and !(Test-Path -LiteralPath (Join-Path $item.FullName 'result.json'))){
+                    try{foreach($file in @((Get-Content -LiteralPath $plan -Raw | ConvertFrom-Json).manifest.files)){$null=$ours.Add(([string]$file.name).Split('/')[0])}}catch{}
+                }
+            }elseif($item.Name -notmatch '^(?:lock|last-install\.json|setup-[0-9]{14}\.log|receipt-[a-f0-9-]{36}\.json|unins[0-9]{3}\.(?:exe|dat|msg))$'){return $item.FullName}
+        }
+    }
+    # Settings without a receipt are a source checkout, not a Setup leftover.
+    $settings=Join-Path $ApplicationRoot 'runtime\settings.json'
+    if(Test-Path -LiteralPath $settings){return $settings}
+    foreach($entry in @(Get-ChildItem -LiteralPath $ApplicationRoot -Force)){
+        if($entry.Name -eq '.magarr-installer'){continue}
+        if($entry.Attributes -band [IO.FileAttributes]::ReparsePoint){return $entry.FullName}
+        # Inno's own uninstall files from the earlier attempt.
+        if(!$entry.PSIsContainer -and $entry.Name -match '^unins[0-9]{3}\.(exe|dat|msg)$'){continue}
+        if($ours.Contains($entry.Name)){continue}
+        if($entry.PSIsContainer -and !(Get-ChildItem -LiteralPath $entry.FullName -Force -Recurse -File | Select-Object -First 1)){continue}
+        return $entry.FullName
+    }
+    return $null
+}
 function Get-MagarrDeadServices {
     # A stopped Magarr service whose program folder is gone. Sonarr and Radarr
     # delete a leftover service during setup, so it does not block an install.
@@ -332,6 +375,51 @@ function Get-MagarrUserStartDecision([string]$ServiceStatus,[string]$ServiceStar
     # not attempted yet in this boot. A sign-in can get here before the service does.
     if($ServiceStatus -eq 'Stopped' -and $ServiceStartMode -in @('Auto','Automatic') -and $ServiceExitCode -eq 1077){return 'wait'}
     return 'user'
+}
+function Get-MagarrTrayStep([bool]$Up,[bool]$HostAlive,[bool]$SetupRunning,[int]$Misses,[int]$Gone,[bool]$ScriptChanged,[int]$GoneLimit=24) {
+    # What the tray icon does at one look; it looks every five seconds.
+    #   show     - Magarr answers.
+    #   relaunch - Magarr answers and Setup has replaced the tray script: a new tray takes over.
+    #   wait     - no answer at this look. The icon stays for now.
+    #   hide     - no answer twice in a row. The icon is hidden; the tray keeps looking.
+    #   exit     - nothing has run for two minutes (24 looks) and Setup is not at work. The tray ends.
+    # A restart from inside the app and an upgrade both leave a gap with no process at all,
+    # so one look without a process never ends the tray.
+    if($Up){return [pscustomobject]@{Action=$(if($ScriptChanged){'relaunch'}else{'show'});Misses=0;Gone=0}}
+    $Misses++
+    if($HostAlive -or $SetupRunning){$Gone=0}else{$Gone++}
+    $action=if($Gone -ge $GoneLimit){'exit'}elseif($Misses -ge 2){'hide'}else{'wait'}
+    return [pscustomobject]@{Action=$action;Misses=$Misses;Gone=$Gone}
+}
+function Remove-MagarrFirewallRules([string]$ApplicationRoot) {
+    # The inbound rules Magarr's own scripts add: Enable-Lan.ps1 (Magarr LAN TCP <port>),
+    # Enable-PublicHttps.ps1 (Magarr HTTPS TCP <port>) and the Relay plugin's passive DCC rule.
+    # A rule that names a program is removed only when that program is in this folder.
+    # Returns the names of the rules removed.
+    $rules=@()
+    foreach($name in @('Magarr LAN TCP *','Magarr HTTPS TCP *')){$rules+=@(Get-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue)}
+    $rules+=@(Get-NetFirewallRule -Name 'Relay-XDCC-Passive-DCC' -ErrorAction SilentlyContinue)
+    $removed=@()
+    foreach($rule in $rules){
+        if([string]$rule.DisplayName -notmatch '^(?:Magarr (?:LAN|HTTPS) TCP [0-9]{4,5}|Relay passive DCC transfers)$'){continue}
+        $program=[string]($rule | Get-NetFirewallApplicationFilter).Program
+        if($program -and $program -ne 'Any' -and !(Test-MagarrPathUnder $program $ApplicationRoot)){continue}
+        if([string]$rule.Name -eq 'Relay-XDCC-Passive-DCC' -and (!$program -or $program -eq 'Any')){continue}
+        $rule | Remove-NetFirewallRule
+        $removed+=[string]$rule.DisplayName
+    }
+    return $removed
+}
+function Test-MagarrPdfToolsMissing([string]$ApplicationRoot) {
+    # True when the settings point at PDF tools inside this folder that are no longer there.
+    # Uninstall removes the tools with the program and keeps the settings, so the next Setup
+    # fetches them again. A pdfinfo the user chose somewhere else is never touched.
+    $settingsFile=Join-Path $ApplicationRoot 'runtime\settings.json'
+    if(!(Test-Path -LiteralPath $settingsFile)){return $false}
+    try{$pdfinfo=[string](Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json).pdfinfo}catch{return $false}
+    if([string]::IsNullOrWhiteSpace($pdfinfo) -or !(Test-MagarrPathUnder $pdfinfo (Join-Path $ApplicationRoot 'runtime'))){return $false}
+    if($pdfinfo -notmatch '(?i)[\\/]runtime[\\/]pdf-tools-[^\\/]+[\\/]'){return $false}
+    return !(Test-Path -LiteralPath $pdfinfo)
 }
 function Get-MagarrUrlBase([string]$Value) {
     if($Value.Length -gt 100 -or ($Value -ne '' -and $Value -notmatch '^/[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*$')){throw 'Invalid Magarr URL base.'}

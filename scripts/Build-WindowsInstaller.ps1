@@ -52,7 +52,9 @@ $iss = Join-Path $root 'distribution\Magarr.iss'
 $manifestHash=& $node (Join-Path $PSScriptRoot 'build-windows-payload.mjs') --verify $payloadDirFull
 if($LASTEXITCODE -ne 0 -or $manifestHash -notmatch '^[0-9a-f]{64}$'){throw 'Windows payload verification failed.'}
 $name = 'Magarr-0.1.0-windows-x64-beta'
-$isccArgs = @('/Q', "/O$out", "/DPayloadDir=$payloadDirFull")
+# Apps > Installed apps shows this as the size of Magarr.
+$payloadBytes = [long](Get-ChildItem -LiteralPath $payloadDirFull -Recurse -File -Force | Measure-Object -Property Length -Sum).Sum
+$isccArgs = @('/Q', "/O$out", "/DPayloadDir=$payloadDirFull", "/DPayloadBytes=$payloadBytes")
 if($LocalCandidate){
     # Two test installers must never share a file name or look alike in the wizard.
     $label = 'test ' + (Get-Date -Format 'yyyyMMdd-HHmm')

@@ -21,7 +21,8 @@ test('a progress file locked the way the installer wizard locks it does not fail
  ].join(';');
  const locker=spawn(path.join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe'),['-NoProfile','-NonInteractive','-Command',command],{windowsHide:true});
  try{
-  const deadline=Date.now()+5000;
+  // Windows PowerShell can take longer than five seconds to start on a busy PC.
+  const deadline=Date.now()+60000;
   while(!(await readFile(ready,'utf8').catch(()=>''))){
    if(Date.now()>deadline)throw Error('Progress lock was not acquired');
    await new Promise(resolve=>setTimeout(resolve,20));

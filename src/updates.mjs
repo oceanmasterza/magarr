@@ -61,5 +61,11 @@ export class UpdateChecker {
   void run();
  }
  async stop(){this.started=false;this.generation=(this.generation||0)+1;clearTimeout(this.timer);this.timer=null;this.state.nextCheckAt=null;if(this.pending)await this.pending;}
- static async fromRoot(root){let publicKey=null;try{publicKey=await readFile(new URL('config/update-public-key.pem',root),'utf8');}catch(e){if(e.code!=='ENOENT')throw e;}return new UpdateChecker({publicKey});}
+ // A key that is missing, unreadable or not an Ed25519 key turns the check off. It never stops Magarr from starting.
+ static async fromRoot(root){
+  let publicKey=null,currentVersion='0.1.0';
+  try{const pem=await readFile(new URL('config/update-public-key.pem',root),'utf8');if(createPublicKey(pem).asymmetricKeyType==='ed25519')publicKey=pem;}catch{}
+  try{const version=JSON.parse(await readFile(new URL('package.json',root),'utf8')).version;if(versionPattern.test(version))currentVersion=version;}catch{}
+  return new UpdateChecker({publicKey,currentVersion});
+ }
 }

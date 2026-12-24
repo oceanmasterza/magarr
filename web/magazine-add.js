@@ -14,6 +14,27 @@ export function openMagazineAdd({api,onAdded=()=>{},candidate=null,query='',page
  // On the Add New page the chosen title opens in a modal, as Sonarr does, so the form is never below a long result list.
  const openModal=item=>{if(!pageHost)return;closeModal();const header=el('header'),body=el('div'),footer=el('footer'),cancel=el('button','Cancel');modal=el('dialog');modal.className='modal magazine-add-modal';header.className='modal-header';header.append(el('h2',item.title||'Add magazine'));body.className='modal-body';modalNotice.textContent='';body.append(details,modalNotice);footer.className='modal-footer';cancel.type='button';cancel.onclick=()=>opened.close();footer.append(cancel);modalFooter=footer;modalCancel=cancel;modal.append(header,body,footer);const opened=modal;modal.onclose=()=>{if(modal!==opened)return;modal=null;sequence++;draft=null;details.replaceChildren();opened.remove();};document.body.append(modal);modal.showModal();};
  const report=e=>{if(live())say(e.message||String(e));};
+ // Several results can be ticked and added together, as Radarr's Discover does. Ticks are kept from one search to
+ // the next. The list is accepted at once and worked through in the background; its progress is on the Tasks page.
+ const picked=new Map(),bar=el('div'),barCount=el('span'),barRoot=el('select'),barMonitor=el('select'),barProfile=el('select'),barAdd=el('button','Add Selected'),barClear=el('button','Clear');let barFilled=false,adding=false;
+ bar.className='add-selected-bar';bar.hidden=true;bar.setAttribute('role','group');bar.setAttribute('aria-label','Add the selected magazines');barAdd.type=barClear.type='button';barAdd.className='primary';
+ bar.append(barCount);field(bar,'Root Folder',barRoot);field(bar,'Monitor',barMonitor);field(bar,'Quality Profile',barProfile);bar.append(barClear,barAdd);
+ const fillSelect=(select,items)=>{select.replaceChildren();for(const item of items){const o=el('option',item.label);o.value=item.id;select.append(o);}};
+ fillSelect(barMonitor,monitorChoices(['latest','all','missing','future','none']));
+ const fillBar=async()=>{const [roots,profiles]=await Promise.all([api('root-folders'),api('profiles')]);if(!live())return;fillSelect(barRoot,(roots.items||[]).map(root=>({id:root.id,label:root.path||root.label||root.id})));fillSelect(barProfile,(profiles.items||[]).map(profile=>({id:profile.document?.id||profile.id,label:profile.document?.name||profile.label||profile.id})));};
+ const showBar=()=>{bar.hidden=!picked.size;barCount.textContent=picked.size===1?'1 magazine selected':picked.size+' magazines selected';if(picked.size&&!barFilled){barFilled=true;fillBar().catch(e=>{barFilled=false;report(e);});}};
+ barClear.onclick=()=>{picked.clear();showBar();paint();};
+ barAdd.onclick=async()=>{
+  if(adding||!picked.size||!live())return;adding=true;barAdd.disabled=true;
+  const chosen=[...picked.values()],settings={monitorMode:barMonitor.value};if(barRoot.value)settings.rootFolderId=barRoot.value;if(barProfile.value)settings.profileId=barProfile.value;
+  try{
+   await api('magazine-add/bulk',{method:'POST',body:JSON.stringify({items:chosen.map(item=>({query:lastQuery||item.title,candidateId:item.id,candidate:item})),options:settings})});
+   if(!live())return;
+   const sent=new Set(chosen.map(item=>item.id));for(const item of candidates)if(sent.has(item.id))item.inLibrary=true;picked.clear();showBar();paint();
+   const progress=el('a','Show progress');progress.href='#tasks';notice.textContent=(chosen.length===1?'1 magazine is':chosen.length+' magazines are')+' being added. ';notice.append(progress);
+  }catch(e){report(e);}finally{adding=false;barAdd.disabled=false;}
+ };
+ if(pageHost)dialog.append(bar);
  async function prepare(item){
   const current=++sequence;
   draft=null;
@@ -71,7 +92,9 @@ export function openMagazineAdd({api,onAdded=()=>{},candidate=null,query='',page
   let divided=false;
   for(const item of rows){
    if(state.sort==='relevance'&&item.relevance==='related'&&!divided){divided=true;const heading=el('h3','Related titles');heading.className='magazine-card-divider';results.append(heading);}
-   const choose=el('button',item.title);choose.type='button';choose.className='link-button';choose.title=item.relevance==='related'?item.title+' — related to the search; the title itself does not contain it.':item.title;choose.onclick=()=>prepare(item);chooseButtons.push(choose);results.append(resultCard(item,choose));
+   const choose=el('button',item.title);choose.type='button';choose.className='link-button';choose.title=item.relevance==='related'?item.title+' — related to the search; the title itself does not contain it.':item.title;choose.onclick=()=>prepare(item);chooseButtons.push(choose);const card=resultCard(item,choose);
+   if(pageHost&&!item.inLibrary&&typeof item.id==='string'){const tick=el('input');tick.type='checkbox';tick.className='magazine-card-select';tick.setAttribute('aria-label','Select '+item.title);tick.checked=picked.has(item.id);tick.onclick=event=>event?.stopPropagation?.();tick.onchange=()=>{if(tick.checked)picked.set(item.id,item);else picked.delete(item.id);showBar();};card.append(tick);}
+   results.append(card);
   }
   if(shown.more===true){const more=el('button','More');more.type='button';more.onclick=()=>search(true);results.append(more);}
   results.hidden=false;empty.hidden=true;

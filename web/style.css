@@ -1296,3 +1296,13 @@ body[data-view=manual] #content .card>.arr-table:has(.match-details) th:nth-chil
 body[data-view=manual] #content .card>.arr-table:has(.match-details) td{white-space:normal;overflow-wrap:anywhere}
 body[data-view=manual] #content .card>.arr-table:has(.match-details) td>select{width:100%;max-width:100%}
 @media(max-width:768px){body[data-view=manual] #content .card>.arr-table:has(.match-details) th:nth-child(1){width:96px}body[data-view=manual] #content .card>.arr-table:has(.match-details) th:nth-child(4){width:72px}}
+/* Add New: a tick on each result, and a bar that stays at the bottom of the page while any result is ticked. */
+.magazine-card{position:relative}
+.magazine-card>.magazine-card-select{position:absolute;top:12px;right:12px;width:18px;height:18px;margin:0;cursor:pointer}
+.magazine-card:has(>.magazine-card-select) .magazine-card-title{padding-right:30px}
+.add-selected-bar{position:sticky;bottom:0;z-index:2;display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;margin:16px -20px 0;padding:12px 20px;background:var(--paperCard);border-top:1px solid var(--borderColor);box-shadow:0 -2px 8px rgba(0,0,0,.18)}
+.add-selected-bar[hidden]{display:none}
+.add-selected-bar>span{flex:1 0 100%;font-weight:bold}
+.add-selected-bar>label{display:flex;flex-direction:column;gap:4px;flex:1 1 160px;min-width:0;margin:0;font-size:13px}
+.add-selected-bar>label>select{width:100%;margin:0}
+.add-selected-bar>button{margin:0}

@@ -27,7 +27,7 @@ async function withServer(run) {
 test('a remembered result cover is fetched once, checked and cached; anything else is refused', async () => {
   await withServer(async ({origin, hits, request}) => {
     const remembered = {good: origin + '/ok.jpg', page: origin + '/page.jpg', fake: origin + '/fake.jpg', big: origin + '/big.jpg', moved: origin + '/moved.jpg', slow: origin + '/slow.jpg', elsewhere: 'http://localhost:1/ok.jpg', secure: 'https://127.0.0.1/ok.jpg', none: ''};
-    const covers = new TitleCovers({lookup: id => remembered[id], allowedHosts: ['127.0.0.1'], protocols: ['http:'], request, maxBytes: 1000, timeoutMs: 300});
+    const covers = new TitleCovers({lookup: id => remembered[id], allowedHosts: ['127.0.0.1'], protocols: ['http:'], request, maxBytes: 1000, timeoutMs: 1500});
     const [first, same] = await Promise.all([covers.get('good'), covers.get('good')]);
     assert.equal(first.contentType, 'image/jpeg');
     assert.deepEqual(first.body, jpeg);

@@ -968,21 +968,11 @@ async function publicationDetails(root){
  }
 }
 async function editableSettings(section){
- const pageHost=$('content'),pageSequence=renderSequence;
- if(section==='media'){await renderMediaManagement(pageHost,api);return;}
- if(section==='general'){await renderGeneralSettings(pageHost,api,{addBrowse,onLoginSaved:loadLoginOptions});return;}
- if(section==='clients'){await failedDownloadControls();return;}
- if(section==='indexers'){await indexerStatistics();return;}
- const data=await api('ui-settings');if(view!=='settings'||settingsPage!==section)return;const kind='settings',record=data[kind],document=structuredClone(record.document),panel=card('General','Saved changes apply after restarting Magarr.'),form=el('form'),inputs=[],credentialInputs=[];
- const field=(parent,key,label,value,type='text')=>{const l=el('label',label),input=el('input');input.type=type;input.value=value??'';l.append(input);parent.append(l);return input;};
- {
-  for(const service of section==='clients'?['qbittorrent','sabnzbd']:['prowlarr','newznab']){const group=el('fieldset');group.append(el('legend',service));const current=document[service]||{},enabled=el('input');enabled.type='checkbox';enabled.checked=Object.keys(current).length>0;const label=el('label',' Enable connection');label.prepend(enabled);group.append(label);const map={};const fields=service==='qbittorrent'?['baseUrl','usernameEnv','passwordEnv','cookieEnv']:service==='prowlarr'?['baseUrl','apiKeyEnv','indexerId','category']:service==='newznab'?['baseUrl','apiKeyEnv','apiPath']:['baseUrl','apiKeyEnv'];for(const key of fields)map[key]=field(group,key,({baseUrl:'Server URL',apiKeyEnv:'API key environment variable',usernameEnv:'Username environment variable',passwordEnv:'Password environment variable',cookieEnv:'Cookie environment variable',indexerId:'Default indexer ID',category:'Category',apiPath:'API path'})[key],current[key]);for(const [key,input]of Object.entries(map)){input.dataset.service=service;input.dataset.configKey=key;}const secretFields={};for(const key of service==='qbittorrent'?['username','password','cookie']:['apiKey']){const input=field(group,key,({username:'Username',password:'Password',cookie:'Session cookie (alternative to username/password)',apiKey:'API key'})[key],'','password');input.autocomplete='new-password';input.placeholder=current[key+'Env']?'Saved — leave blank to keep':'Enter only when configuring this connection';secretFields[key]=input;}credentialInputs.push(()=>enabled.checked?{service,values:Object.fromEntries(Object.entries(secretFields).filter(([,input])=>input.value).map(([key,input])=>[key,input.value]))}:null);group.append(el('p','Credentials are saved privately on this PC and never displayed. Leave blank to keep saved credentials. Environment-variable references remain available for advanced setups.','muted'));inputs.push(()=>{if(!enabled.checked){delete document[service];return;}document[service]={};for(const [key,input]of Object.entries(map))if(input.value.trim())document[service][key]=['indexerId','category'].includes(key)?Number(input.value):input.value.trim();});form.append(group);}
- }
- const save=el('button','Save changes','primary'),message=el('p');save.type='submit';message.setAttribute('role','status');form.append(save,message);panel.append(form);pageHost.prepend(panel);
- form.onsubmit=async event=>{event.preventDefault();save.disabled=true;try{for(const apply of inputs)apply();const result=await api('ui-settings',{method:'PUT',body:JSON.stringify({kind,document,expectedRevision:record.revision,credentials:Object.fromEntries(credentialInputs.map(read=>read()).filter(v=>v&&Object.keys(v.values).length).map(v=>[v.service,v.values]))})});record.revision=result.revision;Object.assign(document,result.document);for(const input of form.querySelectorAll('[data-service]'))input.value=result.document[input.dataset.service]?.[input.dataset.configKey]??'';for(const input of form.querySelectorAll('input[type=password]')){input.value='';input.placeholder='Saved — leave blank to keep';}message.textContent=result.restartRequired===false?'Saved.':'Saved and backed up. Restart Magarr to apply.';}catch(e){message.textContent=e.message;}finally{save.disabled=false;}};
- if(pageSequence!==renderSequence)return;
- if(section==='clients')await failedDownloadControls();if(pageSequence!==renderSequence)return;
- if(section==='indexers')await indexerStatistics();
+ const pageHost=$('content');
+ if(section==='media')await renderMediaManagement(pageHost,api);
+ else if(section==='general')await renderGeneralSettings(pageHost,api,{addBrowse,onLoginSaved:loadLoginOptions});
+ else if(section==='clients')await failedDownloadControls();
+ else if(section==='indexers')await indexerStatistics();
 }
 
 const enhancedTables=new WeakMap();

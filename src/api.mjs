@@ -13,6 +13,8 @@ import {exportCustomFormats,importCustomFormats} from './custom-format-transfer.
 import {uiHostSettings} from './ui-host-settings.mjs';
 import {requestOrigin} from './network-policy.mjs';
 import {StaticAsset,deploymentVersion,entityTag,matchesTag,sendJson} from './http-responses.mjs';
+import {allowedMethods} from './api-routes.mjs';
+import {describeFailure} from './lifecycle.mjs';
 import {timingSafeEqual} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {SerialLookup} from './serial-lookup.mjs';
@@ -36,13 +38,68 @@ function equalToken(actual,expected) {
 function fail(status,code){return Object.assign(new Error(code),{status,code});}
 // Reject a missing or malformed issue selection as a client error before it reaches the store.
 function issueSelection(ids){if(!Array.isArray(ids)||!ids.length||ids.length>100||ids.some(id=>typeof id!=='string'||!id||id.length>128)||new Set(ids).size!==ids.length)throw fail(400,'invalid_issue_selection');return ids;}
-async function body(req,maxBytes=65536) {
-  if(req.headers['content-type']?.split(';')[0]!=='application/json')throw fail(415,'json_required');
+// A media type is case-insensitive and may be followed by spaces and parameters.
+const isJson=req=>String(req.headers['content-type']||'').split(';')[0].trim().toLowerCase()==='application/json';
+// Code that walks a value calls itself once per level, so a value nested without limit would end in a stack overflow.
+function nestedBeyond(value,limit){
+  const pending=[[value,1]];
+  while(pending.length){const [item,depth]=pending.pop();if(!item||typeof item!=='object')continue;if(depth>limit)return true;for(const child of Array.isArray(item)?item:Object.values(item))pending.push([child,depth+1]);}
+  return false;
+}
+// The code of an error is lower-case words joined by underscores. A module that set a phrase instead gets a code made
+// from that phrase, and the phrase itself goes out as the message.
+function errorBody(code,error){
+  let text;try{text=typeof code==='string'?code:'';}catch{text='';}
+  if(/^[a-z0-9]+(?:_[a-z0-9]+)*$/.test(text)&&text.length<=80)return {error:text};
+  // A code written as a sentence becomes a code a program can compare, and the sentence goes along as the message.
+  const made=/^[^\x00-\x1f\x7f]{1,120}$/.test(text)?text.toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,80):'';
+  if(made)return {error:made,message:text};
+  const phrase=plainPhrase(error);
+  return phrase?{error:'request_failed',message:phrase}:{error:'request_failed'};
+}
+// The message of an error a module raised itself, when it is a few plain words. A message of the runtime, or one with
+// a path, an address or a value in it, is not one.
+function plainPhrase(error){
+  try{return error?.constructor===Error&&typeof error.message==='string'&&/^[A-Za-z][A-Za-z ,'-]{2,59}$/.test(error.message)?error.message:'';}catch{return '';}
+}
+// An answer sent while a body is still arriving is lost if the connection closes at once: the caller is still writing
+// and never reads it. The answer says that the connection closes, the sending side closes after it, and what still
+// arrives is thrown away for a short while before the connection ends.
+// A body that stopped arriving has nothing left to wait for, so that connection ends with the answer.
+function abandon(req,res,stalled){
+  if(!res.once)return void queueMicrotask(()=>req.destroy());
+  res.setHeader('Connection','close');
+  const socket=req.socket;if(stalled||!socket)return;
+  let seen=0;const end=()=>{clearTimeout(timer);socket.destroy();};
+  const timer=setTimeout(end,Math.min(10000,socket.server?.bodyTimeoutMs??10000));timer.unref();
+  // Node destroys the connection when an answer that closes it is out. Here it only stops sending.
+  socket.destroySoon=()=>{socket.end();};
+  req.on('data',chunk=>{seen+=chunk.length;if(seen>64*1024*1024)end();});
+  socket.once('close',()=>clearTimeout(timer));
+}
+// The request target is a path, or a full address when a forward proxy passed the request on.
+function requestUrl(req){try{return new URL(req.url.startsWith('/')?'http://127.0.0.1'+req.url:req.url);}catch{throw fail(400,'invalid_url');}}
+// A body arrives once. A route that asks for it a second time gets the same answer, not an empty body or an endless wait.
+const bodies=new WeakMap();
+function body(req,maxBytes=65536) {
+  if(!bodies.has(req)){const reading=readBody(req,maxBytes);reading.catch(()=>{});bodies.set(req,reading);}
+  return bodies.get(req);
+}
+async function readBody(req,maxBytes) {
+  if(!isJson(req))throw fail(415,'json_required');
+  if(Number(req.headers['content-length'])>maxBytes)throw fail(413,'body_too_large');
   let size=0;const chunks=[];
   // Only a restore upload may take minutes. Anything else, including a sign-in attempt, has to arrive promptly.
-  const timer=maxBytes<=1048576?setTimeout(()=>req.destroy(fail(408,'body_timeout')),30000):null;timer?.unref();
-  try{for await(const chunk of req){size+=chunk.length;if(size>maxBytes)throw fail(413,'body_too_large');chunks.push(chunk);}}finally{clearTimeout(timer);}
-  try {const value=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!value||Array.isArray(value)||typeof value!=='object')throw 0;return value;}catch{throw fail(400,'invalid_json');}
+  // The wait ends with an answer, not with a closed connection, so the caller learns why.
+  let expire;const expired=new Promise((_,reject)=>{expire=reject;});expired.catch(()=>{});
+  const timer=maxBytes<=1048576?setTimeout(()=>expire(fail(408,'body_timeout')),req.socket?.server?.bodyTimeoutMs??30000):null;timer?.unref();
+  // Leaving a loop over the request would close the connection before the caller could be told that its body is too large.
+  const read=new Promise((resolve,reject)=>{
+    req.on('data',chunk=>{size+=chunk.length;if(size>maxBytes){chunks.length=0;reject(fail(413,'body_too_large'));}else chunks.push(chunk);});
+    req.once('end',resolve);req.once('error',reject);req.once('close',()=>reject(Object.assign(new Error('Request aborted'),{code:'ECONNRESET'})));
+  });read.catch(()=>{});
+  try{await Promise.race([read,expired]);}finally{clearTimeout(timer);}
+  try {const value=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!value||Array.isArray(value)||typeof value!=='object'||nestedBeyond(value,64))throw 0;return value;}catch{throw fail(400,'invalid_json');}
 }
 export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs,profiles,search,acquisition,monitors,manualImporter,publisherRefresh,connectionCheck,telegram,connect,rss,importLists,systemLog,libraryScan,delayProfiles,outboundProxy,metadataReconciliation,discoveryProviders,catalogueService,publicationDiscovery,addTitleSearch=null,publicationIssues,magazineIdentity,magazineMetadata,magazineAdd,magazineAddWorkflow,rootFolders,downloadProgress,taskCommands,acquisitionHistory,libraryReorganize,sourcePolicy,downloadClients,packs,metadataCache,directDownloads,directFeeds,ircDownloads,relayDownloads,opds,shutdown,restart,sessions,passwordAuth,settings,uiSettings,covers,updates,token,tokenStore,tlsOptions=null,webRoot=new URL('../web/',import.meta.url)}) {
   if(typeof token!=='string'||token.length<32)throw new Error('A strong local API token is required');
@@ -82,16 +139,17 @@ export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs
   const versionPrefix='/v-'+deploymentVersion(contentByPath.values());
   contentByPath.set('/',Buffer.from(contentByPath.get('/').toString('utf8').replace(/((?:href|src)=")([^"]*)(\/[\w-]+\.(?:js|css)")/g,(_,start,base,file)=>start+base+versionPrefix+file)));
   const assetByPath=new Map([...contentByPath].map(([route,content])=>[route,new StaticAsset(assets[route][1],content)]));
+  const failures={minute:0,count:0};
   const server=(tlsOptions?handler=>https.createServer(tlsOptions,handler):handler=>http.createServer(handler))(async(req,res)=>{
     let pathname='';
     const send=(status,value)=>sendJson(req,res,status,value,pathname);
     // A connection that was busy when the server began closing would otherwise stay open, and hold up the shutdown, until it idles out.
-    res.once?.('finish',()=>{if(!server.listening)req.socket.destroySoon();});
+    res.once?.('finish',()=>{if(!server.listening)req.socket?.destroySoon();});
     try {
       // Reject DNS rebinding and cross-origin browser requests even with a valid token.
       const port=req.socket.localPort||server.address()?.port;
       const {origin,secure}=requestOrigin(req,port,settings);
-      const url=new URL(req.url,'http://127.0.0.1');
+      const url=requestUrl(req);
       if(urlBase){
         if(url.pathname==='/'||url.pathname===urlBase){res.writeHead(308,{Location:urlBase+'/','Cache-Control':'no-store'});return res.end();}
         if(!url.pathname.startsWith(urlBase+'/'))throw fail(404,'not_found');
@@ -102,6 +160,8 @@ export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs
       if(asset&&['GET','HEAD'].includes(req.method)) {
         return await asset.send(req,res,{...(versioned&&url.pathname.startsWith(versionPrefix+'/')?{'Cache-Control':'public, max-age=31536000, immutable'}:url.pathname==='/'?{'Cache-Control':'no-store'}:{}),'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"});
       }
+      // HEAD is GET without the body. Node leaves the body out by itself, so every GET route answers HEAD as well.
+      const head=req.method==='HEAD';if(head)req.method='GET';
       // Public static assets may be opened from another site or the browser extension.
       // Cross-site API requests remain forbidden even if they carry a valid token.
       if(req.headers['sec-fetch-site']==='cross-site')throw fail(403,'cross_site_request');
@@ -131,7 +191,11 @@ export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs
       const session=!bearer&&sessions?sessions.validate(cookieValue,sessionKey()):null;
       if(!bearer&&!session)throw fail(401,'authentication_required');
       // Cookies are not port-scoped. Require exact Origin on every cookie-authenticated mutation.
-      if(!bearer&&!['GET','HEAD'].includes(req.method)&&req.headers.origin!==origin)throw fail(403,'session_origin_required');
+      if(!bearer&&!['GET','HEAD','OPTIONS'].includes(req.method)&&req.headers.origin!==origin)throw fail(403,'session_origin_required');
+      // A known address asked with a method it does not take is 405 with the list of methods it does take, never 404.
+      const allowed=allowedMethods(url.pathname);
+      if(req.method==='OPTIONS'){if(!allowed)throw fail(404,'not_found');res.writeHead(204,{Allow:allowed.join(', ')+', OPTIONS','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});return res.end();}
+      if(allowed&&!allowed.includes(req.method))throw fail(405,'method_not_allowed');
       if(plugins){
         if(url.pathname==='/api/v1/plugins' && req.method==='GET')return send(200,plugins.status());
         const match=url.pathname.match(/^\/api\/v1\/plugins\/(relay|telegram)$/);
@@ -176,7 +240,7 @@ export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs
       if(url.pathname.startsWith('/api/v1/opds/files/')&&opds&&req.method==='GET'){
         const file=await opds.openFile(url.pathname.slice('/api/v1/opds/files/'.length));res.writeHead(200,{'Content-Type':file.mime,'Content-Length':file.size,'Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(file.filename),'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'"});
         // pipeline() never settles for a response whose client left while the file was being opened.
-        if(res.destroyed){file.stream.destroy();return;}
+        if(res.destroyed||head){file.stream.destroy();return void res.end();}
         try{await pipeline(file.stream,res);}catch{res.destroy();}return;
       }
       if(url.pathname.startsWith('/api/v1/metadata-reconciliation/')&&metadataReconciliation){
@@ -220,7 +284,7 @@ export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs
       }
       if(url.pathname.startsWith('/api/v1/telegram/')&&telegram)return send(200,await telegram.route(req.method,url.pathname.slice('/api/v1/telegram/'.length),url.searchParams,['POST','PUT'].includes(req.method)?await body(req):{}));
       if(url.pathname==='/api/v1/metadata-cache'&&metadataCache){if(req.method==='GET')return send(200,metadataCache.status());if(req.method==='PUT')return send(200,metadataCache.save(await body(req)));throw fail(405,'method_not_allowed');}
-      if(url.pathname==='/api/v1/metadata-sources/identity'&&magazineIdentity&&req.method==='GET'){const query=url.searchParams.get('query');if(completedTitle(metadata,jobs,query,magazineMetadata?.record?.mappings||[]))return send(200,{items:[],completed:true,cached:true,warnings:['Completed collection: retained local metadata used; no external query.'],coverage:'Use the metadata editor to inspect existing identifiers.'});return send(200,await magazineIdentity.search({query}));}
+      if(url.pathname==='/api/v1/metadata-sources/identity'&&magazineIdentity&&req.method==='GET'){const query=url.searchParams.get('query')??'';if(completedTitle(metadata,jobs,query,magazineMetadata?.record?.mappings||[]))return send(200,{items:[],completed:true,cached:true,warnings:['Completed collection: retained local metadata used; no external query.'],coverage:'Use the metadata editor to inspect existing identifiers.'});return send(200,await magazineIdentity.search({query}));}
       if(url.pathname==='/api/v1/metadata-sources/status'&&magazineMetadata&&req.method==='GET')return send(200,magazineMetadata.status());
       if(url.pathname==='/api/v1/metadata-sources/settings'&&magazineMetadata&&req.method==='PUT')return send(200,await magazineMetadata.save(await body(req)));
       if(url.pathname==='/api/v1/metadata-sources/mappings'&&magazineMetadata&&req.method==='PUT')return send(200,await magazineMetadata.map(await body(req)));
@@ -244,7 +308,7 @@ export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs
       if(url.pathname==='/api/v1/connect'&&connect){if(req.method==='GET')return send(200,connect.status());if(req.method==='PUT')return send(200,await connect.save(await body(req)));throw fail(405,'method_not_allowed');}
       if(url.pathname==='/api/v1/connect/test'&&connect&&req.method==='POST')return send(200,await connect.test((await body(req)).id));
       if(url.pathname==='/api/v1/ui-settings'&&uiSettings){if(req.method==='GET')return send(200,await uiSettings.get());if(req.method==='PUT')return send(200,await uiSettings.save(await body(req)));}
-      if(req.method==='GET'&&url.pathname.startsWith('/api/v1/magazine-search/cover/')&&typeof addTitleSearch?.cover==='function'){const cover=await addTitleSearch.cover(url.pathname.slice(30));if(!cover){res.writeHead(404,{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});return res.end();}res.writeHead(200,{'Content-Type':cover.contentType,'Content-Length':cover.body.length,'Cache-Control':'private, max-age=86400','X-Content-Type-Options':'nosniff'});return res.end(cover.body);}
+      if(req.method==='GET'&&url.pathname.startsWith('/api/v1/magazine-search/cover/')&&typeof addTitleSearch?.cover==='function'){const cover=await addTitleSearch.cover(url.pathname.slice(30));if(!cover)throw fail(404,'cover_unavailable');res.writeHead(200,{'Content-Type':cover.contentType,'Content-Length':cover.body.length,'Cache-Control':'private, max-age=86400','X-Content-Type-Options':'nosniff'});return res.end(cover.body);}
       if(req.method==='GET'&&url.pathname==='/api/v1/magazine-add/cover'&&magazineAdd&&covers){const urlValue=magazineAdd.coverUrl(url.searchParams.get('draftId'));if(!urlValue)throw fail(404,'cover_unavailable');const bytes=await covers.source(urlValue);if(!bytes)throw fail(404,'cover_unavailable');res.writeHead(200,{'Content-Type':bytes[0]===255?'image/jpeg':bytes.subarray(0,4).toString()==='RIFF'?'image/webp':'image/png','Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff'});return res.end(bytes);}
       if(req.method==='GET'&&url.pathname.startsWith('/api/v1/covers/')&&covers){const id=url.pathname.slice('/api/v1/covers/'.length);if(!/^[a-zA-Z0-9._-]{1,128}$/.test(id))throw fail(400,'invalid_cover');const bytes=await covers.get(id);if(!bytes)throw fail(404,'cover_unavailable');const ETag=entityTag(bytes);if(matchesTag(req.headers['if-none-match'],ETag)){res.writeHead(304,{'Cache-Control':'private, max-age=3600',ETag});return res.end();}res.writeHead(200,{'Content-Type':bytes[0]===255?'image/jpeg':bytes.subarray(0,3).toString()==='GIF'?'image/gif':bytes.subarray(0,4).toString()==='RIFF'?'image/webp':'image/png','Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff',ETag});return res.end(bytes);}
       if(req.method==='GET'&&url.pathname==='/api/v1/status')return send(200,{apiVersion:1,metadataSchemaVersion:1,torrentRetention:'forever',sourceImport:'copy',supportedFormats:search?.supportedFormats||['pdf','epub','cbz']});
@@ -388,7 +452,11 @@ export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs
       if(url.pathname==='/api/v1/custom-formats/import'&&profiles&&req.method==='POST')return send(200,importCustomFormats(profiles,await body(req,262144)));
       if(url.pathname==='/api/v1/qualitydefinition'&&uiSettings){
         if(req.method==='GET')return send(200,await readQualityDefinitions(uiSettings.root));
-        if(req.method==='PUT'){try{return send(200,await saveQualityDefinitions(uiSettings.root,await body(req)));}catch(error){if(error.status)throw error;throw fail(400,error.message);}}
+        if(req.method==='PUT'){try{return send(200,await saveQualityDefinitions(uiSettings.root,await body(req)));}catch(error){
+          // Only a validation phrase of the module goes out. A failure of the file system carries a path in its message.
+          if(error?.constructor===Error&&!error.status&&!error.code&&typeof error.message==='string'&&error.message.length<=80)throw fail(400,error.message);
+          throw error;
+        }}
         throw fail(405,'method_not_allowed');
       }
       if(url.pathname==='/api/v1/profiles'&&profiles){
@@ -404,6 +472,7 @@ export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs
       if(req.method==='GET'&&url.pathname==='/api/v1/changes')return send(200,{items:metadata.changes(Number(url.searchParams.get('after')||0),Number(url.searchParams.get('limit')||100),url.searchParams.get('latest')==='true')});
       const jobAction=/^\/api\/v1\/jobs\/([a-zA-Z0-9-]{1,128})\/(history|retry|fail|import)$/.exec(url.pathname);
       if(jobAction&&jobs){
+        if(typeof jobs.get==='function'&&!jobs.get(jobAction[1]))throw fail(404,'job_not_found');
         if(jobAction[2]==='history'&&req.method==='GET')return send(200,{items:jobs.history(jobAction[1],Number(url.searchParams.get('after')||0))});
         if(jobAction[2]==='retry'&&req.method==='POST')return send(200,jobs.retry(jobAction[1]));
         if(jobAction[2]==='import'&&req.method==='POST'&&manualImporter)return send(200,await manualImporter.importQueued({...await body(req),id:jobAction[1]}));
@@ -438,22 +507,48 @@ export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs
       const provenance=input.provenance||{provider:'local-user',record:`local:${kind}/${id}`,retrievedAt:new Date().toISOString()};
       const result=!action?metadata.refresh(kind,id,input.document,provenance,input.expectedRevision):action==='overrides'?metadata.override(kind,id,input.patch,provenance,input.expectedRevision):metadata.clearOverrides(kind,id,input.keys,provenance,input.expectedRevision);
       send(200,result);
-    }catch(error){
-      try{systemLog?.record(error.status&&error.status<500?'debug':'error','api-error',{status:error.status||500,operation:['GET','HEAD'].includes(req.method)?'read':'write'});}catch{}
-      // The status line has gone out, so no error can be sent; end the connection instead of throwing out of the handler.
-      if(res.headersSent)return void res.destroy();
-      // Do not echo submitted values, provider URLs, tokens, SQL errors or local paths.
-      if(error.message==='insufficient-library-space')return send(507,{error:'insufficient_library_space'});
-      // A reason is a fixed class name and a detail is a short fixed phrase set by the module that failed; both are shape-checked so nothing submitted can be echoed.
-      if(error.status){const body={error:typeof error.code==='string'&&error.code?error.code:'request_failed'};if(typeof error.reason==='string'&&/^[a-z_]{1,40}$/.test(error.reason))body.reason=error.reason;if(typeof error.detail==='string'&&/^[\w .-]{1,80}$/.test(error.detail))body.detail=error.detail;return send(error.status,body);}
-      if(error.message==='Metadata revision conflict')return send(409,{error:'revision_conflict'});
-      if(/^(Invalid|Missing|Unsupported metadata|Source provenance|Provenance too|Cover date|Metadata parent|Metadata record)/.test(error.message))return send(400,{error:'invalid_metadata'});
-      send(500,{error:'internal_error'});
+    }catch(thrown){
+      // Nothing may leave this block: an error thrown from here would end the whole process.
+      try{
+        // Code can throw anything, and only an HTTP error status can be sent as the status.
+        const error=thrown&&typeof thrown==='object'?thrown:{},status=Number.isInteger(error.status)&&error.status>=400&&error.status<=599?error.status:0;
+        // A caller that left while its request was being read did nothing wrong, and there is nobody to answer.
+        // Node takes the socket off a request whose connection has closed.
+        const gone=res.destroyed===true||!req.socket||req.socket.destroyed===true;
+        try{systemLog?.record(gone||status&&status<500?'debug':'error','api-error',{status:status||500,operation:['GET','HEAD'].includes(req.method)?'read':'write'});}catch{}
+        // The status line has gone out, so no error can be sent; end the connection instead of throwing out of the handler.
+        if(res.headersSent||gone)return void res.destroy?.();
+        // The rest of a body that was refused or never finished is not read; the connection ends with this answer.
+        // A body that came in with its headers has been taken in by the next turn of the loop.
+        const withBody=Number(req.headers['content-length'])>0||req.headers['transfer-encoding']!==undefined;
+        if(withBody&&!req.complete&&status!==408)await new Promise(resolve=>setImmediate(resolve));
+        if(status===408||withBody&&!req.complete)abandon(req,res,status===408);
+        if(status===401)res.setHeader('WWW-Authenticate','Bearer');
+        if(status===405&&allowedMethods(pathname))res.setHeader('Allow',allowedMethods(pathname).join(', ')+', OPTIONS');
+        // Do not echo submitted values, provider URLs, tokens, SQL errors or local paths.
+        if(error.message==='insufficient-library-space')return send(507,{error:'insufficient_library_space'});
+        // A reason is a fixed class name and a detail is a short fixed phrase set by the module that failed; both are shape-checked so nothing submitted can be echoed.
+        if(status){const body=errorBody(error.code,error);if(typeof error.reason==='string'&&/^[a-z_]{1,40}$/.test(error.reason))body.reason=error.reason;if(typeof error.detail==='string'&&/^[\w .-]{1,80}$/.test(error.detail))body.detail=error.detail;return send(status,body);}
+        if(error.message==='Metadata revision conflict')return send(409,{error:'revision_conflict'});
+        // The code stays the one callers know. A module that refused a value with a plain phrase has that phrase passed on.
+        if(/^(Invalid|Missing|Unsupported metadata|Source provenance|Provenance too|Cover date|Metadata parent|Metadata record)/.test(error.message))return send(400,{error:'invalid_metadata',...(plainPhrase(error)?{message:plainPhrase(error)}:{})});
+        // What failed goes to the log, a few times a minute at most, and never to the caller.
+        const minute=Math.floor(Date.now()/60000);if(minute!==failures.minute){failures.minute=minute;failures.count=0;}
+        if(failures.count++<20)console.error(new Date().toISOString()+' API request failed: '+req.method+' '+pathname.slice(0,120)+'. '+describeFailure(thrown));
+        send(500,{error:'internal_error'});
+      }catch{try{res.destroy?.();}catch{}}
     }
+  });
+  // A request the parser refuses never reaches the handler above. It gets the same kind of answer.
+  server.on('clientError',(error,socket)=>{
+    if(!socket.writable||error.code==='ECONNRESET')return void socket.destroy();
+    const status=error.code==='HPE_HEADER_OVERFLOW'?431:error.code==='ERR_HTTP_REQUEST_TIMEOUT'?408:400;
+    const text=JSON.stringify({error:{400:'bad_request',408:'request_timeout',431:'headers_too_large'}[status]});
+    socket.end('HTTP/1.1 '+status+' '+http.STATUS_CODES[status]+'\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: '+text.length+'\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n'+text);
   });
   // The request timeout covers receiving a body, and a backup restore uploads up to 128 MiB.
   // Idle connections outlive the 60 seconds common reverse proxies reuse them for.
-  server.requestTimeout=300000;server.headersTimeout=10000;server.keepAliveTimeout=65000;
+  server.requestTimeout=300000;server.headersTimeout=10000;server.keepAliveTimeout=65000;server.bodyTimeoutMs=30000;
   return server;
 }
 

@@ -7,7 +7,7 @@
       "name": "GPL-3.0-only",
       "url": "https://www.gnu.org/licenses/gpl-3.0.html"
     },
-    "description": "HTTP API served by a Magarr install. These routes live on the install, under /api/v1. The default listen address is http://127.0.0.1:8786. This document does not add routes, and the website does not forward calls to an install.\n\nSend the local API token as Authorization: Bearer <token>. The token is the file runtime/api-token on the install, and it is at least 32 characters. A browser session cookie named magarr_session_<port> also authenticates after login. The cookie path is /api/v1, HttpOnly, SameSite=Strict. Cookie calls that change state must also send Origin equal to the install origin. Bearer calls do not need that Origin header.\n\nA browser request with Sec-Fetch-Site: cross-site is refused even when it carries a valid token. Call the API from the install origin, or from a client that is not a cross-site page.\n\nJSON bodies must be objects with Content-Type: application/json. Arrays are refused. If the install has a URL base configured, put that prefix in front of /api/v1.\n\nA route answers when that part of Magarr is loaded. Otherwise the request falls through and usually ends as not_found.\n\nErrors are JSON {\"error\":\"<code>\"}. Codes set by the HTTP layer include authentication_required, cross_site_request, invalid_origin, session_origin_required, local_setup_required, json_required, invalid_json, body_too_large, method_not_allowed, not_found, invalid_metadata, revision_conflict, and insufficient_library_space. A feature can return its own code with the same shape."
+    "description": "HTTP API served by a Magarr install. These routes live on the install, under /api/v1. The default listen address is http://127.0.0.1:8786. This document does not add routes, and the website does not forward calls to an install.\n\nSend the local API token as Authorization: Bearer <token>. The token is the file runtime/api-token on the install, and it is at least 32 characters. A browser session cookie named magarr_session_<port> also authenticates after login. The cookie path is /api/v1, HttpOnly, SameSite=Strict. Cookie calls that change state must also send Origin equal to the install origin. Bearer calls do not need that Origin header.\n\nA browser request with Sec-Fetch-Site: cross-site is refused even when it carries a valid token. Call the API from the install origin, or from a client that is not a cross-site page.\n\nJSON bodies must be objects with Content-Type: application/json. Arrays are refused. If the install has a URL base configured, put that prefix in front of /api/v1.\n\nA route answers when that part of Magarr is loaded. Otherwise the request falls through and usually ends as not_found.\n\nErrors are JSON {\"error\":\"<code>\"}. The code is lower-case words joined by underscores. Some errors carry message, reason or detail next to it. Codes set by the HTTP layer include authentication_required, cross_site_request, invalid_origin, session_origin_required, local_setup_required, json_required, invalid_json, body_too_large, body_timeout, method_not_allowed, not_found, invalid_url, bad_request, headers_too_large, request_timeout, invalid_metadata, revision_conflict, insufficient_library_space, request_failed, and internal_error. A feature can return its own code with the same shape.\n\nAn address called with a method it does not have answers 405 method_not_allowed with an Allow header. HEAD answers like GET without a body. OPTIONS answers 204 with an Allow header. A body over the limit of its route answers 413, a body that stops arriving answers 408, and a body that is not application/json answers 415. A 401 carries WWW-Authenticate: Bearer."
   },
   "externalDocs": {
     "description": "Magarr source",
@@ -10954,6 +10954,15 @@
               "properties": {
                 "error": {
                   "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "detail": {
+                  "type": "string"
                 }
               }
             }
@@ -10973,6 +10982,15 @@
               "properties": {
                 "error": {
                   "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "detail": {
+                  "type": "string"
                 }
               }
             }
@@ -10991,6 +11009,15 @@
               ],
               "properties": {
                 "error": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "detail": {
                   "type": "string"
                 }
               }

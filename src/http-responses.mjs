@@ -63,7 +63,8 @@ function localPeer(req){
 }
 export function sendJson(req,res,status,value,pathname){
  // Serialize first, and stay synchronous unless compressing: a value that cannot be serialized must reach the caller's catch.
- const text=JSON.stringify(value),headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"};
+ // A step that returns nothing still gets a body the page can read as JSON.
+ const text=JSON.stringify(value)??'{}',headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"};
  if(status===200&&req.method==='GET'&&text?.length>=16384&&compressibleReads.test(pathname)&&!localPeer(req)){
   headers.Vary='Accept-Encoding';
   const encoding=acceptedEncoding(req.headers['accept-encoding']);

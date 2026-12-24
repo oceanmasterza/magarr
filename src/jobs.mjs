@@ -34,7 +34,7 @@ export class JobStore {
   get(id) { const entry=this.cache.find(id); return entry?copyJson(entry.value):null; }
   all() { return this.cache.entries().map(entry=>copyJson(entry.value)); }
   notifications(){return this.db.prepare('SELECT * FROM notifications ORDER BY id DESC LIMIT 200').all();}
-  markNotificationRead(id){if(!Number.isSafeInteger(id)||id<1)throw new Error('Invalid notification ID');this.db.prepare('UPDATE notifications SET read_at=COALESCE(read_at,?) WHERE id=?').run(new Date().toISOString(),id);return {id,read:true};}
+  markNotificationRead(id){if(!Number.isSafeInteger(id)||id<1)throw new Error('Invalid notification ID');if(!this.db.prepare('UPDATE notifications SET read_at=COALESCE(read_at,?) WHERE id=?').run(new Date().toISOString(),id).changes)throw Object.assign(new Error('Unknown notification'),{status:404,code:'notification_not_found'});return {id,read:true};}
   history(id,after=0) {
     if(!Number.isSafeInteger(after)||after<0)throw new Error('Invalid event cursor');
     return this.db.prepare('SELECT id,job_id,at,event FROM events WHERE job_id=? AND id>? ORDER BY id LIMIT 200').all(id,after);

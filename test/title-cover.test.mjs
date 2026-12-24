@@ -62,7 +62,7 @@ test('the cover cache is bounded by count and bytes, and a browser-supplied addr
   assert.deepEqual(titleCoverHosts, ['files.coverscdn.com', 'pocketmags.imgix.net', 'archive.org', 'upload.wikimedia.org', 'commons.wikimedia.org']);
 });
 
-test('the cover route serves a remembered result by id behind sign-in and answers a bare 404 otherwise', async () => {
+test('the cover route serves a remembered result by id behind sign-in and answers the same 404 otherwise', async () => {
   await withServer(async ({origin, hits, request}) => {
     const search = new AddTitleSearch({titleDatabase: null, fetchCatalogue: async () => { throw new Error('offline'); },
       publicationDiscovery: {search: async () => ({items: [{id: 'Pocketmags-abc', title: 'Flower Arranger', source: 'Pocketmags', sourceUrl: 'https://pocketmags.com/a', coverUrl: 'https://files.coverscdn.com/ok.jpg'}, {id: 'Pocketmags-def', title: 'Flower Garden', source: 'Pocketmags', sourceUrl: 'https://pocketmags.com/b', coverUrl: 'https://files.coverscdn.com/page.jpg'}, {id: 'Pocketmags-ghi', title: 'Flower Show', source: 'Pocketmags', sourceUrl: 'https://pocketmags.com/c', coverUrl: 'https://example.com/ok.jpg'}]})}});
@@ -80,10 +80,10 @@ test('the cover route serves a remembered result by id behind sign-in and answer
       assert.deepEqual([image.status, image.headers.get('content-type'), image.headers.get('cache-control'), image.headers.get('x-content-type-options')], [200, 'image/jpeg', 'private, max-age=86400', 'nosniff']);
       assert.deepEqual(Buffer.from(await image.arrayBuffer()), jpeg);
       // A page instead of an image, a host outside the list, an unknown id and an address in place of an id
-      // all answer the same empty 404.
+      // all answer the same 404, in the shape of every other refusal of the API.
       for (const id of [page, elsewhere, 'unknown', 'https://files.coverscdn.com/ok.jpg', '']) {
         const refused = await fetch(base + 'magazine-search/cover/' + encodeURIComponent(id), {headers});
-        assert.deepEqual([refused.status, await refused.text(), refused.headers.get('x-content-type-options')], [404, '', 'nosniff'], id);
+        assert.deepEqual([refused.status, await refused.text(), refused.headers.get('x-content-type-options')], [404, '{"error":"cover_unavailable"}', 'nosniff'], id);
       }
       assert.deepEqual(hits, ['/ok.jpg', '/page.jpg']);
     } finally { api.closeAllConnections(); await new Promise(resolve => api.close(resolve)); }

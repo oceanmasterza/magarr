@@ -1,7 +1,7 @@
 param(
     [switch]$AlsoTray,
     [switch]$NoBrowser,
-    [int]$ReadyTimeoutSeconds = 45
+    [int]$ReadyTimeoutSeconds = 75
 )
 $ErrorActionPreference = 'Stop'
 $applicationRoot = Split-Path $PSScriptRoot -Parent
@@ -75,9 +75,7 @@ function Start-UserMagarr {
     # Do not wait for the helper's service-owner probe. The caller watches HTTP.
     $log = Join-Path $applicationRoot ('runtime\open-' + [guid]::NewGuid().ToString('N'))
     $script:userStartLog = $log
-    $script:userStart = Start-Process -FilePath $windowsPowerShell -ArgumentList @(
-        '-NoProfile','-ExecutionPolicy','Bypass','-File',$background
-    ) -WorkingDirectory $applicationRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput ($log + '.stdout.log') -RedirectStandardError ($log + '.stderr.log')
+    $script:userStart = Start-Process -FilePath $windowsPowerShell -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "' + $background + '"') -WorkingDirectory $applicationRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput ($log + '.stdout.log') -RedirectStandardError ($log + '.stderr.log')
 }
 
 function Start-MagarrIfNeeded {

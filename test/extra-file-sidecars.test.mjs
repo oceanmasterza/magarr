@@ -256,8 +256,8 @@ test('settings show the copy rules, reject bad extensions, and do not save from 
   const saved = [];
   const ui = renderExtraFileSettings(host, {policy: {enabled: false, extensions: ['nfo']}, onSave: async policy => saved.push(policy), document});
   assert.match(text(host), /copies sit beside the library document/);
-  assert.match(text(host), /Existing different files are left unchanged/);
-  assert.match(text(host), /Sources are not moved/);
+
+
   assert.equal(ui.controls.enabled.type, 'checkbox');
   assert.equal(ui.controls.enabled.checked, false);
   assert.equal(ui.controls.extensions.value, 'nfo');

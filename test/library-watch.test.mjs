@@ -83,7 +83,7 @@ test('library watch settings save the validated policy and ignore a disconnected
     document
   });
   const nodes = walk(panel);
-  assert.match(nodes.map(node => node.textContent).join('\n'), /Watching never deletes, moves, or renames existing files/);
+  assert.match(nodes.map(node => node.textContent).join('\n'), /Never automatically rescan/);
   assert.equal(nodes.find(node => node.textContent === 'Watch library for new files').children.some(node => node.type === 'checkbox'), true);
   const select = nodes.find(node => node.tagName === 'SELECT');
   assert.deepEqual(select.children.map(option => [option.value, option.textContent]), [

@@ -123,3 +123,20 @@ test('an unreadable download folder returns drives instead of throwing',{skip:pr
  const inventory=await importer.inventory('');
  assert.equal(inventory.unavailable,'selected-folder');assert.deepEqual(inventory.items,[]);
 });
+
+test('the folder window lists programs or certificates on request, orders names naturally and adds only a new empty folder',async()=>{
+ await mkdir('runtime/test',{recursive:true});const root=await mkdtemp(path.resolve('runtime/test/browse-kinds-'));
+ for(const name of ['Issue 10','Issue 2'])await mkdir(path.join(root,name));
+ for(const name of ['pdfinfo.exe','site.pem','137.pdf','notes.txt'])await writeFile(path.join(root,name),name);
+ const importer=new ManualImporter({downloadRoot:root,rootFolders:{status:async()=>({items:[{path:root},{path:path.join(root,'gone')}]})}});
+ const list=async files=>(await importer.browse(root,{files})).files.map(item=>item.name);
+ assert.deepEqual((await importer.browse(root)).directories.map(item=>item.name),['Issue 2','Issue 10']);
+ assert.deepEqual(await list('programs'),['pdfinfo.exe']);assert.deepEqual(await list('certificates'),['site.pem']);assert.deepEqual(await list('documents'),['137.pdf']);assert.deepEqual(await list('anything'),[]);
+ const places=await importer.places();assert.equal(places.items.filter(item=>path.resolve(item.path)===root).length,1);assert.equal(places.items.some(item=>item.path.endsWith('gone')),false);
+ const made=await importer.createFolder({parent:root,name:' Library '});assert.equal(made.path,path.join(root,'Library'));assert.ok((await stat(made.path)).isDirectory());
+ await assert.rejects(importer.createFolder({parent:root,name:'Library'}),{status:409,code:'folder_exists'});
+ for(const name of ['','..','a/b','a\\b','c:','nul','end.'])await assert.rejects(importer.createFolder({parent:root,name}),{code:'invalid_folder_name'},name);
+ await assert.rejects(importer.createFolder({parent:'relative',name:'x'}),{status:400});
+ await assert.rejects(importer.createFolder({parent:path.join(root,'gone'),name:'x'}),{status:404});
+ assert.equal(await readFile(path.join(root,'137.pdf'),'utf8'),'137.pdf');
+});

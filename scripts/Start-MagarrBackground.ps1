@@ -54,7 +54,9 @@ $null=$process.Handle
 $record=[ordered]@{owner='Magarr-background-v1';processId=$process.Id;startedAt=$process.StartTime.ToUniversalTime().ToString('o');executable=$node;script=$scriptPath;port=$port;urlBase=$urlBase;stdout=$stdout;stderr=$stderr}
 $record | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $applicationRoot 'runtime/background-process.json') -Encoding utf8
 $ready=$false
-for($attempt=0;$attempt -lt 40;$attempt++){
+# A slow or busy PC can need well over ten seconds for the first start after Setup.
+$readyDeadline=[DateTime]::UtcNow.AddSeconds(60)
+while([DateTime]::UtcNow -lt $readyDeadline){
     Start-Sleep -Milliseconds 250
     $process.Refresh()
     if($process.HasExited){

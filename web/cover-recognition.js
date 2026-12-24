@@ -120,7 +120,7 @@ function identityPanel(api,el){
    }
   }catch{note.textContent='The identity database is unavailable.';}finally{find.disabled=false;}
  };
- panel.append(summary,el('p','Blank searches show your confirmations. Library, public and previous sample records are suggestions only.'),q,find,note,identityEditor(api,el,'',()=>{q.value='';draw();}),items);
+ const findRow=el('div');findRow.className='path-row';findRow.append(q,find);panel.append(summary,el('p','Search the magazines Magarr can recognise from a cover. A blank search lists the ones you confirmed.'),findRow,note,identityEditor(api,el,'',()=>{q.value='';draw();}),items);
  panel.ontoggle=()=>{if(panel.open)draw();};find.onclick=draw;
  return panel;
 }

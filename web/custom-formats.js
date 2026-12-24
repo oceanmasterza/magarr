@@ -9,7 +9,7 @@ export async function renderCustomFormats(host, api) {
   let revision = data.revision;
   let items = data.items.map(item => structuredClone(item));
   const heading = el('h2', 'Custom formats');
-  const note = el('p', 'Named rules add or subtract preference points. Profile scores stay on the quality profile. Rules never change files or torrents.', 'muted');
+  const note = el('p', 'Named rules add or subtract preference points. Profile scores stay on the quality profile.', 'muted');
   const grid = el('div', undefined, 'grid');
   const message = el('p');
   message.setAttribute('role', 'status');

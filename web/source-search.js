@@ -37,8 +37,8 @@ export function renderSourceSearch(root, {api, query: initial = '', onDownload =
     if (item.kind === 'telegram') row.append(action('Queue Telegram download', async () => {await api('telegram/jobs', {method: 'POST', body: JSON.stringify({mediaId: item.id})}); status.textContent = 'Queued in Telegram Downloads.';}));
     if (item.kind === 'release') {
      row.append(el('p', (item.indexerName || item.protocol) + ' · ' + (item.reasons || []).join(', ')));
-     if (item.eligible) row.append(action('Download / check upgrade', async () => {const job = await api('grab', {method: 'POST', body: JSON.stringify({resultId: item.id, upgrade: true})}); status.textContent = job.existing ? 'Existing acquisition retained.' : 'Download ' + job.state;}));
-     else if (item.protocol === 'torrent' && !item.blocked) row.append(action('Review inspection download', async () => {row.append(el('p', 'This has no verified issue match. It will require Library Import review; the torrent will keep seeding.'), action('Confirm inspection download', async () => {const job = await api('grab-inspection', {method: 'POST', body: JSON.stringify({resultId: item.id, confirmed: true})}); status.textContent = 'Inspection download ' + job.state;}));}));
+     if (item.eligible) row.append(action('Download / check upgrade', async () => {const job = await api('grab', {method: 'POST', body: JSON.stringify({resultId: item.id, upgrade: true})}); status.textContent = job.existing ? 'You already have this issue.' : 'Download ' + job.state;}));
+     else if (item.protocol === 'torrent' && !item.blocked) row.append(action('Review inspection download', async () => {row.append(el('p', 'This has no verified issue match. It will require Library Import review.'), action('Confirm inspection download', async () => {const job = await api('grab-inspection', {method: 'POST', body: JSON.stringify({resultId: item.id, confirmed: true})}); status.textContent = 'Inspection download ' + job.state;}));}));
     }
     safeLink(row, item.postUrl || item.url, 'Open source record'); section.append(row);
    }

@@ -9,11 +9,14 @@ const topFiles=new Set(['.gitignore','LICENSE','README.md','package.json','packa
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 function safeName(name){
  if(typeof name!=='string'||name.length>240||name.includes('\\')||name.includes(':')||name.startsWith('/')||name.split('/').some(p=>!p||p==='.'||p==='..'||/[. ]$|[<>"|?*\x00-\x1f]/.test(p)||/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(p)))throw Error('Unsafe package path');
- const binary=/^runtime\/(?:dotnet|service-node|service-host|arr-bridge)\/.+/.test(name);
- if(!binary&&(name.includes('/')?!directories.has(name.split('/')[0]):!topFiles.has(name)))throw Error('Package path is outside the application allowlist');
+ const binary=/^runtime\/(?:dotnet|service-node|service-host|arr-bridge|launcher)\/.+/.test(name);
+ // The website is not installed. Only the magazine catalogue the server reads is.
+ const catalogue=/^site\/catalogue\/[\w.-]+\.json$/.test(name);
+ if(!binary&&!catalogue&&(name.includes('/')?!directories.has(name.split('/')[0]):!topFiles.has(name)))throw Error('Package path is outside the application allowlist');
  return name;
 }
-function validateManifest(value){
+// The build uses this too, so it cannot produce a package that Setup would refuse.
+export function validateManifest(value){
  if(value?.schemaVersion!==1||!['public-source-candidate','windows-package-candidate'].includes(value.type)||!Array.isArray(value.files)||!value.files.length||value.files.length>10000)throw Error('Invalid package manifest');
  const names=new Set();
  for(const file of value.files){safeName(file.name);const key=file.name.toLowerCase();if(names.has(key)||!/^[a-f0-9]{64}$/.test(file.sha256))throw Error('Duplicate path or invalid package checksum');names.add(key);}

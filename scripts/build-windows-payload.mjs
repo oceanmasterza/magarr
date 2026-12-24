@@ -1,9 +1,10 @@
 import {readFile,writeFile,mkdir,readdir,copyFile,lstat} from 'node:fs/promises';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
+import {validateManifest} from '../src/package-install.mjs';
 import {checkWindowsInventory,checkModuleGraph,sourceBytes,withWindowsDependencies} from './windows-package-policy.mjs';
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
-const generated=/^(?:runtime\/(?:dotnet|service-node|service-host|arr-bridge)\/|node_modules\/|assets\/magarr\.ico$|licenses\/(?:corresponding-source\/|Inno-Setup\.txt$))/;
+const generated=/^(?:runtime\/(?:dotnet|service-node|service-host|arr-bridge|launcher)\/|node_modules\/|assets\/magarr\.ico$|licenses\/(?:corresponding-source\/|Inno-Setup\.txt$))/;
 async function verifySource(base,files,packaged=false){
  const inputs=files.filter(({name})=>!packaged||!generated.test(name));
  checkWindowsInventory(inputs.map(file=>file.name));
@@ -24,6 +25,7 @@ if(process.argv[2]==='--verify'){
  const bytes=await readFile(path.join(base,'source-manifest.json'));
  const manifest=JSON.parse(bytes);
  if(manifest.schemaVersion!==1||manifest.type!=='windows-package-candidate'||manifest.sourceCredentialAudit!==true||!manifest.npmBundled||!manifest.isolatedDependencies)throw Error('Expected an audited Windows package with isolated dependencies');
+ validateManifest(manifest);
  const expected=new Map(manifest.files.map(file=>[file.name,file.sha256]));
  if(expected.size!==manifest.files.length)throw Error('Duplicate manifest entry');
  // Inno copies a wildcard, so also reject any files *outside* the manifest.
@@ -109,6 +111,8 @@ await add(path.join(root,'output','Sonarr-'+commit+'-source.zip'),'licenses/corr
 await add(path.join(root,'runtime/ipaddressrange-source.zip'),'licenses/corresponding-source/IPAddressRange-db32a5642023b27c26af6ebd3b678271724a2fc5.zip','16c045a3009beecdf3bbb0d4aee0902d196f31f6785b3191ded8cfb16f9e05ce');
 await add(path.join(root,'runtime/inno-setup/License.txt'),'licenses/Inno-Setup.txt');
 await add(path.join(root,'distribution/magarr.ico'),'assets/magarr.ico');
+await add(path.join(root,'runtime/launcher/Magarr.exe'),'runtime/launcher/Magarr.exe');
 const manifest={schemaVersion:1,type:'windows-package-candidate',version:'0.1.0',redistributionApproved:false,sourceCredentialAudit:true,npmBundled:true,isolatedDependencies:true,createdAt:new Date().toISOString(),files};
+validateManifest(manifest);
 await writeFile(path.join(output,'source-manifest.json'),JSON.stringify(manifest,null,2)+'\n',{flag:'wx'});
 console.log(JSON.stringify({output,files:files.length,bytes:files.reduce((n,f)=>n+f.size,0),npmPackages:npmPackages.length,redistributionApproved:false}));

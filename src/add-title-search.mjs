@@ -226,6 +226,17 @@ export class AddTitleSearch {
     }) : null).filter(Boolean)};
   }
 
+  // Bulk import asks this once per magazine name, so it uses only the two fast title lists: the
+  // Magarr server, or the database shipped with the app when the server does not answer.
+  async known(query) {
+    const text = clean(query, 100);
+    if (text.length < 2) throw fail(400, 'invalid_publication_query');
+    let items = [], source = 'Magarr server';
+    if (this.metadataServer) try { items = (await this.serverTitles(text)).items; } catch { items = []; }
+    if (!items.length) ({items, source: {name: source}} = this.titleDatabaseSearch(text));
+    return {items: items.map(item => ({item, tier: relevanceTier(item, text)})).sort((a, b) => a.tier - b.tier).slice(0, 25).map(({item}) => item), source};
+  }
+
   catalogueId(row, title) {
     const id = typeof row?.id === 'string' ? row.id.trim() : '';
     if (id && id.length <= 150 && !/[\u0000-\u001f]/.test(id)) return id;

@@ -80,7 +80,7 @@ test('search waits for confirmation, posts monitors/search in batches of 100, an
  assert.equal(calls.length,0);
  assert.equal(ui.controls.review.hidden,false);
  assert.match(ui.controls.notice.textContent,/Searches run one at a time and may automatically download eligible releases/);
- assert.match(ui.controls.notice.textContent,/All existing torrents and original files are retained/);
+ assert.match(ui.controls.notice.textContent,/may automatically download/);
  const pending=ui.controls.confirm.onclick();
  await ui.controls.confirm.onclick();
  assert.equal(calls.length,1);
@@ -160,7 +160,7 @@ test('monitor plan enables only this year and PUT monitors stops on the first er
  assert.equal(Object.hasOwn(calls[0].body,'delete'),false);
  assert.equal(calls.some(call=>call.body.issueId==='outside'||call.body.issueId==='explicit'||call.body.issueId==='held'),false);
  assert.match(ui.controls.message.textContent,/1 issue monitored before an error: revision_conflict/);
- assert.match(ui.controls.message.textContent,/Existing torrents and original files are retained/);
+ assert.match(ui.controls.message.textContent,/1 issue monitored before an error/);
  const direct=[];
  await assert.rejects(()=>applyYearMonitor(async(route,request)=>{const body=JSON.parse(request.body);direct.push(body);if(direct.length===2)throw new Error('stop');return {};},{requests:[{issueId:'a',expectedRevision:0,enabled:false,query:'Magazine a',profileId:'magazine-pdf',protocol:'torrent',indexerId:null,intervalMinutes:360},{issueId:'b',expectedRevision:1,enabled:false,query:'Magazine b',profileId:'magazine-pdf',protocol:'torrent',indexerId:null,intervalMinutes:360},{issueId:'c',expectedRevision:0,enabled:true,query:'Magazine c',profileId:'magazine-pdf',protocol:'torrent',indexerId:null,intervalMinutes:360}]}),/1 issue monitored before an error: stop/);
  assert.deepEqual(direct.map(body=>body.issueId),['a','b']);

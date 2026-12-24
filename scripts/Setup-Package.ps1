@@ -57,6 +57,7 @@ if(!$upgrading -and (Test-Path -LiteralPath $ApplicationRoot)){
 }
 Assert-MagarrInstallTarget $ApplicationRoot $ServiceName $Port
 $oldService=Get-MagarrInstalledService $ApplicationRoot
+if($oldService -and $oldService.Name -in @(Get-MagarrDeadServices | Select-Object -ExpandProperty Name)){$oldService=$null}
 $preparedService=$oldService -and !$upgrading
 if($preparedService){
  if(!$InstallService){throw 'A prepared service requires the Windows service task.'}
@@ -74,7 +75,7 @@ if(!$upgrading){
 $wasServiceRunning=$oldService -and $oldService.Status -ne 'Stopped'
 $wasBackgroundRunning=$false
 # A registered but stopped service can coexist with a copy the user started; both use this folder.
-if($upgrading -and !$wasServiceRunning){$wasBackgroundRunning=[bool](Get-MagarrBackgroundProcess $ApplicationRoot)}
+if($upgrading -and !$wasServiceRunning){$wasBackgroundRunning=[bool]((Get-MagarrBackgroundProcess $ApplicationRoot) -or @(Get-MagarrFolderServers $ApplicationRoot).Count)}
 $node=Join-Path $packageRoot 'runtime/service-node/node.exe'
 $installed=$false;$snapshotReady=$false;$createdService=$false
 New-Item -ItemType Directory -Path (Join-Path $ApplicationRoot '.magarr-installer') -Force | Out-Null
@@ -82,7 +83,10 @@ Start-Transcript -LiteralPath (Join-Path $ApplicationRoot ('.magarr-installer/se
 try{
  Write-SetupProgress 'prepare' 0 1 'Preparing installation...'
  if($wasServiceRunning){Stop-Service -Name $oldService.Name;$oldService.WaitForStatus('Stopped',[TimeSpan]::FromSeconds(120))}
- if($wasBackgroundRunning){& (Join-Path $ApplicationRoot 'scripts/Stop-MagarrBackground.ps1')}
+ if($upgrading){$null=Stop-MagarrFolderServers $ApplicationRoot}
+ # Sonarr and Radarr remove a leftover service before installing. Only a stopped
+ # Magarr service whose program folder no longer exists is removed here.
+ foreach($dead in @(Get-MagarrDeadServices)){Invoke-NativeChecked (Join-Path $env:SystemRoot 'System32/sc.exe') @('delete',$dead.Name)}
  if($upgrading){
   Write-SetupProgress 'backup' 0 1 'Backing up your existing databases...'
   $pointer=Join-Path $ApplicationRoot '.magarr-installer\last-state-backup.json'
@@ -104,8 +108,12 @@ try{
   Invoke-NativeChecked $node @((Join-Path $PSScriptRoot 'initialize-package.mjs'),$ApplicationRoot,$pdf,[string]$Port)
  }
  if($InstallTelegram){Write-SetupProgress 'telegram' 0 1 'Installing Telegram support (download may take several minutes)...';& (Join-Path $PSScriptRoot "Install-TelegramSupport.ps1") -ApplicationRoot $ApplicationRoot}
- if($oldService -and !$preparedService){
+ if($oldService -and !$preparedService -and ($InstallService -or [string]$oldService.StartType -ne 'Disabled')){
+  # Sonarr recreates the service as automatic, so one that was disabled runs again.
+  if([string]$oldService.StartType -eq 'Disabled'){Set-Service -Name $oldService.Name -StartupType Automatic}
   # Keep the registered image, identity, permissions and recovery options intact.
+  # An older Setup registered a longer description; keep it current. Its text never stops an upgrade.
+  & (Join-Path $env:SystemRoot 'System32/sc.exe') 'description' $oldService.Name 'Magarr Application Server' | Out-Null
   Write-SetupProgress 'service' 0 1 'Starting the existing Magarr service'
   Start-Service -Name $oldService.Name
   $oldService.WaitForStatus('Running',[TimeSpan]::FromSeconds(70))
@@ -149,7 +157,8 @@ try{
    if($service.Status -ne 'Stopped'){Stop-Service $service.Name;$service.WaitForStatus('Stopped',[TimeSpan]::FromSeconds(120))}
    if($createdService){Invoke-NativeChecked (Join-Path $env:SystemRoot 'System32/sc.exe') @('delete',$service.Name)}
   }
-  elseif(Get-MagarrBackgroundProcess $ApplicationRoot){& (Join-Path $ApplicationRoot 'scripts/Stop-MagarrBackground.ps1')}
+  # This also ends a copy that does not answer yet, so the first error is the one the user sees.
+  else{$null=Stop-MagarrFolderServers $ApplicationRoot}
  }
  if($upgrading -and $installed){
   $result=Get-Content -LiteralPath (Join-Path $ApplicationRoot '.magarr-installer/last-install.json') -Raw | ConvertFrom-Json

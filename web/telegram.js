@@ -1,4 +1,6 @@
 import {request,retryDelay} from './api-client.js';
+import {addBrowse} from './folder-browser.js';
+import {apiErrorMessage} from './api-errors.js';
 const types=['document','photo','video','audio','voice','animation','sticker','video_note'];
 const installCommand='powershell -ExecutionPolicy Bypass -File scripts\\Install-TelegramSupport.ps1';
 const errors={telegram_invalid_search_group:'Enter a group name and 1–50 non-empty terms, each no longer than 200 characters.',telegram_search_group_changed:'This group changed in another session. Refresh before editing it again.',telegram_unknown_search_group:'This saved group no longer exists. Refresh the page.',telegram_search_group_limit:'The maximum of 100 saved groups has been reached.',telegram_dependency_missing:'The Telegram runtime is not installed on this PC. Follow step 1 at the top of the Telegram page, then select Check again.',telegram_setup_required:'Save your Telegram API ID and hash first (step 2 at the top of the Telegram page).',telegram_login_required:'Sign in to Telegram first (step 3 at the top of the Telegram page).',telegram_busy:'Telegram is working on another request. Try again shortly.',telegram_invalid_code:'Telegram rejected that code. Check it and try again.',telegram_code_expired:'That code expired. Select “Change number or request another code” to get a new one.',telegram_invalid_password:'Telegram rejected the two-step verification password.',telegram_flood_wait:'Telegram requested a wait. Automatic work will retry after its required delay.',telegram_size_limit:'This file exceeds your configured size limit. Raise it under Settings on the Telegram page.',telegram_protected_content:'This channel restricts saving its content. Magarr will not download it.',telegram_existing_account_configuration:'An account is already configured. Account switching is not supported in this beta.',telegram_root_overlap:'Choose a separate Telegram folder outside magazine downloads, the library and application runtime.',telegram_connection_failed:'Telegram could not be reached.',telegram_request_rejected:'Telegram rejected the request. Check account access and channel identity.'};
@@ -95,7 +97,7 @@ export function renderTelegramDisabled(root,openPlugins){
  const box=fieldSet('Telegram downloads are switched off');
  box.append(
   element('p','Telegram downloads let Magarr list the PDF, EPUB and CBZ files posted in magazine channels you choose, match them to the magazines in your library, and download the issues you pick with your own Telegram account. A finished file waits in Activity → Queue for your review before anything is copied into the library.'),
-  element('p','It is an optional plugin and is off until you enable it. Nothing contacts Telegram while it is off.','help-text'),
+  element('p','It is an optional plugin and is off until you enable it.','help-text'),
   actions(button('Open Settings → Plugins',openPlugins,'primary')));
  const page=element('section',undefined,'tg-page');page.append(box.form);root.append(page);
 }
@@ -103,6 +105,8 @@ export async function renderTelegram(root,token,onUnauthorized=()=>{}){
  const appBase=document.querySelector('meta[name=magarr-base]')?.content||'';
  const panel=element('section');root.append(panel);
  const api=async(route,options={})=>{const response=await request(appBase+'/api/v1/telegram/'+route,{...options,credentials:'same-origin',headers:{...(token?{Authorization:'Bearer '+token}:{}),'Content-Type':'application/json'}});let data;try{data=await response.json();}catch{data=null;}if(!response.ok){if(response.status===401)onUnauthorized();throw new Error(reason(data?.error,response.status));}if(!data||typeof data!=='object')throw new Error('Magarr returned an answer the Telegram page could not read ('+response.status+').');return data;};
+ // The folder window reads folders through Magarr's own API, not the Telegram one.
+ const localApi=async(route,options={})=>{const response=await request(appBase+'/api/v1/'+route,{...options,credentials:'same-origin',headers:{...(token?{Authorization:'Bearer '+token}:{}),'Content-Type':'application/json'}}),data=await response.json().catch(()=>null);if(!response.ok){if(response.status===401)onUnauthorized();throw Error(apiErrorMessage(response.status,data?.error));}return data;};
  let [status,channels,groups]=await Promise.all([api('status'),api('channels'),api('search-groups')]);
  panel.className='tg-page';
  let refreshJobs=async()=>{},jobsVisible=()=>false,toolbarNodes=[];
@@ -369,6 +373,7 @@ export async function renderTelegram(root,token,onUnauthorized=()=>{}){
   // Settings form.
   const settingsPanel=element('div',undefined,'tg-section'),settings=fieldSet('Downloads');
   const enabled=checkbox('Run Telegram downloads',status.settings.enabled,'Starts queued downloads and automatic channel checks. Switching it off pauses the running download and keeps every file and partial.'),downloadRoot=field('Download folder',status.settings.downloadRoot,'text','A folder of its own, outside the magazine library and the download client folders. Finished files stay here; imports are copies.'),interval=field('Check for new files every (minutes)',status.settings.pollMinutes,'number','1 to 1440. Applies to channels with automatic downloads on.'),maximum=field('Maximum file size (MiB)',status.settings.maxFileMiB,'number','1 to 4096. Larger files are listed but not downloaded.');
+  {const row=element('div',undefined,'path-row');downloadRoot.input.replaceWith(row);row.append(downloadRoot.input,addBrowse(downloadRoot.input,{api:localApi,allowCreate:true,title:'Choose the Telegram download folder'}));}
   interval.input.min='1';interval.input.max='1440';maximum.input.min='1';maximum.input.max='4096';
   const saveSettings=button('Save',()=>act(saveSettings,async()=>{
    const value={enabled:enabled.input.checked,downloadRoot:downloadRoot.input.value.trim(),pollMinutes:Number(interval.input.value),maxFileMiB:Number(maximum.input.value)},problem=telegramSettingsProblem(value);if(problem)throw Error(problem);

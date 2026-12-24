@@ -70,3 +70,19 @@ test('service host restarts only its own node process after the graceful restart
   assert.match(host,/api\/v1\/shutdown/);
   assert.doesNotMatch(host,/taskkill|qbittorrent|SABnzbd|Stop-Process/i);
 });
+
+// PowerShell started without any console exits at once without running its command, so check the real helper.
+test('restart really runs the start script on Windows, from a folder with a space',{skip:process.platform!=='win32'},async()=>{
+  const {mkdtemp,mkdir,writeFile,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{spawn}=await import('node:child_process'),{setTimeout:wait}=await import('node:timers/promises');
+  const root=await mkdtemp(path.join(tmpdir(),'magarr restart '));
+  try{
+    await mkdir(path.join(root,'scripts'));
+    await writeFile(path.join(root,'scripts','Start-MagarrBackground.ps1'),"Set-Content -LiteralPath (Join-Path (Split-Path $PSScriptRoot -Parent) 'started.txt') -Value 'yes'");
+    const old=spawn(process.execPath,['-e',''],{stdio:'ignore',windowsHide:true}),pid=old.pid;
+    await new Promise(resolve=>old.on('exit',resolve));
+    scheduleProcessRestart({pid,applicationRoot:root,env:{SystemRoot:process.env.SystemRoot}});
+    let started='';
+    for(let attempt=0;attempt<100&&!started.trim();attempt++){await wait(200);started=await readFile(path.join(root,'started.txt'),'utf8').catch(()=>'');}
+    assert.equal(started.trim(),'yes');
+  }finally{await wait(300);await rm(root,{recursive:true,force:true,maxRetries:10,retryDelay:200});}
+});

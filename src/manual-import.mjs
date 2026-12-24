@@ -7,14 +7,15 @@ import {promisify} from 'node:util';
 import {sourceFile,sha256,assertSeparateCopy,verifiedCopy,isWithin} from './importer.mjs';
 import {previewPath} from './matcher.mjs';
 import {realpath as resolveComponents} from 'node:fs';
-import {readdir,realpath,stat,lstat} from 'node:fs/promises';
+import {homedir} from 'node:os';
+import {readdir,realpath,stat,lstat,mkdir} from 'node:fs/promises';
 import path from 'node:path';
 import {createReadStream} from 'node:fs';
 const execFileAsync=promisify(execFile);
 // Sonarr's empty Windows lookup is the computer drive list. This token cannot be a real directory name.
 export const computerPath='computer://';
 const specialFolders=new Set(['boot','bootmgr','cache','msocache','recovery','$recycle.bin','recycler','system volume information','temporary internet files','windows','.fseventd','.spotlight','.trashes','.vol','cachedmessages','caches','trash','.@__thumb','@eadir','#recycle']);
-const emptyListing=(pathValue,parent,unavailable)=>({path:pathValue,current:null,parent,directories:[],files:[],truncated:false,unavailable});
+const emptyListing=(pathValue,parent,unavailable)=>({path:pathValue,current:null,parent,directories:[],files:[],truncated:false,unavailable,service:runsAsService()});
 function navigationParent(resolved,base){
   const parent=path.dirname(resolved);
   if(parent===resolved)return process.platform==='win32'?computerPath:null;
@@ -30,6 +31,15 @@ function relativeParent(relativeDirectory){
 function isSpecialFolder(name){return specialFolders.has(String(name).toLowerCase());}
 const filesystemCodes=new Set(['ENOENT','ENOTDIR','EACCES','EPERM','EINVAL','EIO','EBUSY','ENXIO','UNKNOWN','ELOOP','ENAMETOOLONG','EISDIR','ETIMEDOUT','ECONNRESET','ENETUNREACH','EHOSTUNREACH']);
 function isFilesystemError(error){return Boolean(error&&(filesystemCodes.has(error.code)||error.syscall==='realpath'||error.syscall==='stat'||error.syscall==='scandir'||error.syscall==='lstat'));}
+const listedExtensions={programs:/\.(?:exe|cmd|bat|ps1|sh|py)$/i,certificates:/\.(?:pem|crt|cer|key)$/i};
+// The files a browse lists beside folders: magazine documents, programs or certificates.
+function listedFile(name,kind){return kind==='documents'?supportedDocument(name):listedExtensions[kind]?.test(name)||(kind==='programs'&&process.platform!=='win32'&&!path.extname(name));}
+const naturalOrder=new Intl.Collator('en',{numeric:true,sensitivity:'base'});
+const maximumFolders=5000,maximumFiles=2000;
+// A network folder answers each check slowly, so the checks run side by side. The order is kept.
+async function inParallel(items,work,width=32){const results=new Array(items.length);let next=0;await Promise.all(Array.from({length:Math.min(width,items.length)},async()=>{while(next<items.length){const index=next++;results[index]=await work(items[index]);}}));return results;}
+// A Windows service has its own profile folder and cannot see the drives a user mapped.
+export const runsAsService=(home=homedir())=>process.platform==='win32'&&/\\(?:ServiceProfiles|system32\\config\\systemprofile)(?:\\|$)/i.test(home);
 function normalizeBrowseDirectory(directory){
   // A bare drive letter is the drive root in the file browser. G: is not an absolute path to Node.
   if(process.platform==='win32'&&typeof directory==='string'&&/^[A-Za-z]:$/.test(directory))return `${directory}\\`;
@@ -60,13 +70,20 @@ function parseLogicalDisks(stdout){
     const device=String(row.DeviceID||'').trim();
     if(!/^[A-Za-z]:$/.test(device)||Number(row.DriveType)===5)return [];
     const root=`${device}\\`,label=typeof row.VolumeName==='string'?row.VolumeName.trim():'';
-    return [{name:label?`${root} (${label})`:root,path:root,type:'drive'}];
+    const network=typeof row.ProviderName==='string'?row.ProviderName.trim():'',free=Number(row.FreeSpace);
+    return [{name:label?`${root} (${label})`:root,path:root,type:'drive',...(network?{network}:{}),...(row.FreeSpace!=null&&Number.isFinite(free)?{free}:{})}];
   }).sort((a,b)=>a.path.localeCompare(b.path));
 }
-async function listWindowsDrives(){
+// Asking Windows takes about a second, so the answer is shared for half a minute.
+let knownDrives={until:0,list:null};
+function listWindowsDrives(){
+  if(knownDrives.until<Date.now())knownDrives={until:Date.now()+30000,list:readWindowsDrives()};
+  return knownDrives.list;
+}
+async function readWindowsDrives(){
   let drives=[];
   try{
-    const {stdout}=await execFileAsync('powershell.exe',['-NoProfile','-NonInteractive','-Command','Get-CimInstance -ClassName Win32_LogicalDisk | Select-Object DeviceID,VolumeName,DriveType | ConvertTo-Json -Compress'],{windowsHide:true,timeout:8000,maxBuffer:1024*1024});
+    const {stdout}=await execFileAsync('powershell.exe',['-NoProfile','-NonInteractive','-Command','Get-CimInstance -ClassName Win32_LogicalDisk | Select-Object DeviceID,VolumeName,DriveType,ProviderName,FreeSpace | ConvertTo-Json -Compress'],{windowsHide:true,timeout:8000,maxBuffer:1024*1024});
     drives=parseLogicalDisks(stdout);
   }catch{/* The drive list is only for navigation. A failure still leaves the path field usable. */}
   if(!drives.length)try{
@@ -139,14 +156,14 @@ export class ManualImporter {
     return {issueId,relativePath,source,size,sha256:hash,libraryRoot,destination,metadataSignature:createHash('sha256').update(JSON.stringify([issue,edition,publication])).digest('hex')};
   }
   constructor({metadata,jobs,downloadRoot,libraryRoot,rootFolders,pdfinfo,rarInspector=null,minimumFreeSpaceMiB=1024,metadataSidecars=false,namingTemplate=null,inspect=file=>inspectDocument(file,pdfinfo,rarInspector),extraFiles=null,extraSourceRoots=[]}){this.extraSourceRoots=[];for(const root of extraSourceRoots)this.registerSourceRoot(root);Object.assign(this,{rarInspector,metadataSidecars,minimumFreeSpaceMiB,metadata,jobs,downloadRoot,libraryRoot,rootFolders,namingTemplate,inspect,extraFiles});this.busy=false;}
-  async browse(directory='',{includeFiles=false}={}){
+  async browse(directory='',{includeFiles=false,files=includeFiles?'documents':''}={}){
     try{
       directory=normalizeBrowseDirectory(directory);
       if(directory===computerPath)return await this.browseComputer();
       const located=await this.locateDirectory(directory);
       if(located.computer)return await this.browseComputer();
       if(located.unavailable)return located.unavailable;
-      return await this.listDirectory(located,{includeFiles});
+      return await this.listDirectory(located,{files});
     }catch(error){
       if(error?.status||!isFilesystemError(error))throw error;
       if(process.platform==='win32'&&(directory===''||directory===computerPath))return {path:computerPath,current:null,parent:null,directories:[],files:[],truncated:false,unavailable:null};
@@ -210,26 +227,47 @@ export class ManualImporter {
     }
     return {directory:readable.path,base,displayPath:readable.path,relative:false};
   }
-  async listDirectory(located,{includeFiles=false}={}){
+  async listDirectory(located,{files:kind=''}={}){
     const {directory,base,displayPath,relative}=located,parent=navigationParent(directory,base);
     let entries;
     try{entries=await readdir(directory,{withFileTypes:true});}catch{
       return {path:displayPath,current:directory,parent,directories:[],files:[],truncated:false,unavailable:'selected-folder'};
     }
-    entries.sort((a,b)=>a.name.localeCompare(b.name));
-    const directories=[],files=[];let truncated=false;
-    for(const entry of entries){
-      if(directories.length+files.length>=400){truncated=true;break;}
-      if(entry.name==='.'||entry.name==='..'||entry.name.includes('\0')||entry.isSymbolicLink())continue;
-      if(entry.isDirectory()&&isSpecialFolder(entry.name))continue;
-      const resolved=await listedChildPath(path.join(directory,entry.name));
-      if(!resolved)continue;
-      // A relative browse stays inside the download root. An absolute browse may list any folder; it still only reads names.
-      if(relative&&resolved!==base&&!isWithin(base,resolved))continue;
-      if(entry.isDirectory())directories.push({name:entry.name,path:resolved,type:'folder'});
-      else if(includeFiles&&entry.isFile()&&supportedDocument(entry.name)){try{files.push({name:entry.name,path:resolved,size:(await stat(resolved)).size});}catch{continue;}}
-    }
+    entries=entries.filter(entry=>!entry.name.includes('\0')&&!entry.isSymbolicLink()).sort((a,b)=>naturalOrder.compare(a.name,b.name));
+    const folderEntries=entries.filter(entry=>entry.isDirectory()&&!isSpecialFolder(entry.name)),fileEntries=kind?entries.filter(entry=>entry.isFile()&&listedFile(entry.name,kind)):[];
+    const truncated=folderEntries.length>maximumFolders||fileEntries.length>maximumFiles;
+    // A relative browse stays inside the download root. An absolute browse may list any folder; it still only reads names.
+    const child=async entry=>{const resolved=await listedChildPath(path.join(directory,entry.name));return !resolved||relative&&resolved!==base&&!isWithin(base,resolved)?null:resolved;};
+    const [directories,files]=(await Promise.all([
+      inParallel(folderEntries.slice(0,maximumFolders),async entry=>{const resolved=await child(entry);return resolved&&{name:entry.name,path:resolved,type:'folder'};}),
+      inParallel(fileEntries.slice(0,maximumFiles),async entry=>{const resolved=await child(entry);if(!resolved)return null;try{return {name:entry.name,path:resolved,size:(await stat(resolved)).size};}catch{return null;}})
+    ])).map(items=>items.filter(Boolean));
     return {path:displayPath,current:directory,parent,directories,files,truncated,unavailable:null};
+  }
+  // Shortcuts for the folder window: Magarr's own folders, then the user's when Magarr runs as that user.
+  async places(){
+    const wanted=[];
+    if(this.rootFolders)try{for(const item of (await this.rootFolders.status()).items)wanted.push({name:path.basename(item.path)||item.path,path:item.path,kind:'folder'});}catch{/* The window works without shortcuts. */}
+    if(this.downloadRoot)wanted.push({name:'Magarr downloads',path:path.resolve(this.downloadRoot),kind:'folder'});
+    const service=runsAsService(),home=homedir();
+    if(!service)for(const name of ['Desktop','Documents','Downloads'])wanted.push({name,path:path.join(home,name),kind:'folder'});
+    const seen=new Set(),unique=wanted.filter(item=>{const key=path.resolve(item.path).toLowerCase();if(seen.has(key))return false;seen.add(key);return true;});
+    const [checked,drives]=await Promise.all([inParallel(unique,async item=>{let timer;try{const info=await Promise.race([stat(item.path),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('slow')),2500);})]);return info.isDirectory()?item:null;}catch{return null;}finally{clearTimeout(timer);}}),process.platform==='win32'?listWindowsDrives():[]]);
+    return {items:[...checked.filter(Boolean),...drives.map(drive=>({name:drive.name,path:drive.path,kind:drive.network?'network':'drive'}))],service};
+  }
+  // New folder in the folder window. It only ever adds one empty folder.
+  async createFolder({parent,name}={}){
+    if(typeof parent!=='string'||!path.isAbsolute(parent)||parent.length>4096||parent.includes('\0'))throw this.invalidDirectory();
+    const clean=typeof name==='string'?name.trim():'';
+    if(!clean||clean.length>200||/[<>:"/\\|?*\u0000-\u001f]/.test(clean)||/[. ]$/.test(clean)||/^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(clean))throw problem(400,'invalid_folder_name','Invalid folder name');
+    const target=path.join(parent,clean);
+    try{await mkdir(target);}catch(error){
+      if(error.code==='EEXIST')throw problem(409,'folder_exists','Folder already exists');
+      if(error.code==='ENOENT')throw problem(404,'folder_parent_missing','Parent folder is missing');
+      if(isFilesystemError(error)||error.code==='EROFS')throw problem(403,'folder_not_writable','Folder cannot be created');
+      throw error;
+    }
+    return {path:target};
   }
   async resolveManualSource(relativePath){
     if(typeof relativePath!=='string'||relativePath.length===0||relativePath.includes('\0')||!supportedDocument(relativePath))throw problem(400,'invalid_document_path','Invalid document relative path');

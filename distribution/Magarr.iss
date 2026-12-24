@@ -1,10 +1,14 @@
 #ifndef PayloadDir
   #error PayloadDir must identify a verified Windows payload
 #endif
+; A test build carries a label, so two of them can be told apart in the wizard.
+#ifndef BuildLabel
+  #define BuildLabel ""
+#endif
 [Setup]
 AppId={{BA74FE8D-7301-4473-B130-5A558EA6C678}
 AppName=Magarr
-AppVersion=0.1.0
+AppVersion=0.1.0{#BuildLabel}
 AppPublisher=Magarr contributors
 AppPublisherURL=https://magarr.media/
 AppSupportURL=https://magarr.media/wiki/installation.html
@@ -20,6 +24,7 @@ OutputBaseFilename=Magarr-0.1.0-windows-x64-beta
 Compression=lzma2/fast
 SolidCompression=yes
 LicenseFile={#PayloadDir}\LICENSE
+InfoBeforeFile={#PayloadDir}\licenses\MITNC-1.0-title-database.txt
 UninstallDisplayIcon={app}\assets\magarr.ico
 UninstallDisplayName=Magarr
 CreateUninstallRegKey=yes
@@ -46,10 +51,11 @@ Name: "launchui"; Description: "Open Magarr in your browser when setup finishes"
 Name: "telegram"; Description: "Install Telegram runtime (enable the plugin later in Settings > Plugins)"; GroupDescription: "Optional features:"; Flags: unchecked
 
 [Icons]
-Name: "{group}\Magarr"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\scripts\Open-Magarr.ps1"" -AlsoTray"; WorkingDir: "{app}"; IconFilename: "{app}\assets\magarr.ico"; IconIndex: 0; Comment: "Open Magarr in your browser"
-Name: "{commondesktop}\Magarr"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\scripts\Open-Magarr.ps1"" -AlsoTray"; WorkingDir: "{app}"; Tasks: desktopicon; IconFilename: "{app}\assets\magarr.ico"; IconIndex: 0; Comment: "Open Magarr in your browser"
-Name: "{group}\Magarr Tray"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\scripts\Start-MagarrTray.ps1"""; WorkingDir: "{app}"; IconFilename: "{app}\assets\magarr.ico"; IconIndex: 0; Comment: "Magarr tray icon. Click opens Magarr in the browser"
-Name: "{commonstartup}\Magarr"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\scripts\Start-MagarrTray.ps1"""; WorkingDir: "{app}"; IconFilename: "{app}\assets\magarr.ico"; IconIndex: 0; Comment: "Magarr tray icon. Click opens Magarr in the browser"; Check: not ServiceOwnsMagarr
+; Magarr.exe has no window of its own. A shortcut to powershell.exe shows a terminal first.
+Name: "{group}\Magarr"; Filename: "{app}\runtime\launcher\Magarr.exe"; Parameters: "-File ""{app}\scripts\Open-Magarr.ps1"" -AlsoTray"; WorkingDir: "{app}"; IconFilename: "{app}\assets\magarr.ico"; IconIndex: 0; Comment: "Open Magarr in your browser"
+Name: "{commondesktop}\Magarr"; Filename: "{app}\runtime\launcher\Magarr.exe"; Parameters: "-File ""{app}\scripts\Open-Magarr.ps1"" -AlsoTray"; WorkingDir: "{app}"; Tasks: desktopicon; IconFilename: "{app}\assets\magarr.ico"; IconIndex: 0; Comment: "Open Magarr in your browser"
+Name: "{group}\Magarr Tray"; Filename: "{app}\runtime\launcher\Magarr.exe"; Parameters: "-File ""{app}\scripts\Start-MagarrTray.ps1"""; WorkingDir: "{app}"; IconFilename: "{app}\assets\magarr.ico"; IconIndex: 0; Comment: "Magarr tray icon. Click opens Magarr in the browser"
+Name: "{commonstartup}\Magarr"; Filename: "{app}\runtime\launcher\Magarr.exe"; Parameters: "-File ""{app}\scripts\Start-MagarrTray.ps1"""; WorkingDir: "{app}"; IconFilename: "{app}\assets\magarr.ico"; IconIndex: 0; Comment: "Magarr tray icon. Click opens Magarr in the browser"; Check: not ServiceOwnsMagarr
 Name: "{group}\Uninstall Magarr"; Filename: "{uninstallexe}"; IconFilename: "{app}\assets\magarr.ico"; IconIndex: 0
 
 [InstallDelete]
@@ -58,7 +64,7 @@ Name: "{group}\Uninstall Magarr"; Filename: "{uninstallexe}"; IconFilename: "{ap
 Type: files; Name: "{commonstartup}\Magarr.lnk"; Check: ServiceOwnsMagarr
 
 [Run]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\scripts\Open-Magarr.ps1"" -AlsoTray"; Description: "Open Magarr in your browser"; Flags: nowait postinstall skipifsilent; Tasks: launchui; Check: ShouldOpenMagarr
+Filename: "{app}\runtime\launcher\Magarr.exe"; Parameters: "-File ""{app}\scripts\Open-Magarr.ps1"" -AlsoTray"; Description: "Open Magarr in your browser"; Flags: nowait postinstall skipifsilent; Tasks: launchui; Check: ShouldOpenMagarr
 
 [Code]
 function GetTickCount: DWORD;
@@ -224,6 +230,25 @@ begin
     (FileExists(Root + 'runtime\settings.json') and not FileExists(Root + '.magarr-installer\receipt.json'));
 end;
 
+function UninstallFolderIsGone(const Location: String): Boolean;
+begin
+  { A drive that is only disconnected does not count. }
+  Result := (Location <> '') and (not DirExists(Location)) and (ExtractFileDrive(Location) <> '') and
+    DirExists(AddBackslash(ExtractFileDrive(Location)));
+end;
+
+procedure ForgetRemovedInstallRegistration;
+var
+  Key, Location: String;
+begin
+  { The entry of an installation whose folder was deleted. Setup writes a new one. }
+  Key := MagarrUninstallKey;
+  if RegQueryStringValue(HKLM64, Key, 'InstallLocation', Location) and UninstallFolderIsGone(Location) then
+    if RegDeleteKeyIncludingSubkeys(HKLM64, Key) then Log('Removed the entry of a deleted Magarr folder: ' + Location);
+  if RegQueryStringValue(HKLM32, Key, 'InstallLocation', Location) and UninstallFolderIsGone(Location) then
+    if RegDeleteKeyIncludingSubkeys(HKLM32, Key) then Log('Removed the entry of a deleted Magarr folder: ' + Location);
+end;
+
 procedure ForgetCheckoutUninstallRegistration;
 var
   Key, Location: String;
@@ -279,9 +304,10 @@ begin
   end;
   if FileExists(ExpandConstant('{app}\runtime\settings.json')) and
      not FileExists(ExpandConstant('{app}\.magarr-installer\receipt.json')) then begin
-    Result := 'This folder contains an unregistered installation. Setup cannot overwrite a source installation. Existing settings and media have been retained.';
+    Result := 'This folder contains an unregistered installation. Setup cannot overwrite a source installation. Choose another folder.';
     Exit;
   end;
+  ForgetRemovedInstallRegistration;
   if UninstallRegistrationMismatch(HKLM64, App) or UninstallRegistrationMismatch(HKLM32, App) then begin
     Result := 'Windows already lists Magarr in another folder. Check the existing installation before changing its shortcuts or uninstall entry.';
     Log(Result);
@@ -528,7 +554,7 @@ begin
     if SetupExitCode <> 0 then begin
       Detail := ReadSetupSidecar('.error');
       if Detail = '' then
-        Detail := 'Magarr setup could not finish. Settings, original media and diagnostic files have been retained.';
+        Detail := 'Magarr Setup could not finish. Your settings were kept.';
       FailSetup(Detail);
     end;
   finally

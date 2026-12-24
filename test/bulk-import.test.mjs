@@ -9,8 +9,8 @@ test('scan and search never write; late evidence preserves edits; duplicate chec
  const api=async(route,options)=>{if(options){writes.push(route);throw Error('Unexpected write');}if(exampleCatalogue[route])return {items:exampleCatalogue[route]};if(route.startsWith('manual-inventory'))return {items:[{relativePath:file,size:1}]};if(route.startsWith('manual-recognition')){checks++;return checks===1?pending:{existingIssueIds:['i']};}if(route.startsWith('catalogue/search'))return {items:[]};throw Error(route);};
  const page=ui(api),scanning=page.button('Scan folder').onclick();await new Promise(r=>setImmediate(r));
  const title=page.field('Magazine title for '+file);title.value='Edited';title.oninput();release({existingIssueIds:['i']});await scanning;assert.equal(title.value,'Edited');
- await page.button('Search metadata').onclick();assert.deepEqual(writes,[]);
- page.button('Review new issue').onclick();const confirm=page.nodes.find(n=>n.tag==='input'&&n.type==='checkbox');confirm.checked=true;confirm.onchange();await page.button('Import selected').onclick();assert.deepEqual(writes,[]);assert(page.nodes.some(n=>String(n.textContent).includes('already has an imported issue')));
+ await page.button('Search').onclick();assert.deepEqual(writes,[]);
+ page.button('Enter a new issue').onclick();const confirm=page.nodes.find(n=>n.tag==='input'&&n.type==='checkbox');confirm.checked=true;confirm.onchange();await page.button('Import selected').onclick();assert.deepEqual(writes,[]);assert(page.nodes.some(n=>String(n.textContent).includes('already has an imported issue')));
 });
 test('known magazine issue creation and semantic date reuse never create a second magazine',async()=>{
  const store=structuredClone(exampleCatalogue);store.issues=[];const writes=[];
@@ -45,4 +45,14 @@ test('catalogue creation retries reuse records after a lost issue response',asyn
  const draft={title:'Example',edition:'Default',language:'en',coverLabel:'October 2026',coverDate:'',number:''};
  assert.equal(await ensureReviewedIssue(api,draft),'i');assert.equal(await ensureReviewedIssue(api,draft),'i');assert.equal(writes,2);
  await assert.rejects(ensureReviewedIssue(api,{...draft,coverDate:'2026-10'}));
+});
+
+test('scanning several issues asks once per magazine name and proposes an exact title from the title server',async()=>{
+ const asked=[],items=['Vogue - October 2026.pdf','Vogue - November 2026.pdf'].map(name=>({relativePath:'D:/'+name,size:1}));
+ const api=async(route,options)=>{if(options)throw Error('Unexpected write');if(['issues','editions','publications'].includes(route))return {items:[]};if(route.startsWith('manual-inventory'))return {items};if(route.startsWith('manual-recognition'))return {existingIssueIds:[]};if(route.startsWith('catalogue/search'))return {items:[]};if(route.startsWith('known-titles')){asked.push(route);return {items:[{id:'srv-1',title:'Vogue',language:'en',source:'Magarr server'},{id:'srv-2',title:'Vogue Italia',language:'Italian',source:'Magarr server'}]};}throw Error(route);};
+ const page=ui(api);await page.button('Scan folder').onclick();
+ assert.equal(asked.length,1);
+ for(const file of items){assert.equal(page.field('Issue for '+file.relativePath).value,'__new');assert.equal(page.field('Magazine title for '+file.relativePath).value,'Vogue');assert.equal(page.field('Language for '+file.relativePath).value,'en');}
+ assert.equal(page.field('Cover date for D:/Vogue - October 2026.pdf').value,'2026-10');assert.equal(page.field('Cover date for D:/Vogue - October 2026.pdf: month').value,'10');
+ assert.equal(page.button('Import selected').disabled,true,'nothing is imported before the user confirms');
 });

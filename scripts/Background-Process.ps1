@@ -60,10 +60,30 @@ function Test-MagarrSourceCheckout([string]$Root) {
     if(Test-MagarrPackagedInstall $Root){return $false}
     return (Test-Path -LiteralPath (Join-Path $Root '.git')) -or (Test-Path -LiteralPath (Join-Path $Root 'runtime\settings.json'))
 }
+function Get-MagarrDeadServices {
+    # A stopped Magarr service whose program folder is gone. Sonarr and Radarr
+    # delete a leftover service during setup, so it does not block an install.
+    # A folder that still holds a library or an installation is never treated as gone.
+    foreach($service in @(Get-Service -Name 'Magarr*' -ErrorAction SilentlyContinue | Where-Object {$_.Name -match '^Magarr(?:-[A-Za-z0-9_-]{1,40})?$'})){
+        if([string]$service.Status -ne 'Stopped'){continue}
+        try{$image=(Get-ItemProperty -LiteralPath ('HKLM:\SYSTEM\CurrentControlSet\Services\'+$service.Name) -ErrorAction Stop).ImagePath}catch{continue}
+        $root=Get-MagarrServiceRootFromImage $image
+        # An unplugged or disconnected drive is not a removed installation.
+        if(!$root -or !(Test-Path -LiteralPath ([IO.Path]::GetPathRoot($root)))){continue}
+        if((Test-MagarrPackagedInstall $root) -or (Test-MagarrSourceCheckout $root)){continue}
+        if((Test-Path -LiteralPath (Join-Path $root 'runtime\dotnet\dotnet.exe')) -or (Test-Path -LiteralPath (Join-Path $root 'runtime\service-host\ServiceHost.dll'))){continue}
+        # A manual service bound to an empty folder was prepared for Setup by an administrator.
+        if([string]$service.StartType -eq 'Manual'){continue}
+        $service
+    }
+}
 function Get-MagarrInstallPlan([string]$ApplicationRoot,[string]$ServiceImage,[string[]]$ServiceNames) {
     $app=ConvertTo-MagarrComparablePath $ApplicationRoot
     if($PSBoundParameters.ContainsKey('ServiceNames')){$names=@($ServiceNames)}
-    else{$names=@(Get-Service -Name 'Magarr*' -ErrorAction SilentlyContinue | Where-Object {$_.Name -match '^Magarr(?:-|$)'} | Select-Object -ExpandProperty Name)}
+    else{
+        $dead=@(Get-MagarrDeadServices | Select-Object -ExpandProperty Name)
+        $names=@(Get-Service -Name 'Magarr*' -ErrorAction SilentlyContinue | Where-Object {$_.Name -match '^Magarr(?:-|$)' -and $_.Name -notin $dead} | Select-Object -ExpandProperty Name)
+    }
     if($PSBoundParameters.ContainsKey('ServiceImage')){$image=$ServiceImage}
     elseif($names -contains 'Magarr'){
         try{$image=(Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\Magarr').ImagePath}catch{$image=$null}
@@ -130,7 +150,9 @@ function Assert-MagarrInstallTarget([string]$ApplicationRoot,[string]$ServiceNam
     # immediately before the package transaction. Never take over another root.
     if($ServiceName -ne 'Magarr' -or $Port -ne 8786){throw 'Setup requires the single Magarr service and default port 8786. Existing settings are preserved.'}
     $owned=Get-MagarrInstalledService $ApplicationRoot
-    $services=@(Get-Service -Name 'Magarr*' -ErrorAction Stop | Where-Object {$_.Name -match '^Magarr(?:-|$)'})
+    $dead=@(Get-MagarrDeadServices | Select-Object -ExpandProperty Name)
+    if($owned -and $owned.Name -in $dead){$owned=$null}
+    $services=@(Get-Service -Name 'Magarr*' -ErrorAction Stop | Where-Object {$_.Name -match '^Magarr(?:-|$)' -and $_.Name -notin $dead})
     if($services.Count -and (!$owned -or $owned.Name -ne 'Magarr' -or $services.Count -ne 1)){
         $plan=Get-MagarrInstallPlan $ApplicationRoot
         # Upgrade means this folder is the registered installation. Keep checking
@@ -157,8 +179,78 @@ function Assert-MagarrInstallTarget([string]$ApplicationRoot,[string]$ServiceNam
     if($ports -contains $Port){
         # A busy port is acceptable only for the exact instance being upgraded.
         $owner=Get-MagarrListenerOwner $ApplicationRoot $Port
-        if(!$owner){throw "Port $Port is already in use. No application was stopped."}
+        if(!$owner){
+            # A Magarr left running after its service or tray ended is still this installation.
+            $listener=@(Get-CimInstance -Namespace root/StandardCimv2 -ClassName MSFT_NetTCPConnection -Filter "LocalPort=$Port AND State=2" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess | Sort-Object -Unique)
+            $own=@(Get-MagarrFolderServers $ApplicationRoot | Select-Object -ExpandProperty Id)
+            if(!$listener.Count -or @($listener | Where-Object {$_ -notin $own}).Count){
+                throw ("Port $Port is already in use"+(Get-MagarrPortUserText $listener)+". No application was stopped.")
+            }
+        }
     }
+}
+function Get-MagarrServerScript([string]$CommandLine,[string]$Executable) {
+    # The start-server.mjs a node.exe process runs, as a full path. $null for any other process.
+    foreach($part in @(Split-MagarrCommandLine $CommandLine | Select-Object -Skip 1)){
+        if($part -notmatch '(?i)(^|[\\/])scripts[\\/]start-server\.mjs$'){continue}
+        if([IO.Path]::IsPathRooted($part)){return ConvertTo-MagarrComparablePath $part}
+        # A relative script belongs to the folder whose bundled node.exe runs it.
+        $node='\runtime\service-node\node.exe'
+        if($Executable -and $Executable.EndsWith($node,[StringComparison]::OrdinalIgnoreCase)){
+            return ConvertTo-MagarrComparablePath ($Executable.Substring(0,$Executable.Length-$node.Length)+'\scripts\start-server.mjs')
+        }
+        return $null
+    }
+    return $null
+}
+function Get-MagarrFolderServers([string]$ApplicationRoot) {
+    # Every Magarr server started from this folder, with or without a process record.
+    $script=Join-Path $ApplicationRoot 'scripts\start-server.mjs'
+    foreach($row in @(Get-CimInstance -ClassName Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue)){
+        if(!$row.CommandLine){continue}
+        $running=Get-MagarrServerScript $row.CommandLine $row.ExecutablePath
+        if(!$running -or !(Test-MagarrSamePath $running $script)){continue}
+        $process=Get-Process -Id ([int]$row.ProcessId) -ErrorAction SilentlyContinue
+        if($process){$process}
+    }
+}
+function Get-MagarrPortUserText([int[]]$ProcessIds) {
+    if(!$ProcessIds -or !$ProcessIds.Count){return ''}
+    $row=Get-CimInstance -ClassName Win32_Process -Filter "ProcessId=$($ProcessIds[0])" -ErrorAction SilentlyContinue
+    if(!$row){return ''}
+    $script=Get-MagarrServerScript $row.CommandLine $row.ExecutablePath
+    if($script){return ' by another Magarr that runs from '+(Split-Path (Split-Path $script -Parent) -Parent)+'. Close that Magarr, then run Setup again'}
+    return ' by '+$row.Name+' (process '+$row.ProcessId+'). Close it, then run Setup again'
+}
+function Stop-MagarrFolderServers([string]$ApplicationRoot,[int]$WaitSeconds=30) {
+    # Ask for a clean shutdown first. Sonarr and Radarr end their own old process
+    # during setup; the same is done here, only for this folder's own server.
+    $servers=@(Get-MagarrFolderServers $ApplicationRoot)
+    $recorded=Get-MagarrBackgroundProcess $ApplicationRoot
+    if($recorded -and $recorded.Id -notin @($servers | Select-Object -ExpandProperty Id)){$servers+=$recorded}
+    foreach($process in $servers){
+        # An open handle keeps the process number from being given to another program.
+        $null=$process.Handle
+        try{
+            $settings=Get-Content -LiteralPath (Join-Path $ApplicationRoot 'runtime/settings.json') -Raw -ErrorAction Stop | ConvertFrom-Json
+            $port=if($settings.port){[int]$settings.port}else{8786}
+            $base='http://127.0.0.1:'+$port+(Get-MagarrUrlBase $settings.urlBase)+'/api/v1/'
+            $headers=@{Authorization='Bearer '+[IO.File]::ReadAllText((Join-Path $ApplicationRoot 'runtime/api-token')).Trim()}
+            $status=Invoke-RestMethod ($base+'system-status') -Headers $headers -TimeoutSec 5
+            if([int]$status.processId -eq $process.Id){
+                $null=Invoke-RestMethod ($base+'shutdown') -Method Post -ContentType 'application/json' -Body '{}' -Headers $headers -TimeoutSec 5
+                $null=$process.WaitForExit($WaitSeconds*1000)
+            }
+        }catch{}
+        if(!$process.HasExited){
+            $process.Kill()
+            if(!$process.WaitForExit(15000)){throw 'The running Magarr could not be stopped. Restart this PC, then run Setup again.'}
+        }
+    }
+    # The record describes a process that no longer runs. Keep it beside the logs.
+    $record=Join-Path $ApplicationRoot 'runtime/background-process.json'
+    if(Test-Path -LiteralPath $record){Move-Item -LiteralPath $record -Destination (Join-Path $ApplicationRoot ('runtime/background-stopped-'+[guid]::NewGuid().ToString('N')+'.json'))}
+    return $servers.Count
 }
 function Get-MagarrListenerOwner([string]$ApplicationRoot,[int]$Port) {
     $listeners=@(Get-CimInstance -Namespace root/StandardCimv2 -ClassName MSFT_NetTCPConnection -Filter "LocalPort=$Port AND State=2" -ErrorAction Stop)
@@ -248,13 +340,17 @@ function Get-MagarrUrlBase([string]$Value) {
 function Get-MagarrBackgroundProcess([string]$ApplicationRoot) {
     $recordPath=Join-Path $ApplicationRoot 'runtime/background-process.json'
     if(!(Test-Path -LiteralPath $recordPath)){return $null}
-    $record=Get-Content -LiteralPath $recordPath -Raw | ConvertFrom-Json
+    # The record outlives a restart of the PC, and Windows then gives its process number
+    # to another program. A record that no longer matches means nothing is running here.
+    try{$record=Get-Content -LiteralPath $recordPath -Raw | ConvertFrom-Json}catch{return $null}
     $scriptPath=Join-Path $ApplicationRoot 'scripts/start-server.mjs'
-    if($record.owner -ne 'Magarr-background-v1' -or $record.script -ne $scriptPath -or [int]$record.processId -le 0){throw 'Invalid Magarr background record; no process was changed.'}
+    if(!$record -or $record.owner -ne 'Magarr-background-v1' -or !(Test-MagarrSamePath $record.script $scriptPath) -or ($record.processId -as [int]) -le 0){return $null}
     $process=Get-Process -Id ([int]$record.processId) -ErrorAction SilentlyContinue
     if(!$process){return $null}
-    $recordedStart=[DateTime]$record.startedAt
-    if($process.StartTime.ToUniversalTime().Ticks -ne $recordedStart.ToUniversalTime().Ticks -or $process.Path -ne $record.executable){throw 'Background PID now belongs to another process; no process was changed.'}
+    try{
+        $recordedStart=[DateTime]$record.startedAt
+        if($process.StartTime.ToUniversalTime().Ticks -ne $recordedStart.ToUniversalTime().Ticks -or $process.Path -ne $record.executable){return $null}
+    }catch{return $null} # Windows does not show another account's process: it is not ours.
     # Executable plus exact creation time identify the recorded process even if Windows
     # has reused a PID. Avoid WMI, which may require unavailable management permissions.
     return $process

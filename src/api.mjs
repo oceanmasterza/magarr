@@ -66,6 +66,7 @@ export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs
   assets['/import-recognition.js']=['import-recognition.js','text/javascript'];
   assets['/wanted-issues.js']=['wanted-issues.js','text/javascript'];
   assets['/folder-browser.js']=['folder-browser.js','text/javascript'];
+  assets['/form-controls.js']=['form-controls.js','text/javascript'];
   assets['/media-management.js']=['media-management.js','text/javascript'];
   assets['/quality-profiles.js']=['quality-profiles.js','text/javascript'];
   assets['/quality-definitions.js']=['quality-definitions.js','text/javascript'];
@@ -204,6 +205,7 @@ export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs
       if(url.pathname==='/api/v1/discovery/catalogue/search'&&discoveryProviders&&req.method==='POST')return send(200,await discoveryProviders.searchOptional(await body(req)));
       if(url.pathname==='/api/v1/discovery/irc/search'&&req.method==='POST'&&catalogueService)return send(200,await catalogueService.searchSource('openbooks',await body(req),discoveryProviders));
       if(url.pathname==='/api/v1/discovery/irc/search'&&discoveryProviders&&req.method==='POST')return send(200,await discoveryProviders.searchIrc(await body(req)));
+      if(url.pathname==='/api/v1/known-titles'&&req.method==='GET'&&addTitleSearch)return send(200,await addTitleSearch.known(url.searchParams.get('query')));
       if(url.pathname==='/api/v1/catalogue/search'&&req.method==='GET')return send(200,localCatalogueSearch.search(url.searchParams.get('query')));
       if(url.pathname==='/api/v1/source-search'&&req.method==='POST')return send(200,await sourceSearch.run(await body(req)));
       if(url.pathname==='/api/v1/discovery'&&discoveryProviders){if(req.method==='GET')return send(200,discoveryProviders.status());if(req.method==='PUT')return send(200,await discoveryProviders.save(await body(req)));throw fail(405,'method_not_allowed');}
@@ -347,7 +349,9 @@ export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs
       }
       if(url.pathname==='/api/v1/cover-recognition/analyze'&&req.method==='POST'&&coverRecognition)return send(200,await coverRecognition.recognize(await body(req)));
       if(req.method==='GET'&&url.pathname==='/api/v1/manual-recognition'&&manualImporter)return send(200,await manualImporter.recognitionEvidence({relativePath:url.searchParams.get('relativePath')}).catch(error=>{throw error?.code==='ENOENT'?fail(404,'file_not_found'):error;}));
-      if(req.method==='GET'&&url.pathname==='/api/v1/manual-browse'&&manualImporter)return send(200,await manualImporter.browse(url.searchParams.get('directory')||'',{includeFiles:url.searchParams.get('files')==='1'}));
+      if(req.method==='GET'&&url.pathname==='/api/v1/manual-browse'&&manualImporter)return send(200,await manualImporter.browse(url.searchParams.get('directory')||'',{files:{1:'documents',documents:'documents',programs:'programs',certificates:'certificates'}[url.searchParams.get('files')]||''}));
+      if(req.method==='POST'&&url.pathname==='/api/v1/manual-browse/folder'&&manualImporter)return send(201,await manualImporter.createFolder(await body(req)));
+      if(req.method==='GET'&&url.pathname==='/api/v1/browse-places'&&manualImporter)return send(200,await manualImporter.places());
       if(req.method==='GET'&&url.pathname==='/api/v1/backlog')return send(200,{items:buildBacklog({
         issues:metadata.list('issue'),editions:metadata.list('edition'),publications:metadata.list('publication'),
         jobs:jobs?.all()||[],monitors:monitors?.list()||[],publicationMonitors:monitors?.publications()||[]

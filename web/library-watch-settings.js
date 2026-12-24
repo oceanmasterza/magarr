@@ -24,7 +24,7 @@ export function renderLibraryWatchSettings(host, {policy, onSave, document: doc 
   const heading = doc.createElement('h2');
   heading.textContent = 'Library watch';
   const note = doc.createElement('p');
-  note.textContent = 'Watching never deletes, moves, or renames existing files.';
+  note.textContent = '';
   const form = doc.createElement('form');
   const watchLabel = doc.createElement('label');
   const watch = doc.createElement('input');
@@ -66,7 +66,7 @@ export function renderLibraryWatchSettings(host, {policy, onSave, document: doc 
     save.disabled = true;
     try {
       await onSave(next);
-      if (host.isConnected !== false) message.textContent = 'Library watch settings saved. Restart Magarr to apply. Existing files stay in place.';
+      if (host.isConnected !== false) message.textContent = 'Library watch settings saved. Restart Magarr to apply.';
     } catch (error) {
       if (host.isConnected !== false) message.textContent = error.message;
     } finally {

@@ -20,14 +20,14 @@ const scripts=[
  'Protect-ServiceSecrets.ps1','Protect-SessionStore.ps1','Protect-TelegramSecrets.ps1','Enable-Lan.ps1','Enable-PublicHttps.ps1',
  'stage-public-source.mjs','install-package.mjs','setup-progress.mjs','upgrade-state.mjs','initialize-package.mjs','Setup-Package.ps1',
  'Uninstall-Package.ps1','Prepare-InstallerPdf.ps1','build-windows-payload.mjs','build-mainstream-catalogue.mjs',
- 'Verify-BundledRuntimes.ps1','Build-MagarrIcon.ps1','Build-WindowsInstaller.ps1','windows-package-policy.mjs'
+ 'Verify-BundledRuntimes.ps1','Build-MagarrIcon.ps1','Build-MagarrLauncher.ps1','Build-WindowsInstaller.ps1','windows-package-policy.mjs'
 ];
 const relayFiles=['engine.mjs','store.mjs','validation.mjs','credentials.mjs','dcc-settings.mjs','dcc-listener.mjs',
  'create-dcc-certificate.ps1','configure-dcc-firewall.ps1','request-dcc-firewall.ps1','LICENSE','THIRD-PARTY-NOTICES.md',
  ...['services/dcc','services/dccPaths','services/dccReceiver','services/dccTls','utils/capUtf8','utils/diskSpace','utils/ipGuard'].map(n=>'vendor/lurker/'+n+'.js')];
 export const fixedInputs=[...relayFiles.map(n=>'src/relay/'+n),...scripts.map(n=>'scripts/'+n),'.gitignore','LICENSE','package.json','package-lock.json','global.json',
  'Start-Magarr.ps1','THIRD-PARTY-NOTICES.txt','assessment/upstream-manifest.json','assessment/bridge-dependencies.json',
- 'data/verified-issues.json','data/mainstream-catalogue.json','data/title-database.sqlite','site/catalogue/mainstream-v1.json','distribution/README.md','distribution/Magarr.iss','distribution/QuietTasks.ps1','distribution/magarr.ico'];
+ 'data/verified-issues.json','data/mainstream-catalogue.json','data/title-database.sqlite','site/catalogue/mainstream-v1.json','distribution/README.md','distribution/Magarr.iss','distribution/Launcher.cs','distribution/QuietTasks.ps1','distribution/magarr.ico'];
 const tracked=/^(?:src\/[\w-]+\.mjs|web\/[\w-]+\.(?:m?js|css|html|png|ico)|test\/arr-bridge\.test\.mjs|schemas\/[\w.-]+\.json|licenses\/[\w./-]+|config\/(?:connections\.example\.json|dotnet-sdk\.json|pilot-policy\.json|telegram-requirements\.txt|telegram-runtime\.json|metadata-server\.json)|dotnet\/(?:ServiceHost|ArrBridge)\/[\w.-]+\.(?:cs|csproj|Config))$/;
 
 const approvedName=name=>tracked.test(name)&&!/(?:support-review|^src\/metadata-server\.mjs$|^src\/(?:NzbDrone|Sonarr)|\/(?:private|\.env|credentials|secrets)(?:[./]|$))/i.test(name);

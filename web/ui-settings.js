@@ -60,7 +60,7 @@ export function renderUiSettings(host) {
   message.setAttribute('role', 'status');
   form.append(calendar, dates, style, save, message);
   const panel = el('article', undefined, 'card');
-  panel.append(el('h2', 'UI'), el('p', 'Calendar, dates and style for this browser. These choices do not change magazine files.', 'muted'), form);
+  panel.append(el('h2', 'UI'), el('p', 'Calendar, dates and style for this browser.', 'muted'), form);
   host.append(panel);
   const fields = [week, columns, shortDate, longDate, time, relative, theme, header, color, density, rows];
   form.onsubmit = event => {

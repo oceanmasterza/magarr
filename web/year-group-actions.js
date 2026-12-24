@@ -107,18 +107,17 @@ export function renderYearGroupActions(host,{year,issues=[],api,onChanged,docume
  let busy=false,reviewIds=null;
  const detached=()=>host.isConnected===false;
  const update=()=>{monitor.disabled=busy;search.disabled=busy;confirm.disabled=busy;cancel.disabled=busy;};
- const retention='Existing torrents and original files are retained.';
  monitor.onclick=async()=>{
   if(busy||detached())return;
   const plan=yearMonitorRequests(issues,year);
-  if(!plan.requests.length){message.textContent='No issues in '+year+' need monitoring. '+retention;return;}
+  if(!plan.requests.length){message.textContent='No issues in '+year+' need monitoring.';return;}
   busy=true;update();
   try{
    const result=await applyYearMonitor(api,{...plan,connected:()=>host.isConnected!==false});
-   if(!detached())message.textContent=result.succeeded+' '+(result.succeeded===1?'issue':'issues')+' monitored for '+year+'. '+retention;
+   if(!detached())message.textContent=result.succeeded+' '+(result.succeeded===1?'issue':'issues')+' monitored for '+year+'.';
    if(!detached()&&result.succeeded&&onChanged)await onChanged(result);
   }catch(error){
-   message.textContent=(error?.message||String(error))+'. '+retention;
+   message.textContent=(error?.message||String(error))+'.';
   }finally{busy=false;update();}
  };
  search.onclick=()=>{
@@ -126,7 +125,7 @@ export function renderYearGroupActions(host,{year,issues=[],api,onChanged,docume
   const ids=searchEligibleIssueIds(issues,year);
   if(!ids.length){review.hidden=true;reviewIds=null;message.textContent='No monitored missing issues in this year. Nothing was searched.';return;}
   reviewIds=ids;
-  notice.textContent='Queue '+ids.length+' monitored missing issues for '+year+'? Searches run one at a time and may automatically download eligible releases. All existing torrents and original files are retained.';
+  notice.textContent='Queue '+ids.length+' monitored missing issues for '+year+'? Searches run one at a time and may automatically download eligible releases.';
   review.hidden=false;
  };
  cancel.onclick=()=>{if(busy)return;review.hidden=true;reviewIds=null;};
@@ -148,7 +147,7 @@ export function renderYearGroupActions(host,{year,issues=[],api,onChanged,docume
    if(host.isConnected!==false&&onChanged)await onChanged({queued,skipped});
   }catch(error){
    review.hidden=true;reviewIds=null;
-   message.textContent=queued+' searches queued before an error: '+(error?.message||error)+'. '+retention;
+   message.textContent=queued+' searches queued before an error: '+(error?.message||error)+'.';
   }finally{busy=false;update();}
  };
  update();

@@ -15,7 +15,7 @@ function newProfileId() {
 export function profileEditor(record, api, {onSaved} = {}) {
   const profile = record.document;
   const node = el('article', undefined, 'card');
-  node.append(el('h2', profile.name), el('p', 'Preferences rank release claims. Upgrade scores use release claims. All existing files are retained.', 'muted'));
+  node.append(el('h2', profile.name), el('p', 'Preferences rank release claims. Upgrade scores use release claims.', 'muted'));
   const form = el('form');
   const inputs = {};
   if (record.revision > 0) {
@@ -131,7 +131,7 @@ export function openProfileDialog(api, record, onSaved) {
 export async function renderQualityProfiles(host, api, {onChanged} = {}) {
   const data = await api('profiles');
   const heading = el('h2', 'Quality profiles');
-  const note = el('p', 'Profiles decide which document qualities are allowed and when an upgrade is worth grabbing. Imports remain verified copies.', 'muted');
+  const note = el('p', 'Profiles decide which document qualities are allowed and when an upgrade is worth grabbing.', 'muted');
   const grid = el('div', undefined, 'grid');
   const items = [...data.items].sort((left, right) => left.document.name.localeCompare(right.document.name));
   for (const record of items) {

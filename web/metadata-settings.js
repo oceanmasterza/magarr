@@ -10,7 +10,7 @@ export async function renderMetadataSettings(host, api, {catalogue, publisher}) 
   let enabled = status.settings?.enabled === true;
   let intervalHours = status.settings?.intervalHours ?? 24;
   const heading = el('h2', 'Metadata');
-  const note = el('p', 'Metadata consumers write extra files for other apps. Magazine catalogues and publisher checks stay available here and do not replace original files.', 'muted');
+  const note = el('p', 'Metadata consumers write extra files for other apps. Magazine catalogues and publisher checks stay available here.', 'muted');
   const grid = el('div', undefined, 'grid');
   const message = el('p');
   message.setAttribute('role', 'status');
@@ -63,7 +63,7 @@ export async function renderMetadataSettings(host, api, {catalogue, publisher}) 
         enabled = result.settings.enabled === true;
         intervalHours = result.settings.intervalHours;
         sourceStatus.textContent = enabled ? 'Enabled' : 'Disabled';
-        message.textContent = 'Metadata settings saved. Original files were not changed.';
+        message.textContent = 'Metadata settings saved.';
         dialog.close();
       } catch (failure) {
         error.textContent = failure.message;

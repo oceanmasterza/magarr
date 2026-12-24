@@ -54,6 +54,8 @@ function Remove-MagarrOwnedService([string]$Root){
 function Stop-MagarrOwnedBackground([string]$Root){
  $stop=Join-Path $Root 'scripts\Stop-MagarrBackground.ps1'
  if(Test-Path -LiteralPath $stop){& $stop}
+ # A server that outlived its service or tray has no record, and would keep the files open.
+ $null=Stop-MagarrFolderServers $Root
 }
 function Get-MagarrKeptLibrary([string]$Root){
  # Radarr, Lidarr and Prowlarr delete only {app}\bin. config, database and logs
@@ -71,7 +73,7 @@ function Get-MagarrKeptLibrary([string]$Root){
  $runtime=Join-Path $Root 'runtime'
  if(Test-Path -LiteralPath $runtime){
   foreach($entry in @(Get-ChildItem -LiteralPath $runtime -Force)){
-   if($entry.Name -notin @('service-node','dotnet','service-host','service-host-installer-stage','arr-bridge')){Add-Keep $entry.FullName}
+   if($entry.Name -notin @('service-node','dotnet','service-host','service-host-installer-stage','arr-bridge','launcher')){Add-Keep $entry.FullName}
   }
  }
  $settingsPath=Join-Path $Root 'runtime\settings.json'

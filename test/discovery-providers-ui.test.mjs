@@ -57,6 +57,6 @@ test('provider error codes are shown as plain guidance',async()=>{
  const service=new DiscoveryProviders();
  for(const [code,pattern]of [['openbooks_unavailable',/Could not reach Openbooks/],['openbooks_disabled',/Enable Openbooks/],['openbooks_search_timeout',/did not answer/],['catalogue_mirror_required',/mirror origin/],['invalid_catalogue_mirror',/HTTPS/],['catalogue_unavailable',/could not be reached/],['discovery_busy',/still running/]]){
   const ui=await page(async(url,method)=>method==='GET'?{body:service.status()}:{status:502,body:{error:code}});
-  try{await ui.click(ui.button('Search configured Openbooks'));assert.match(ui.notice(),pattern,code);}finally{ui.close();}
+  try{await ui.click(ui.button('Search Openbooks'));assert.match(ui.notice(),pattern,code);}finally{ui.close();}
  }
 });

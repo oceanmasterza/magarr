@@ -1,6 +1,8 @@
 // Settings → Media Management, from Radarr MediaManagement.tsx and Naming.tsx.
 // Episode/series/season words are issue/magazine/year. Imports stay copies.
 
+import {addBrowse} from './folder-browser.js';
+
 function el(tag, text, className) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -88,7 +90,7 @@ export async function renderMediaManagement(host, api) {
   const watch = effective.libraryWatch || {watchLibrary: false, rescan: 'afterManual'};
   const extra = effective.extraFiles || {enabled: false, extensions: []};
   const panel = el('article', undefined, 'card');
-  panel.append(el('h2', 'Media Management'), el('p', 'Naming, folders, importing and file management for magazine copies. Original files and torrents are not deleted, moved, or hardlinked.', 'muted'));
+  panel.append(el('h2', 'Media Management'), el('p', 'Naming, folders, importing and file management for magazine copies.', 'muted'));
   const form = el('form');
   form.id = 'mediaManagementSettings';
 
@@ -129,8 +131,9 @@ export async function renderMediaManagement(host, api) {
   folders.append(el('legend', 'Folders'));
   const downloadRoot = textField('Download folder', document.downloadRoot ?? effective.downloadRoot, 'Completed downloads stay here until a verified copy is made.');
   const libraryRoot = textField('Library root folder', document.libraryRoot ?? effective.libraryRoot, 'Magazine copies are written under this folder.');
+  for (const [entry, title] of [[downloadRoot, 'Choose the download folder'], [libraryRoot, 'Choose the library root folder']]) addBrowse(entry.input, {api, host: entry.line.children[0], allowCreate: true, title});
   const createEmpty = check('Create empty magazine folders', media.createEmptyMagazineFolders, 'Create a magazine folder when the magazine is added.');
-  const deleteEmpty = check('Delete empty folders', media.deleteEmptyFolders, 'Shown as in Radarr. Magarr does not delete empty folders or original files.');
+  const deleteEmpty = check('Delete empty folders', media.deleteEmptyFolders, 'Not used: Magarr does not delete folders.');
   folders.append(downloadRoot.line, libraryRoot.line, createEmpty.line, deleteEmpty.line);
 
   const importing = el('fieldset');
@@ -138,29 +141,30 @@ export async function renderMediaManagement(host, api) {
   const titleRequired = select('Issue title required', media.issueTitleRequired, [['always', 'Always'], ['bulkPacks', 'Only for bulk pack releases'], ['never', 'Never']], 'Reject releases that do not include an issue title.');
   const skipGrab = check('Skip free space check when grabbing', media.skipFreeSpaceCheckWhenGrabbing, 'Grabbing does not require the free-space reserve. The later copy still has to fit.');
   const skipImport = check('Skip free space check when importing', media.skipFreeSpaceCheckWhenImporting, 'Importing still checks that the verified copy fits, without the extra reserve.');
-  const minimum = numberField('Minimum free space', effective.minimumFreeSpaceMiB, 'Copies pause when the destination cannot keep this reserve. Existing files stay in place.', {min: 0, max: 1048576});
+  const minimum = numberField('Minimum free space', effective.minimumFreeSpaceMiB, 'Copying pauses when the library drive would have less than this free.', {min: 0, max: 1048576});
   minimum.input.setAttribute('aria-label', 'Minimum free space (MB)');
-  const hardlinks = check('Use hardlinks instead of copy', media.copyUsingHardlinks, 'Shown as in Radarr. Magarr always writes a separate verified copy.');
-  const script = check('Import using script', media.useScriptImport, 'A custom import script path. Magarr still verifies a separate copy and does not run a script that would move the original.');
+  const hardlinks = check('Use hardlinks instead of copy', media.copyUsingHardlinks, 'Not used: Magarr always copies.');
+  const script = check('Import using script', media.useScriptImport, 'Run your own script when importing. The script must copy the file, not move it.');
   const scriptPath = textField('Import script path', media.scriptImportPath, '');
-  const extraEnabled = check('Import extra files', extra.enabled === true, 'Copy approved sidecars next to the magazine. Sources are not moved.');
+  addBrowse(scriptPath.input, {api, host: scriptPath.line.children[0], mode: 'file', files: 'programs', title: 'Choose the import script'});
+  const extraEnabled = check('Import extra files', extra.enabled === true, 'Copy approved extra files next to the magazine.');
   const extraExtensions = textField('Extra file extensions', Array.isArray(extra.extensions) ? extra.extensions.join(', ') : '', 'Comma-separated suffixes without dots, such as nfo, jpg. Document types cannot be sidecars.');
   const rejected = textField('User rejected extensions', media.userRejectedExtensions, 'Comma-separated suffixes. Archive and magazine extensions (pdf, epub, cbz, cbr) are not allowed.');
   const packUpgrade = select('Pack upgrade', media.packUpgrade, [['all', 'All files'], ['threshold', 'Threshold'], ['any', 'Any file']], 'How many files in a pack must be wanted before an upgrade is allowed.');
   const threshold = numberField('Pack upgrade threshold', media.packUpgradeThreshold, 'Percent of the pack that must be wanted when the threshold policy is selected.', {min: 0, max: 100, step: 0.01});
-  const sidecars = check('Write magazine JSON and OPF sidecars', effective.metadataSidecars === true, 'Sidecars describe the copy. They do not replace the original download.');
+  const sidecars = check('Write magazine JSON and OPF sidecars', effective.metadataSidecars === true, 'Small files next to the magazine that other apps can read.');
   importing.append(titleRequired.line, skipGrab.line, skipImport.line, minimum.line, hardlinks.line, script.line, scriptPath.line, extraEnabled.line, extraExtensions.line, rejected.line, packUpgrade.line, threshold.line, sidecars.line);
 
   const files = el('fieldset');
   files.append(el('legend', 'File management'));
-  const unmonitor = check('Unmonitor deleted issues', media.autoUnmonitorPreviouslyDownloadedIssues, 'When a library copy disappears, stop monitoring that issue. Original downloads are left alone.');
-  const propers = select('Download propers and repacks', media.downloadPropersAndRepacks, [['preferAndUpgrade', 'Prefer and upgrade'], ['doNotUpgrade', 'Do not upgrade automatically'], ['doNotPrefer', 'Do not prefer']], 'Proper and repack preference for later grabs. Existing torrents keep seeding.');
-  const analyse = check('Analyse document files', media.enableDocumentInfo, 'Read PDF, EPUB and CBZ details while importing. The source file is not modified.');
-  const rescan = select('Rescan magazine folder after refresh', watch.rescan || 'afterManual', [['always', 'Always'], ['afterManual', 'After manual refresh'], ['never', 'Never']], 'A rescan lists copies. It does not delete, move, or rename files.');
-  const watchLibrary = check('Watch library for new files', watch.watchLibrary === true, 'Watching never deletes, moves, or renames existing files.');
-  const fileDate = select('Change file date', media.fileDate, [['none', 'None'], ['localCoverDate', 'Local cover date'], ['utcCoverDate', 'UTC cover date']], 'Compared with the cover date. The file is not renamed or replaced.');
-  const recycle = textField('Recycling bin', media.recycleBin, 'Shown as in Radarr. Magarr does not move copies or originals into a recycling bin.');
-  const cleanup = numberField('Recycling bin cleanup', media.recycleBinCleanupDays, 'Stored with the form. Magarr does not delete files from a recycling bin.', {min: 0, max: 3650});
+  const unmonitor = check('Unmonitor deleted issues', media.autoUnmonitorPreviouslyDownloadedIssues, 'When a library copy disappears, stop monitoring that issue.');
+  const propers = select('Download propers and repacks', media.downloadPropersAndRepacks, [['preferAndUpgrade', 'Prefer and upgrade'], ['doNotUpgrade', 'Do not upgrade automatically'], ['doNotPrefer', 'Do not prefer']], 'Proper and repack preference for later grabs.');
+  const analyse = check('Analyse document files', media.enableDocumentInfo, 'Read PDF, EPUB and CBZ details while importing.');
+  const rescan = select('Rescan magazine folder after refresh', watch.rescan || 'afterManual', [['always', 'Always'], ['afterManual', 'After manual refresh'], ['never', 'Never']], '');
+  const watchLibrary = check('Watch library for new files', watch.watchLibrary === true, '');
+  const fileDate = select('Change file date', media.fileDate, [['none', 'None'], ['localCoverDate', 'Local cover date'], ['utcCoverDate', 'UTC cover date']], 'Compared with the cover date.');
+  const recycle = textField('Recycling bin', media.recycleBin, 'Not used: Magarr does not delete files.');
+  const cleanup = numberField('Recycling bin cleanup', media.recycleBinCleanupDays, 'Not used: Magarr does not delete files.', {min: 0, max: 3650});
   files.append(unmonitor.line, propers.line, analyse.line, rescan.line, watchLibrary.line, fileDate.line, recycle.line, cleanup.line);
 
   const save = el('button', 'Save changes', 'primary');
@@ -209,7 +213,7 @@ export async function renderMediaManagement(host, api) {
       const result = await api('ui-settings', {method: 'PUT', body: JSON.stringify({kind: 'settings', document: next, expectedRevision: record.revision})});
       record.revision = result.revision;
       Object.assign(document, result.document);
-      message.textContent = 'Media management saved. Restart Magarr to apply the free-space reserve. No original file or torrent was changed.';
+      message.textContent = 'Media management saved. Restart Magarr to apply the free-space reserve.';
     } catch (error) {
       message.textContent = error.message;
     } finally {

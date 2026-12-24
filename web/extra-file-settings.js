@@ -49,7 +49,7 @@ export function renderExtraFileSettings(host, {policy, onSave, document = global
   const save = el('button', 'Save');
   save.type = 'submit';
   form.append(enabledLabel, extensionsLabel, save, message);
-  panel.append(el('h2', 'Extra files'), el('p', 'Approved sidecar copies sit beside the library document. Existing different files are left unchanged. Sources are not moved.'), form);
+  panel.append(el('h2', 'Extra files'), el('p', 'Approved sidecar copies sit beside the library document. '), form);
   let busy = false;
   form.onsubmit = async event => {
     event.preventDefault();

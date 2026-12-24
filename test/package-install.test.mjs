@@ -56,3 +56,12 @@ test('health-check rollback restores a completed upgrade and refuses tampered ro
  assert.equal((await rollbackPackage(target,path.basename(result.transaction))).rolledBack,true);assert.equal(await readFile(path.join(target,'src/main.mjs'),'utf8'),'version one');await assert.rejects(access(path.join(target,'web/added.css')));
  result=await installSourcePackage({source:second,target});await writeFile(path.join(result.transaction,'before/src/main.mjs'),'tampered');await assert.rejects(rollbackPackage(target,path.basename(result.transaction)),/checksum/);assert.equal(await readFile(path.join(target,'src/main.mjs'),'utf8'),'version two');
 });
+
+test('Setup accepts every file the Windows package contains, and still refuses the rest of the website',async()=>{
+ const {fixedInputs,windowsInputs}=await import('../scripts/windows-package-policy.mjs'),{validateManifest}=await import('../src/package-install.mjs');
+ const manifest=names=>({schemaVersion:1,type:'windows-package-candidate',files:names.map(name=>({name,sha256:'a'.repeat(64)}))});
+ const names=[...new Set([...windowsInputs(),...fixedInputs,'README.md','assets/magarr.ico','licenses/Inno-Setup.txt','runtime/service-node/node.exe'])];
+ assert.ok(names.includes('site/catalogue/mainstream-v1.json'));
+ for(const name of names)assert.doesNotThrow(()=>validateManifest(manifest([name])),name);
+ for(const name of ['site/index.html','site/catalogue/../index.html','runtime/settings.json','library/a.pdf'])assert.throws(()=>validateManifest(manifest([name])),name);
+});

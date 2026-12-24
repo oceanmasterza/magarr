@@ -48,7 +48,7 @@ try {
  $rootAcl=Get-Acl -LiteralPath $applicationRoot
  $rootAcl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid,'ReadAndExecute','ObjectInherit','NoPropagateInherit','Allow'))
  Set-Acl -LiteralPath $applicationRoot -AclObject $rootAcl
- foreach($directory in @('src','web','scripts','config','schemas','data','node_modules','licenses','dotnet','distribution','test','assets')){
+ foreach($directory in @('src','web','scripts','config','schemas','data','node_modules','licenses','dotnet','distribution','test','assets','site')){
   $path=Join-Path $applicationRoot $directory
   if(Test-Path -LiteralPath $path){Grant-MagarrAccess $path 'ReadAndExecute'}
  }

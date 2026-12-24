@@ -22,6 +22,7 @@ if (!$SkipIconBuild) {
 }
 
 if (!$PayloadDir) {
+    & (Join-Path $PSScriptRoot 'Build-MagarrLauncher.ps1') | Out-Null
     if (!$SkipPayloadBuild) {
         if (!$SourceCandidate) {
             $audit = & $node (Join-Path $PSScriptRoot 'stage-public-source.mjs') --windows --audit-local | ConvertFrom-Json
@@ -50,12 +51,21 @@ if (!(Test-Path -LiteralPath $iscc)) {
 $iss = Join-Path $root 'distribution\Magarr.iss'
 $manifestHash=& $node (Join-Path $PSScriptRoot 'build-windows-payload.mjs') --verify $payloadDirFull
 if($LASTEXITCODE -ne 0 -or $manifestHash -notmatch '^[0-9a-f]{64}$'){throw 'Windows payload verification failed.'}
-& $iscc /Q ("/O$out") ("/DPayloadDir=$payloadDirFull") $iss | Out-Host
+$name = 'Magarr-0.1.0-windows-x64-beta'
+$isccArgs = @('/Q', "/O$out", "/DPayloadDir=$payloadDirFull")
+if($LocalCandidate){
+    # Two test installers must never share a file name or look alike in the wizard.
+    $label = 'test ' + (Get-Date -Format 'yyyyMMdd-HHmm')
+    $name = 'Magarr-0.1.0-' + $label.Replace(' ','-')
+    $isccArgs += "/DBuildLabel= $label"
+}
+$isccArgs += "/F$name"
+& $iscc @isccArgs $iss | Out-Host
 if ($LASTEXITCODE -ne 0) {
     throw "ISCC failed with exit code $LASTEXITCODE"
 }
 
-$installer = Join-Path $out 'Magarr-0.1.0-windows-x64-beta.exe'
+$installer = Join-Path $out ($name + '.exe')
 $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
 $hashFile = $installer + '.sha256'
 "$hash  $(Split-Path -Leaf $installer)" | Set-Content -LiteralPath $hashFile -Encoding ascii -NoNewline

@@ -1272,3 +1272,5 @@ body[data-view=metadata] #content>section{overflow-x:auto}
 body[data-view=metadata] #content .arr-table td:nth-child(3){min-width:240px}
 body[data-view=metadata] #content .arr-table td:nth-child(3) :is(input,select,textarea){width:100%;min-width:200px;box-sizing:border-box}
 body[data-view=metadata] #content .arr-table td:nth-child(3)>label{display:grid;gap:4px}
+
+body[data-view=backups] .arr-table td:nth-child(2){overflow-wrap:anywhere}

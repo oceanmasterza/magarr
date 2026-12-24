@@ -1275,3 +1275,4 @@ body[data-view=metadata] #content .arr-table td:nth-child(3)>label{display:grid;
 
 body[data-view=backups] .arr-table td:nth-child(2){overflow-wrap:anywhere}
 .modal-body>.form-status:not(:empty){position:sticky;bottom:calc(-1*var(--modalBodyPadding));z-index:1;margin:12px calc(-1*var(--modalBodyPadding)) calc(-1*var(--modalBodyPadding));padding:10px var(--modalBodyPadding);background:var(--paperCard);border-top:1px solid var(--hairline)}
+body[data-view=publication] main>header>.page-toolbar-section:not(.right),body[data-view=publication] main>header #page-actions:not(:empty){display:contents}

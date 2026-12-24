@@ -4,7 +4,7 @@ import {issueStatus,issueDueDate,formatIssueDate,formatSize,plural,issueDateKey}
 import {issueMonitorPayload,renderIssueActions} from './issue-actions.js';
 
 const make=document=>(tag,text,className)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=String(text);if(className)node.className=className;return node;};
-const languageName=code=>{try{return new Intl.DisplayNames(['en'],{type:'language'}).of(code)||code;}catch{return code;}};
+const languageName=code=>{if(!code||code==='und')return '';try{return new Intl.DisplayNames(['en'],{type:'language'}).of(code)||code;}catch{return code;}};
 const countryName=code=>{try{return /^[A-Za-z]{2}$/.test(code)?new Intl.DisplayNames(['en'],{type:'region'}).of(code.toUpperCase())||code:code;}catch{return code;}};
 // Runs one action per press: a second press while the first is still going does nothing.
 const once=(button,action,report=()=>{})=>{button.onclick=async event=>{event?.preventDefault?.();event?.stopPropagation?.();if(button.disabled)return;button.disabled=true;try{await action();}catch(error){report(error?.message||String(error));}finally{button.disabled=false;}};return button;};
@@ -20,7 +20,7 @@ export function magazineSummary({publication,editions=[],issues=[],files=new Map
  const unique=values=>[...new Set(values.filter(value=>typeof value==='string'&&value.trim()))];
  return {title:publication.document.title,publisher:publication.document.publisher||null,overview:publication.document.summary||null,aliases:publication.document.aliases||[],
   monitored:monitors.some(monitor=>monitor.enabled),path:root?.path||null,rootFolderId:root?.id||null,sizeBytes,fileCount,issueCount:issues.length,
-  profile:profile?.document?.name||profile?.name||null,languages:unique(editions.map(edition=>edition.document.language)).map(languageName),countries:unique(editions.map(edition=>edition.document.market)).map(countryName)};
+  profile:profile?.document?.name||profile?.name||null,languages:unique(editions.map(edition=>edition.document.language)).map(languageName).filter(Boolean),countries:unique(editions.map(edition=>edition.document.market)).map(countryName)};
 }
 
 export function monitorToggle({document=globalThis.document,monitored,disabled=false,onToggle,report}){

@@ -1,3 +1,4 @@
+import {settingsMessages} from './settings-errors.js';
 const messages={
  queued_import_review_required:'This download is not waiting for review, or the issue was not confirmed. Refresh the queue and review it again.',
  source_outside_registered_roots:'The downloaded file is no longer inside a download folder Magarr manages, so it was not imported.',
@@ -559,5 +560,6 @@ const messages={
  invalid_google_books_page:'Check the Google Books page number and size.',
  invalid_discovery_identifier:'Choose a result from the current search.'
 };
+Object.assign(messages,settingsMessages);
 export function errorCodeMessage(code){return typeof code==='string'&&Object.hasOwn(messages,code)?messages[code]:typeof code==='string'?code.replaceAll('_',' '):'Request failed.';}
 export function apiErrorMessage(status,code){return Object.hasOwn(messages,code)?messages[code]:status===507?messages.insufficient_library_space:status===409&&code===undefined?messages.revision_conflict:status===401?'Your session expired or was revoked. Sign in again.':status===429?'Too many requests. Wait a moment before retrying.':status<500&&typeof code==='string'&&/^[a-z0-9]+(?:_[a-z0-9]+){1,7}$/.test(code)?`Request failed (${status}): ${code.replaceAll('_',' ')}.`:`Request failed (${status}).`;}

@@ -3,7 +3,6 @@ export function applyUiTheme(theme = localStorage.getItem('magarr-theme') || 'Da
   const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
   const light = normalized === 'light' || (normalized === 'auto' && !prefersDark);
   document.body.classList.toggle('light', light);
-  document.body.dataset.headerColor = localStorage.getItem('magarr-header-color') || 'fullColor';
 }
 
 function el(tag, text, className) {
@@ -49,20 +48,19 @@ export function renderUiSettings(host) {
   const style = el('fieldset');
   style.append(el('legend', 'Style'));
   const theme = selectRow('Theme', 'magarr-theme', [['auto', 'Auto'], ['Dark', 'Dark'], ['Light', 'Light']], 'Dark');
-  const header = selectRow('Header color', 'magarr-header-color', [['fullColor', 'Full color'], ['gradient', 'Gradient']], 'fullColor');
   const color = selectRow('Enable color impaired mode', 'magarr-accessible-colors', [['false', 'Standard'], ['true', 'Blue / orange with status symbols']], 'false');
   const density = selectRow('Table density', 'magarr-density', [['Compact', 'Compact'], ['Comfortable', 'Comfortable']], 'Compact');
   const rows = selectRow('Default page size', 'magarr-page-size', [['25', '25'], ['50', '50'], ['100', '100']], '25');
-  style.append(theme.wrap, header.wrap, color.wrap, density.wrap, rows.wrap);
+  style.append(theme.wrap, color.wrap, density.wrap, rows.wrap);
   const save = el('button', 'Save', 'primary');
   save.type = 'submit';
   const message = el('p');
   message.setAttribute('role', 'status');
   form.append(calendar, dates, style, save, message);
   const panel = el('article', undefined, 'card');
-  panel.append(el('h2', 'UI'), el('p', 'Calendar, dates and style for this browser.', 'muted'), form);
+  panel.append(el('h2', 'UI'), form);
   host.append(panel);
-  const fields = [week, columns, shortDate, longDate, time, relative, theme, header, color, density, rows];
+  const fields = [week, columns, shortDate, longDate, time, relative, theme, color, density, rows];
   form.onsubmit = event => {
     event.preventDefault();
     for (const field of fields) localStorage.setItem(field.key, field.input.value);

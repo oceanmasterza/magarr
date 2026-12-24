@@ -22,7 +22,7 @@ test('System status page matches Arr-style scope and seed-goal copy', async () =
  const source=await (await import('node:fs/promises')).readFile(new URL('../web/app.js',import.meta.url),'utf8');
  assert.match(source,/displayTime\(event\.at\)\+' · '\+readableStatus\(event\.event\)/);
  assert.doesNotMatch(source,/el\('p',event\.at\+/);assert.doesNotMatch(source,/newest 500 entries/);
- assert.match(source,/'Queue is empty'/);assert.match(source,/'No files'/);assert.match(source,/'No events found'/);assert.match(source,/'No backups are available'/);
+ assert.match(source,/'Queue is empty'/);assert.match(source,/'No files'/);assert.match(source,/'No events found'/);assert.match(await (await import('node:fs/promises')).readFile(new URL('../web/backups-page.js',import.meta.url),'utf8'),/'No backups are available'/);
  assert.doesNotMatch(source,/Downloads appear here after a search grabs a release|recorded files\. Multiple sources may contain the same issue|Check library copies against their saved hashes/);
 });
 test('the Issues page is one table by date without counters or developer wording',async()=>{

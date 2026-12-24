@@ -25,7 +25,7 @@ async function fixture({configured=false,respond}={}){
 test('new installation opens account setup and keeps API access collapsed',async()=>{
  const f=await fixture();await f.binding.load();
  assert.equal(f.nodes.get('account-setup-form').hidden,false);assert.equal(f.nodes.get('password-login-form').hidden,true);assert.equal(f.nodes.get('account-recovery').hidden,true);
- assert.equal(f.nodes.get('auth-heading').textContent,'Create your Magarr login');assert.match(f.nodes.get('auth-description').textContent,/not your Windows login/);assert.equal(f.nodes.get('token-login-details').open,false);
+ assert.equal(f.nodes.get('auth-heading').textContent,'Create your Magarr login');assert.equal(f.nodes.get('auth-description').textContent,'');assert.equal(f.nodes.get('auth-description').hidden,true);assert.equal(f.nodes.get('token-login-details').open,false);
  assert.match(f.html,/<input id="token" type="password" autocomplete="off" required>/);
  f.nodes.get('setup-username').value='reader';f.nodes.get('setup-password').value='fixture-password';f.nodes.get('setup-confirm').value='fixture-password';await f.submit('account-setup-form');
  assert.equal(f.calls[1].route,'setup');assert.equal(f.calls[1].credentials,'same-origin');assert.equal(f.authenticated,1);assert.equal(f.nodes.get('setup-password').value,'');assert.equal(f.nodes.get('setup-confirm').value,'');
@@ -33,7 +33,7 @@ test('new installation opens account setup and keeps API access collapsed',async
 
 test('configured account displays login and forgot password leads to local recovery and back',async()=>{
  const f=await fixture({configured:true,respond:call=>call.route==='recovery/request'?{body:{recoveryFile:'C:/Fixture/password-recovery.json'}}:undefined});await f.binding.load();
- assert.equal(f.nodes.get('password-login-form').hidden,false);assert.equal(f.nodes.get('account-setup-form').hidden,true);assert.match(f.nodes.get('auth-description').textContent,/Not your Windows login/);assert.match(f.nodes.get('auth-description').textContent,/30 days/);
+ assert.equal(f.nodes.get('password-login-form').hidden,false);assert.equal(f.nodes.get('account-setup-form').hidden,true);assert.equal(f.nodes.get('auth-description').textContent,'This browser stays signed in for 30 days.');assert.equal(f.nodes.get('auth-description').hidden,false);
  f.nodes.get('forgot-password').onclick();assert.equal(f.nodes.get('account-recovery').hidden,false);assert.equal(f.nodes.get('password-login-form').hidden,true);
  await f.nodes.get('request-recovery').onclick();assert.match(f.nodes.get('recovery-guidance').textContent,/C:\/Fixture\/password-recovery.json/);assert.match(f.nodes.get('recovery-guidance').textContent,/15 minutes/);
  f.nodes.get('cancel-recovery').onclick();assert.equal(f.nodes.get('account-recovery').hidden,true);assert.equal(f.nodes.get('password-login-form').hidden,false);
@@ -48,8 +48,8 @@ test('reset submits local proof and clears credentials only after success',async
 
 test('failed login and recovery stay visible with retry controls and no authenticated callback',async()=>{
  for(const form of ['password-login-form','recovery-form']){
-  const f=await fixture({configured:true,respond:call=>call.route==='options'?undefined:{status:401}});await f.binding.load();if(form==='recovery-form')f.nodes.get('forgot-password').onclick();
-  await f.submit(form);await new Promise(r=>setImmediate(r));assert.match(f.nodes.get('auth-message').textContent,/not accepted/);assert.equal(f.authenticated,0);assert.equal(f.nodes.get(form).button.disabled,false);
+  const f=await fixture({configured:true,respond:call=>call.route==='options'?undefined:{status:401}});await f.binding.load();if(form==='recovery-form'){f.nodes.get('forgot-password').onclick();f.nodes.get('recovery-password').value=f.nodes.get('recovery-confirm').value='fixture-password';}
+  await f.submit(form);await new Promise(r=>setImmediate(r));assert.match(f.nodes.get('auth-message').textContent,form==='recovery-form'?/not accepted/:/username or password is not correct/);assert.equal(f.authenticated,0);assert.equal(f.nodes.get(form).button.disabled,false);
   assert.equal(f.nodes.get(form==='recovery-form'?'account-recovery':form).hidden,false);
  }
 });
@@ -57,7 +57,41 @@ test('failed login and recovery stay visible with retry controls and no authenti
 test('setup and reset confirmation mismatch do not submit or hide forms',async()=>{
  for(const [form,prefix] of [['account-setup-form','setup'],['recovery-form','recovery']]){
   const f=await fixture({configured:prefix==='recovery'});await f.binding.load();if(prefix==='recovery')f.nodes.get('forgot-password').onclick();
-  f.nodes.get(prefix+'-password').value='fixture-password';f.nodes.get(prefix+'-confirm').value='different';await f.submit(form);
+  f.nodes.get(prefix+'-password').value='fixture-password';f.nodes.get(prefix+'-confirm').value='different-value';await f.submit(form);
   assert.equal(f.calls.length,1);assert.equal(f.authenticated,0);assert.equal(f.attempts,1);assert.equal(f.nodes.get('auth-message').textContent,'Passwords do not match.');assert.equal(f.nodes.get(form).button.disabled,false);
  }
+});
+
+test('a short password is named before anything is sent, on setup and on reset',async()=>{
+ for(const [form,prefix] of [['account-setup-form','setup'],['recovery-form','recovery']]){
+  const f=await fixture({configured:prefix==='recovery'});await f.binding.load();if(prefix==='recovery'){f.nodes.get('forgot-password').onclick();f.nodes.get('recovery-code').value='proof';}
+  f.nodes.get(prefix+'-username').value='reader';f.nodes.get(prefix+'-password').value='short';f.nodes.get(prefix+'-confirm').value='short';await f.submit(form);
+  assert.equal(f.calls.length,1);assert.equal(f.nodes.get('auth-message').textContent,'The password needs at least 12 characters.');assert.equal(f.authenticated,0);
+ }
+});
+
+test('every refusal the server can give has its own sentence',async()=>{
+ const {authErrorMessage,authMessages,accountEntryProblem}=await import('../web/auth-ui.js');
+ for(const [code,status] of [['password_too_short',400],['password_too_long',400],['username_required',400],['invalid_username',400],['password_required',400],['password_confirmation_mismatch',400],['recovery_token_invalid',401],['recovery_token_required',400],['login_rate_limited',429],['recovery_rate_limited',429],['authentication_busy',429],['login_already_configured',409],['local_setup_required',403],['invalid_origin',403],['recovery_unavailable',409],['current_password_incorrect',401]]){
+  assert.equal(authErrorMessage(status,code),authMessages[code],code);assert.doesNotMatch(authMessages[code],/Could not complete/);
+ }
+ assert.match(authErrorMessage(400,'password_too_short','setup'),/at least 12 characters/);
+ assert.match(authErrorMessage(401,'authentication_required','login'),/username or password is not correct/);
+ assert.match(authErrorMessage(500,undefined,'login'),/could not complete the request/);
+ assert.equal(accountEntryProblem({username:'a',password:'',passwordConfirmation:''}),'Enter a password.');
+ assert.equal(accountEntryProblem({username:'a',password:'x'.repeat(1025),passwordConfirmation:'x'.repeat(1025)}),'The password can have at most 1024 characters.');
+ assert.equal(accountEntryProblem({username:'a',password:'long-enough-pass',passwordConfirmation:'long-enough-pass'}),'');
+ assert.equal(accountEntryProblem({username:'a',password:'anything'}),'');
+});
+
+test('the server refusal for a short password reaches the form as written',async()=>{
+ const f=await fixture({respond:call=>call.route==='setup'?{status:400,body:{error:'invalid_username'}}:undefined});await f.binding.load();
+ f.nodes.get('setup-username').value='reader';f.nodes.get('setup-password').value='fixture-password';f.nodes.get('setup-confirm').value='fixture-password';await f.submit('account-setup-form');
+ assert.equal(f.nodes.get('auth-message').textContent,'The username can have at most 100 characters and no line breaks.');assert.equal(f.authenticated,0);
+});
+
+test('the first-login card says how recovery works and nothing about Windows',async()=>{
+ const f=await fixture();
+ assert.match(f.html,/A forgotten password is reset with a recovery code from the computer that runs Magarr\./);
+ assert.doesNotMatch(f.html,/Windows login|Windows password|stores your account locally|no email reset/);
 });

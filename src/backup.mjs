@@ -81,6 +81,7 @@ export async function createBackup(runtime,destination){
 }
 export async function restoreBackup(source,destination){
   const manifest=JSON.parse(await readFile(path.join(source,'manifest.json'),'utf8'));
+  if(Number.isSafeInteger(manifest?.schemaVersion)&&manifest.schemaVersion>1)throw new Error('Backup made by a newer version');
   if(manifest.schemaVersion!==1||!Array.isArray(manifest.files)||!manifest.files.length||manifest.files.length>files.length)throw new Error('Invalid backup manifest');
   const names=new Set();
   // Verify every input before creating output. Restore never overwrites a live runtime.

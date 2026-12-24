@@ -39,7 +39,7 @@ export class BackupScheduler{
    const {items}=await this.uiSettings.backups(),latest=Math.max(0,...items.map(i=>Date.parse(i.createdAt)||0).filter(at=>at<=this.clock()+day));
    if(this.clock()-latest<effective.backupIntervalDays*day)return {status:'skipped'};
    await this.uiSettings.backup();
-   await pruneBackups(path.join(this.uiSettings.root,'runtime','backups'),effective.backupRetentionDays,this.clock());
+   await pruneBackups(await this.uiSettings.backupDirectory?.()||path.join(this.uiSettings.root,'runtime','backups'),effective.backupRetentionDays,this.clock());
    this.lastError=null;return {status:'succeeded'};
   }catch{this.lastError='Automatic backup failed; check disk space and permissions.';this.nextAttempt=this.clock()+3600000;return {status:'failed'};}
  }

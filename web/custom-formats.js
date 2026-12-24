@@ -1,4 +1,6 @@
-export async function renderCustomFormats(host, api) {
+import {confirmAction} from './form-controls.js';
+import {cardGrid, settingsCard, addCard} from './settings-cards.js';
+export async function renderCustomFormats(host, api, {confirm = confirmAction} = {}) {
   const el = (tag, text, className) => {
     const node = document.createElement(tag);
     if (text !== undefined) node.textContent = text;
@@ -8,9 +10,8 @@ export async function renderCustomFormats(host, api) {
   const data = await api('custom-formats/library');
   let revision = data.revision;
   let items = data.items.map(item => structuredClone(item));
-  const heading = el('h2', 'Custom formats');
-  const note = el('p', 'Named rules add or subtract preference points. Profile scores stay on the quality profile.', 'muted');
-  const grid = el('div', undefined, 'grid');
+  const heading = el('h2', 'Custom Formats');
+  const grid = cardGrid();
   const message = el('p');
   message.setAttribute('role', 'status');
 
@@ -23,8 +24,9 @@ export async function renderCustomFormats(host, api) {
   };
 
   const open = record => {
-    const dialog = el('dialog', undefined, 'bulk-editor');
-    const form = el('form');
+    const dialog = el('dialog', undefined, 'modal custom-format-dialog');
+    const form = el('form', undefined, 'arr-form');
+    const header = el('header', undefined, 'modal-header'), body = el('div', undefined, 'modal-body'), footer = el('footer', undefined, 'modal-footer');
     const name = el('input');
     name.value = record?.name || '';
     name.required = true;
@@ -79,14 +81,28 @@ export async function renderCustomFormats(host, api) {
     const cancel = el('button', 'Cancel');
     cancel.type = 'button';
     cancel.onclick = () => dialog.close();
-    const error = el('p');
+    const error = el('p', undefined, 'form-status');
     error.setAttribute('role', 'status');
-    const nameLabel = el('label', 'Name');
+    const nameLabel = el('label', 'Name', 'form-row');
     nameLabel.append(name);
-    const modeLabel = el('label', 'Match');
+    const modeLabel = el('label', 'Match', 'form-row');
     modeLabel.append(mode);
-    form.append(nameLabel, modeLabel, conditions, add, save, cancel, error);
-    dialog.append(el('h2', record ? 'Edit custom format' : 'Add custom format'), form);
+    header.append(el('h2', record ? 'Edit Custom Format - ' + record.name : 'Add Custom Format'));
+    body.append(nameLabel, modeLabel, el('h3', 'Conditions'), conditions, add, error);
+    if (record) {
+      const remove = el('button', 'Delete', 'danger');
+      remove.type = 'button';
+      remove.onclick = async () => {
+        if (!await confirm({title: 'Delete Custom Format', message: 'Are you sure you want to delete the custom format “' + record.name + '”?'})) return;
+        remove.disabled = true;
+        try { await persist(items.filter(candidate => candidate.id !== record.id)); dialog.close(); }
+        catch (failure) { error.textContent = failure.message; remove.disabled = false; }
+      };
+      footer.append(remove);
+    }
+    footer.append(cancel, save);
+    form.append(header, body, footer);
+    dialog.append(form);
     dialog.onclose = () => dialog.remove();
     document.body.append(dialog);
     dialog.showModal();
@@ -116,26 +132,9 @@ export async function renderCustomFormats(host, api) {
 
   const draw = () => {
     grid.replaceChildren();
-    for (const item of items) {
-      const card = el('article', undefined, 'card');
-      const edit = el('button', item.name);
-      edit.type = 'button';
-      edit.setAttribute('aria-label', 'Edit custom format ' + item.name);
-      edit.onclick = () => open(item);
-      const remove = el('button', 'Delete');
-      remove.type = 'button';
-      remove.onclick = async () => {
-        remove.disabled = true;
-        try { await persist(items.filter(candidate => candidate.id !== item.id)); }
-        catch (failure) { message.textContent = failure.message; remove.disabled = false; }
-      };
-      card.append(edit, el('p', item.conditions.length + ' condition' + (item.conditions.length === 1 ? '' : 's') + ' · ' + (item.mode === 'all' ? 'All' : 'Any')), remove);
-      grid.append(card);
-    }
+    for (const item of items) grid.append(settingsCard({name: item.name, label: 'Edit custom format ' + item.name, onOpen: () => open(item), labels: [[item.conditions.length + ' condition' + (item.conditions.length === 1 ? '' : 's'), ''], [item.mode === 'all' ? 'All' : 'Any', '']]}));
+    grid.append(addCard('Add custom format', () => open(null)));
   };
-  const add = el('button', 'Add custom format', 'primary');
-  add.type = 'button';
-  add.onclick = () => open(null);
   draw();
-  host.append(heading, note, grid, add, message);
+  host.append(heading, message, grid);
 }

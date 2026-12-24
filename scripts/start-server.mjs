@@ -168,7 +168,7 @@ const connectionCheck=new ConnectionCheck({connections});
 const telegramStore=openStore('runtime/telegram.sqlite',file=>new TelegramStore(file,{magazinesOnly:true,defaultRoot:path.join(applicationRoot,'telegram-downloads'),forbiddenRoots:[settings.downloadRoot,settings.libraryRoot,...['runtime','downloads','src','web','scripts','test','data','config','docs','licenses','schemas','assessment','output','dotnet','.git'].map(dir=>path.join(applicationRoot,dir))]}));
 const telegram=new TelegramService({store:telegramStore,bridge:new TelegramBridge(applicationRoot),onDownloaded:file=>manualImporter.queueDownloaded({...file,protocol:'telegram'})});
 manualImporter.registerSourceRoot(()=>telegramStore.settings().downloadRoot);
-const updates=await UpdateChecker.fromRoot(new URL('../',import.meta.url));
+const updates=await UpdateChecker.fromRoot(new URL('../',import.meta.url));connect.version=updates.currentVersion;
 const passwordAuth=await PasswordAuth.fromRoot(applicationRoot);
 // Refuse to go on until Windows has verified who can read the token and the session store.
 await protection;
@@ -176,6 +176,8 @@ const sessions=openStore('runtime/sessions.sqlite',file=>new SessionStore(file))
 sessions.bindToken(passwordAuth.sessionKey(token));
 const uiSettings=new UiSettings(applicationRoot),backupScheduler=new BackupScheduler({uiSettings});
 uiSettings.downloadClients=downloadClients;uiSettings.connections=connections;
+// Saved here, used at once: the log level and how long events are kept. The ports in use are this copy's own.
+uiSettings.applyLive=effective=>{systemLog.logLevel=effective.logLevel;systemLog.logRetentionDays=effective.logRetentionDays;};uiSettings.listening=[settings.port,...(settings.sslEnabled?[settings.sslPort]:[])];
 const covers=new Covers({root:applicationRoot,metadata,jobs,magazineMetadata,metadataCache,pdfinfo:settings.pdfinfo,rarInspector:settings.rarInspector});
 const tags=new TagStore(metadata);
 const plugins=await createPlugins(applicationRoot,{relay:relayDownloads,telegram});

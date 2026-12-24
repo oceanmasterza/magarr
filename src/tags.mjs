@@ -1,4 +1,5 @@
-const fail=message=>Object.assign(Error(message),{status:400,code:message});
+const codes={'Invalid tag list':'invalid_tag_list','Invalid or duplicate tag identity':'invalid_tag_id','Tag names must be 1–50 letters, numbers, spaces, hyphens or underscores':'invalid_tag_name','Tag name already exists':'duplicate_tag_name','Unknown tagged publication':'unknown_tagged_publication'};
+const fail=message=>Object.assign(Error(message),{status:400,code:codes[message]});
 export class TagStore {
  constructor(metadata){this.metadata=metadata;this.db=metadata.db;this.db.exec('CREATE TABLE IF NOT EXISTS local_tags(singleton INTEGER PRIMARY KEY CHECK(singleton=1), revision INTEGER NOT NULL, document TEXT NOT NULL)');}
  get(){const row=this.db.prepare('SELECT * FROM local_tags WHERE singleton=1').get();return row?{revision:row.revision,...JSON.parse(row.document)}:{revision:0,items:[]};}
@@ -13,7 +14,7 @@ export class TagStore {
    return {id:item.id,label,publicationIds:[...new Set(item.publicationIds)].sort()};
   });
   this.db.exec('BEGIN IMMEDIATE');try{
-   const current=this.get();if(!Number.isSafeInteger(expectedRevision)||expectedRevision!==current.revision)throw Object.assign(Error('Tags changed; reload before saving'),{status:409,code:'Tags changed; reload before saving'});
+   const current=this.get();if(!Number.isSafeInteger(expectedRevision)||expectedRevision!==current.revision)throw Object.assign(Error('Tags changed; reload before saving'),{status:409,code:'tags_changed'});
    this.db.prepare('INSERT INTO local_tags(singleton,revision,document) VALUES(1,?,?) ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision,document=excluded.document').run(current.revision+1,JSON.stringify({items:cleaned}));
    this.db.exec('COMMIT');return this.get();
   }catch(error){this.db.exec('ROLLBACK');throw error;}

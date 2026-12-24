@@ -1,6 +1,7 @@
 import {LocalCatalogueSearch} from './local-catalogue-search.mjs';
 import {SourceSearch} from './source-search.mjs';
 import {systemHealth} from './system-health.mjs';
+import {tagUsage,refuseRemovingUsedTags} from './tag-usage.mjs';
 import {profileReferences} from './profile-references.mjs';
 import {exportMagazineCalendar,calendarDays} from './calendar-export.mjs';
 import {MagazineDelete} from './magazine-delete.mjs';
@@ -139,6 +140,7 @@ export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs
   assets['/custom-formats.js']=['custom-formats.js','text/javascript'];
   assets['/metadata-settings.js']=['metadata-settings.js','text/javascript'];
   assets['/ui-settings.js']=['ui-settings.js','text/javascript'];
+  assets['/settings-errors.js']=['settings-errors.js','text/javascript'];assets['/settings-cards.js']=['settings-cards.js','text/javascript'];assets['/tag-settings.js']=['tag-settings.js','text/javascript'];assets['/general-settings.js']=['general-settings.js','text/javascript'];assets['/backups-page.js']=['backups-page.js','text/javascript'];assets['/record-names.js']=['record-names.js','text/javascript'];
   assets['/magazine-search.css']=['magazine-search.css','text/css'];
   const contentByPath=new Map(Object.entries(assets).map(([route,[name]])=>[route,readFileSync(new URL(name,webRoot))]));
   contentByPath.set('/',Buffer.from(contentByPath.get('/').toString('utf8').replace('<head>','<head><meta name="magarr-base" content="'+urlBase+'"><meta name="magarr-instance" content="'+escapeHtml(instanceName)+'">').replaceAll('href="/','href="'+urlBase+'/').replaceAll('src="/','src="'+urlBase+'/')));
@@ -149,6 +151,9 @@ export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs
   contentByPath.set('/',Buffer.from(contentByPath.get('/').toString('utf8').replace(/((?:href|src)=")([^"]*)(\/[\w-]+\.(?:js|css)")/g,(_,start,base,file)=>start+base+versionPrefix+file)));
   const assetByPath=new Map([...contentByPath].map(([route,content])=>[route,new StaticAsset(assets[route][1],content)]));
   const failures={minute:0,count:0};
+  // System → Status and the On Health Issue / On Health Restored notifications read the same report.
+  const healthReport=async()=>{const [info,roots]=await Promise.all([uiSettings.system(),rootFolders?rootFolders.status():Promise.resolve({items:[]})]);return systemHealth({damagedRecords:metadata?.damagedRecords?.().length||0,roots:roots.items,disks:info.disks,jobs:jobs?.all()||[],clients:downloadClients?.status().items||[],tasks:taskCommands?.list().items||[],profileCount:profiles?.list().length||0,minimumFreeSpaceMiB:settings?.minimumFreeSpaceMiB||0,pdfInspector:settings&&'pdfinfo' in settings?Boolean(settings.pdfinfo):undefined,failingConnections:connect?.failing?.()||[]});};
+  if(connect&&uiSettings&&!connect.health)connect.health=healthReport;
   const server=(tlsOptions?handler=>https.createServer(tlsOptions,handler):handler=>http.createServer(handler))(async(req,res)=>{
     let pathname='';
     const send=(status,value)=>sendJson(req,res,status,value,pathname);
@@ -322,7 +327,7 @@ export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs
       if(url.pathname==='/api/v1/outbound-proxy'&&outboundProxy){if(req.method==='GET')return send(200,outboundProxy.status());if(req.method==='PUT')return send(200,await outboundProxy.save(await body(req)));throw fail(405,'method_not_allowed');}
       if(url.pathname==='/api/v1/rss'&&rss){if(req.method==='GET')return send(200,rss.settings());if(req.method==='PUT')return send(200,rss.configure(await body(req)));if(req.method==='POST')return send(200,rss.request());throw fail(405,'method_not_allowed');}
       if(url.pathname==='/api/v1/connect'&&connect){if(req.method==='GET')return send(200,connect.status());if(req.method==='PUT')return send(200,await connect.save(await body(req)));throw fail(405,'method_not_allowed');}
-      if(url.pathname==='/api/v1/connect/test'&&connect&&req.method==='POST')return send(200,await connect.test((await body(req)).id));
+      if(url.pathname==='/api/v1/connect/test'&&connect&&req.method==='POST')return send(200,await connect.test(await body(req)));
       if(url.pathname==='/api/v1/ui-settings'&&uiSettings){if(req.method==='GET')return send(200,await uiSettings.get());if(req.method==='PUT')return send(200,await uiSettings.save(await body(req)));}
       if(req.method==='GET'&&url.pathname.startsWith('/api/v1/magazine-search/cover/')&&typeof addTitleSearch?.cover==='function'){const cover=await addTitleSearch.cover(url.pathname.slice(30));if(!cover)throw fail(404,'cover_unavailable');res.writeHead(200,{'Content-Type':cover.contentType,'Content-Length':cover.body.length,'Cache-Control':'private, max-age=86400','X-Content-Type-Options':'nosniff'});return res.end(cover.body);}
       if(req.method==='GET'&&url.pathname==='/api/v1/magazine-add/cover'&&magazineAdd&&covers){const urlValue=magazineAdd.coverUrl(url.searchParams.get('draftId'));if(!urlValue)throw fail(404,'cover_unavailable');const bytes=await covers.source(urlValue);if(!bytes)throw fail(404,'cover_unavailable');res.writeHead(200,{'Content-Type':bytes[0]===255?'image/jpeg':bytes.subarray(0,4).toString()==='RIFF'?'image/webp':'image/png','Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff'});return res.end(bytes);}
@@ -343,12 +348,12 @@ export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs
         throw fail(405,'method_not_allowed');
       }
       if(req.method==='GET'&&url.pathname==='/api/v1/system-status'&&uiSettings){const info=await uiSettings.system();if(rootFolders){const roots=await rootFolders.status();info.disks=info.disks.filter(d=>d.label==='Downloads').concat(roots.items.map(r=>({label:r.label,path:r.path,free:r.freeSpace,total:r.totalSpace,unavailable:!r.available})));}return send(200,info);}
-      if(req.method==='GET'&&url.pathname==='/api/v1/health'&&uiSettings){const [info,roots]=await Promise.all([uiSettings.system(),rootFolders?rootFolders.status():Promise.resolve({items:[]})]);return send(200,systemHealth({damagedRecords:metadata?.damagedRecords?.().length||0,roots:roots.items,disks:info.disks,jobs:jobs?.all()||[],clients:downloadClients?.status().items||[],tasks:taskCommands?.list().items||[],profileCount:profiles?.list().length||0,minimumFreeSpaceMiB:settings?.minimumFreeSpaceMiB||0,pdfInspector:settings&&'pdfinfo' in settings?Boolean(settings.pdfinfo):undefined}));}
+      if(req.method==='GET'&&url.pathname==='/api/v1/health'&&uiSettings)return send(200,await healthReport());
       if(url.pathname==='/api/v1/updates'&&updates){if(req.method==='GET')return send(200,updates.status());if(req.method==='POST')return send(200,await updates.check());throw fail(405,'method_not_allowed');}
       if(url.pathname==='/api/v1/backups'&&uiSettings){if(req.method==='GET')return send(200,await uiSettings.backups());if(req.method==='POST')return send(200,await uiSettings.backup());throw fail(405,'method_not_allowed');}
       if(url.pathname==='/api/v1/backups/secure'&&uiSettings&&req.method==='POST')return send(200,await uiSettings.secureBackup((await body(req)).password));
       if(url.pathname==='/api/v1/backups/restore-apply'&&uiSettings&&req.method==='POST')return send(200,await uiSettings.queueRestore(await body(req)));
-      if(url.pathname==='/api/v1/backups/restore-stage'&&uiSettings&&req.method==='POST')return send(200,await uiSettings.stageSecureRestore(await body(req,128*1024*1024)));
+      if(url.pathname==='/api/v1/backups/restore-stage'&&uiSettings&&req.method==='POST'){const input=await body(req,128*1024*1024);return send(200,typeof input.name==='string'?await uiSettings.stageSnapshotRestore(input.name):await uiSettings.stageSecureRestore(input));}
       const namedBackup=uiSettings&&/^\/api\/v1\/backups\/([^/]{1,120})$/.exec(url.pathname);
       if(namedBackup&&(req.method==='DELETE'||req.method==='GET'&&namedBackup[1].startsWith('backup-'))){
         let name;try{name=decodeURIComponent(namedBackup[1]);}catch{throw fail(400,'invalid_backup_name');}
@@ -388,7 +393,8 @@ export function createApi({metadataServer,plugins,coverRecognition,metadata,jobs
       if(url.pathname==='/api/v1/root-folders'&&rootFolders){if(req.method==='GET')return send(200,await rootFolders.status());if(req.method==='PUT')return send(200,await rootFolders.save(await body(req)));throw fail(405,'method_not_allowed');}
       if(url.pathname==='/api/v1/root-folders/assign'&&req.method==='POST'&&rootFolders)return send(200,await rootFolders.assign(await body(req)));
       if(req.method==='POST'&&url.pathname==='/api/v1/publications')return send(201,addPublication(metadata,await body(req)));
-      if(url.pathname==='/api/v1/tags'&&tags){if(req.method==='GET')return send(200,tags.get());if(req.method==='PUT')return send(200,tags.save(await body(req)));throw fail(405,'method_not_allowed');}
+      if(req.method==='GET'&&url.pathname==='/api/v1/tags/usage'&&tags)return send(200,{items:tagUsage(tags,{delayProfiles,connect,downloadClients,sourcePolicy})});
+      if(url.pathname==='/api/v1/tags'&&tags){if(req.method==='GET')return send(200,tags.get());if(req.method==='PUT'){const input=await body(req);refuseRemovingUsedTags(tags,{delayProfiles,connect,downloadClients,sourcePolicy},input);return send(200,tags.save(input));}throw fail(405,'method_not_allowed');}
       if(url.pathname==='/api/v1/blocklist'&&search?.blocklist){
         if(req.method==='GET')return send(200,{items:search.blocklist.list()});
         if(req.method==='POST'){const input=await body(req),candidate=search.results.get(input.resultId);if(!candidate||candidate.expiresAt<=search.clock())throw fail(400,'search_result_expired');return send(200,search.blocklist.add(candidate.release,candidate.protocol,input.note));}

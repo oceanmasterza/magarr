@@ -7,7 +7,7 @@ export async function renderQualityDefinitions(host, api) {
   };
   const data = await api('qualitydefinition');
   const panel = el('article', undefined, 'card');
-  panel.append(el('h2', 'Quality definitions'), el('p', 'Quality names and size limits. Profile minimum and maximum still decide whether a release can be grabbed.', 'muted'));
+  panel.append(el('h2', 'Quality Definitions'));
   const form = el('form');
   const table = el('table', undefined, 'arr-table');
   const head = el('tr');

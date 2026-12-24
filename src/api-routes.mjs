@@ -53,6 +53,7 @@ const table=[
  ['GET','/api/v1/calendar.ics'],
  ['GET','/api/v1/metadata-coverage'],
  ['GET PUT','/api/v1/tags'],
+ ['GET','/api/v1/tags/usage'],
  ['POST','/api/v1/catalogue-export'],
  ['POST','/api/v1/catalogue-import'],
  ['GET','/api/v1/catalogue/search'],

@@ -39,7 +39,7 @@ export async function createSecureBackup(runtime,staging,passwordValue){
  }finally{await cleanup(staging);}
 }
 export async function restoreSecureBackup(envelope,passwordValue,staging,destination){
- password(passwordValue);if(!envelope||envelope.schemaVersion!==1||envelope.type!=='magarr-encrypted-backup'||envelope.algorithm!=='scrypt-32768-aes-256-gcm'||typeof envelope.data!=='string'||envelope.data.length>maximum*2)throw Error('Invalid encrypted backup');
+ password(passwordValue);if(envelope?.type==='magarr-encrypted-backup'&&Number.isSafeInteger(envelope.schemaVersion)&&envelope.schemaVersion>1)throw Error('Backup made by a newer version');if(!envelope||envelope.schemaVersion!==1||envelope.type!=='magarr-encrypted-backup'||envelope.algorithm!=='scrypt-32768-aes-256-gcm'||typeof envelope.data!=='string'||envelope.data.length>maximum*2)throw Error('Invalid encrypted backup');
  const decode=(value,length)=>{if(typeof value!=='string')throw Error('Invalid backup encoding');const bytes=Buffer.from(value,'base64');if(bytes.toString('base64')!==value||length&&bytes.length!==length)throw Error('Invalid backup encoding');return bytes;};
  const salt=decode(envelope.salt,16),iv=decode(envelope.iv,12),tag=decode(envelope.tag,16),encrypted=decode(envelope.data),key=await derive(passwordValue,salt,32,{N:32768,r:8,p:1,maxmem:64*1024*1024});let bundle;
  try{const decipher=createDecipheriv('aes-256-gcm',key,iv);decipher.setAAD(Buffer.from('Magarr secure backup v1'));decipher.setAuthTag(tag);const plain=Buffer.concat([decipher.update(encrypted),decipher.final()]);try{bundle=JSON.parse(plain.toString('utf8'));}finally{plain.fill(0);}}catch{throw Error('Backup password or authentication failed');}finally{key.fill(0);}

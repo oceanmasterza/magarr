@@ -1,5 +1,5 @@
 const levels={debug:10,info:20,warn:30,error:40};
-export function loggingSettings(input={}){const logLevel=input.logLevel??'info',logRetentionDays=input.logRetentionDays??7;if(!Object.hasOwn(levels,logLevel)||!Number.isInteger(logRetentionDays)||logRetentionDays<1||logRetentionDays>90)throw Error('Invalid logging settings');return {logLevel,logRetentionDays};}
+export function loggingSettings(input={}){const logLevel=input.logLevel??'info',logRetentionDays=input.logRetentionDays??7;if(typeof logLevel!=='string'||!Object.hasOwn(levels,logLevel))throw Error('Invalid log level');if(!Number.isInteger(logRetentionDays)||logRetentionDays<1||logRetentionDays>90)throw Error('Invalid log retention');return {logLevel,logRetentionDays};}
 export class SystemLog{
  constructor(db,settings={},clock=Date.now){Object.assign(this,{db,clock,...loggingSettings(settings)});this.window=0;this.count=0;db.exec('CREATE TABLE IF NOT EXISTS system_logs(id INTEGER PRIMARY KEY AUTOINCREMENT,at INTEGER NOT NULL,level TEXT NOT NULL,event TEXT NOT NULL,status INTEGER,operation TEXT)');this.prune();}
  prune(){this.db.prepare('DELETE FROM system_logs WHERE at<? OR id<=(SELECT id FROM system_logs ORDER BY id DESC LIMIT 1 OFFSET 10000)').run(this.clock()-this.logRetentionDays*86400000);}

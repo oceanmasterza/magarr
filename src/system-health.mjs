@@ -1,5 +1,5 @@
 // Read-only health checks. Connectivity is explicitly excluded unless tested on demand.
-export function systemHealth({roots=[],disks=[],jobs=[],clients=[],tasks=[],profileCount=0,damagedRecords=0,minimumFreeSpaceMiB=0,pdfInspector,checkedAt=new Date().toISOString()}={}){
+export function systemHealth({roots=[],disks=[],jobs=[],clients=[],tasks=[],profileCount=0,damagedRecords=0,minimumFreeSpaceMiB=0,pdfInspector,failingConnections=[],checkedAt=new Date().toISOString()}={}){
  const items=[],add=(id,severity,message,target,wiki)=>items.push({id,severity,message,target,wikiUrl:'https://magarr.media/wiki/health-checks.html#'+wiki});
  for(const root of roots){if(!root.available)add('root:'+root.id,'error',root.label+' is unavailable.','#settings/media','root-folder-unavailable');else if(Number.isFinite(root.freeSpace)&&root.freeSpace<minimumFreeSpaceMiB*1048576)add('space:'+root.id,'warning',root.label+' is below the configured free-space reserve.','#settings/media','free-space');}
  for(const disk of disks.filter(d=>d.label==='Downloads')){if(disk.unavailable)add('download-path','error','The download folder is unavailable.','#settings/media','download-folder-unavailable');else if(Number.isFinite(disk.free)&&disk.free<minimumFreeSpaceMiB*1048576)add('download-space','warning','The download folder is below the configured free-space reserve.','#settings/media','free-space');}
@@ -9,6 +9,7 @@ export function systemHealth({roots=[],disks=[],jobs=[],clients=[],tasks=[],prof
  if(!profileCount)add('profiles','error','No quality profiles are configured.','#settings/profiles','no-quality-profiles');
  // Only a definite false is reported: callers that do not know leave it undefined.
  if(pdfInspector===false)add('pdf-inspector','error','The PDF inspector (Poppler pdfinfo) is not set up, so PDF issues cannot be checked or imported. Run Magarr setup again, or enter the PDF inspector path under Settings → General.','#settings/general','pdf-inspector');
+ if(failingConnections.length)add('connections','warning','Notifications unavailable due to failures: '+failingConnections.map(item=>item.name).join(', '),'#settings/connect','notifications-failing');
  for(const task of tasks.filter(t=>t.enabled&&['failed','interrupted'].includes(t.state)))add('task:'+task.id,'warning',task.name+' '+(task.state==='failed'?'failed on its last run.':'was interrupted during its last run.'),'#tasks','task-failed');
  return {checkedAt,status:items.some(i=>i.severity==='error')?'error':items.length?'warning':'healthy',items,scope:'Folders, free space, downloads, profiles and tasks. Indexers and download clients are tested on their own settings pages.'};
 }

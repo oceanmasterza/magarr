@@ -41,3 +41,30 @@ test('local onboarding and protected-file recovery API require exact origin and 
   const complete=await post('auth/recovery/complete',reset,{Origin:base});assert.equal(complete.status,200);const fresh=complete.headers.get('set-cookie').split(';')[0];assert.equal((await fetch(base+'/api/v1/status',{headers:{Cookie:cookie}})).status,401);assert.equal((await fetch(base+'/api/v1/status',{headers:{Cookie:fresh}})).status,200);assert.equal((await post('auth/recovery/complete',reset,{Origin:base})).status,401);assert.equal(recoveryFile.active,false);
  }finally{await new Promise(r=>server.close(r));sessions.close();}
 });
+
+test('each rejected account field has its own reason and nothing is saved',async()=>{
+ let saved=0;const auth=new PasswordAuth({save:async()=>{saved++;}});
+ const refusal=async(run,code)=>assert.rejects(run,error=>{assert.equal(error.status,400);assert.equal(error.code,code);return true;});
+ await refusal(()=>auth.setup({username:'reader',password:'short',passwordConfirmation:'short'}),'password_too_short');
+ await refusal(()=>auth.setup({username:'reader',password:'x'.repeat(11),passwordConfirmation:'x'.repeat(11)}),'password_too_short');
+ await refusal(()=>auth.setup({username:'reader',password:'x'.repeat(1025),passwordConfirmation:'x'.repeat(1025)}),'password_too_long');
+ await refusal(()=>auth.setup({username:'reader',password:'long-enough-password',passwordConfirmation:'another-password'}),'password_confirmation_mismatch');
+ await refusal(()=>auth.setup({username:'reader',password:'long-enough-password'}),'password_confirmation_mismatch');
+ await refusal(()=>auth.setup({username:'   ',password:'long-enough-password',passwordConfirmation:'long-enough-password'}),'username_required');
+ await refusal(()=>auth.setup({username:'a'.repeat(101),password:'long-enough-password',passwordConfirmation:'long-enough-password'}),'invalid_username');
+ await refusal(()=>auth.setup({username:'line\nbreak',password:'long-enough-password',passwordConfirmation:'long-enough-password'}),'invalid_username');
+ await refusal(()=>auth.setup({username:'reader',password:'',passwordConfirmation:''}),'password_required');
+ await refusal(()=>auth.setup({username:'reader',password:12345678901234,passwordConfirmation:12345678901234}),'password_required');
+ await refusal(()=>auth.setup({username:{$ne:''},password:'long-enough-password',passwordConfirmation:'long-enough-password'}),'username_required');
+ await refusal(()=>auth.setup({username:'reader',password:'long-enough-password',passwordConfirmation:'long-enough-password',admin:true}),'invalid_login_settings');
+ await refusal(()=>auth.setup(null),'invalid_login_settings');
+ assert.equal(saved,0);assert.equal(auth.settings().enabled,false);
+ await auth.setup({username:"reader'; DROP TABLE users;--",password:'x'.repeat(12),passwordConfirmation:'x'.repeat(12)});
+ assert.equal(saved,1);assert.equal(auth.settings().username,"reader'; DROP TABLE users;--");
+ await refusal(()=>auth.change({username:'reader',currentPassword:'',password:'',passwordConfirmation:''},'a'),'current_password_required');
+ await refusal(()=>auth.change({username:'reader',currentPassword:'x'.repeat(12),password:'short',passwordConfirmation:'short'},'a'),'password_too_short');
+ await refusal(()=>auth.change({username:'',currentPassword:'x'.repeat(12),password:'',passwordConfirmation:''},'a'),'username_required');
+ await refusal(()=>auth.completeRecovery({token:'',username:'reader',password:'long-enough-password',passwordConfirmation:'long-enough-password'},'a'),'recovery_token_required');
+ await refusal(()=>auth.completeRecovery({token:'t',username:'reader',password:'short',passwordConfirmation:'short'},'a'),'password_too_short');
+ assert.equal(saved,1);
+});

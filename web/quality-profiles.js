@@ -1,4 +1,6 @@
 import {qualityOrderControls} from './quality-order.js';
+import {confirmAction} from './form-controls.js';
+import {cardGrid, settingsCard, addCard} from './settings-cards.js';
 
 const el = (tag, text, className) => {
   const node = document.createElement(tag);
@@ -14,8 +16,7 @@ function newProfileId() {
 
 export function profileEditor(record, api, {onSaved} = {}) {
   const profile = record.document;
-  const node = el('article', undefined, 'card');
-  node.append(el('h2', profile.name), el('p', 'Preferences rank release claims. Upgrade scores use release claims.', 'muted'));
+  const node = el('div', undefined, 'profile-editor');
   const form = el('form');
   const inputs = {};
   if (record.revision > 0) {
@@ -26,7 +27,9 @@ export function profileEditor(record, api, {onSaved} = {}) {
     if (profile.id !== 'magazine-pdf') {
       const remove = el('button', 'Delete');
       remove.type = 'button';
+      remove.className = 'danger';
       remove.onclick = async () => {
+        if (!await confirmAction({title: 'Delete Quality Profile', message: 'Are you sure you want to delete the quality profile “' + profile.name + '”?'})) return;
         remove.disabled = true;
         try {
           await api('profiles/' + encodeURIComponent(profile.id), {method: 'DELETE', body: JSON.stringify({expectedRevision: record.revision})});
@@ -117,11 +120,15 @@ export function profileEditor(record, api, {onSaved} = {}) {
 }
 
 export function openProfileDialog(api, record, onSaved) {
-  const dialog = el('dialog', undefined, 'bulk-editor');
+  const dialog = el('dialog', undefined, 'modal bulk-editor quality-profile-dialog');
+  const header = el('header', undefined, 'modal-header'), body = el('div', undefined, 'modal-body'), footer = el('footer', undefined, 'modal-footer');
   const close = el('button', 'Close');
   close.type = 'button';
   close.onclick = () => dialog.close();
-  dialog.append(el('h2', record.revision ? 'Edit quality profile' : 'Add quality profile'), profileEditor(record, api, {onSaved}), close);
+  header.append(el('h2', record.revision ? 'Edit Quality Profile - ' + record.document.name : 'Add Quality Profile'));
+  body.append(profileEditor(record, api, {onSaved}));
+  footer.append(close);
+  dialog.append(header, body, footer);
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
   dialog.showModal();
@@ -130,30 +137,24 @@ export function openProfileDialog(api, record, onSaved) {
 
 export async function renderQualityProfiles(host, api, {onChanged} = {}) {
   const data = await api('profiles');
-  const heading = el('h2', 'Quality profiles');
-  const note = el('p', 'Profiles decide which document qualities are allowed and when an upgrade is worth grabbing.', 'muted');
-  const grid = el('div', undefined, 'grid');
+  const heading = el('h2', 'Quality Profiles');
+  const grid = cardGrid();
   const items = [...data.items].sort((left, right) => left.document.name.localeCompare(right.document.name));
   for (const record of items) {
     const profile = record.document;
-    const card = el('article', undefined, 'card');
-    const open = el('button', profile.name);
-    open.type = 'button';
-    open.setAttribute('aria-label', 'Edit quality profile ' + profile.name);
-    open.onclick = () => openProfileDialog(api, record, onChanged);
-    const status = el('p', (profile.allowUpgrades ? 'Upgrades on' : 'Upgrades off') + ' · Cutoff ' + (profile.formatCutoff ? profile.formatCutoff.toUpperCase() : 'score ' + profile.upgradeCutoff));
-    const chips = el('p', profile.formats.map(format => format.toUpperCase()).join(' · '));
-    const clone = el('button', 'Clone profile');
+    // As on Sonarr's card: the allowed qualities as labels, the cutoff marked.
+    const cutoff = profile.formatCutoff;
+    const card = settingsCard({name: profile.name, label: 'Edit quality profile ' + profile.name, onOpen: () => openProfileDialog(api, record, onChanged), labels: [...profile.formats.map(format => [format.toUpperCase(), format === cutoff ? 'good' : '']), [profile.allowUpgrades ? (cutoff ? 'Upgrade until ' + cutoff.toUpperCase() : 'Upgrade until score ' + profile.upgradeCutoff) : 'Upgrades not allowed', '']]});
+    const clone = el('button', 'Clone', 'small');
     clone.type = 'button';
+    clone.title = 'Add a copy of ' + profile.name;
     clone.onclick = event => {
       event.stopPropagation();
       openProfileDialog(api, {revision: 0, document: {...structuredClone(profile), id: newProfileId(), name: profile.name + ' copy'}}, onChanged);
     };
-    card.append(open, status, chips, clone);
+    card.append(clone);
     grid.append(card);
   }
-  const add = el('button', 'Add quality profile', 'primary');
-  add.type = 'button';
-  add.onclick = () => openProfileDialog(api, {revision: 0, document: {schemaVersion: 1, id: newProfileId(), name: 'New profile', formats: ['pdf'], minBytes: 1048576, maxBytes: 268435456, preferredTerms: [], rejectedTerms: [], minimumScore: 0, upgradeCutoff: 0, allowUpgrades: true}}, onChanged);
-  host.append(heading, note, grid, add);
+  grid.append(addCard('Add quality profile', () => openProfileDialog(api, {revision: 0, document: {schemaVersion: 1, id: newProfileId(), name: 'New profile', formats: ['pdf'], minBytes: 1048576, maxBytes: 268435456, preferredTerms: [], rejectedTerms: [], minimumScore: 0, upgradeCutoff: 0, allowUpgrades: true}}, onChanged)));
+  host.append(heading, grid);
 }

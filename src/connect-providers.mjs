@@ -27,14 +27,14 @@ export function validateConnectProvider(hook){
  return provider;
 }
 export function connectRequest(hook,payload){
- const provider=validateConnectProvider(hook),headers={'Content-Type':'application/json','X-Magarr-Event':payload.event,'Idempotency-Key':payload.id},title='Magarr: '+String(payload.event).slice(0,60),message=String(payload.title||'Connection test').slice(0,1500);let url=new URL(hook.url),body=payload;
+ const provider=validateConnectProvider(hook),headers={'Content-Type':'application/json','X-Magarr-Event':payload.event,'Idempotency-Key':payload.id},title='Magarr: '+String(payload.heading||payload.event).slice(0,60),message=String(payload.title||'Connection test').slice(0,1500);let url=new URL(hook.url),body=payload;
  if(provider==='discord')body={content:title+'\n'+message,allowed_mentions:{parse:[]}};
  if(provider==='gotify'){url.pathname=url.pathname.replace(/\/$/,'')+'/message';headers['X-Gotify-Key']=hook.token;body={title,message,priority:5};}
  if(provider==='ntfy'){url.pathname=url.pathname.replace(/\/$/,'')+'/';if(hook.token)headers.Authorization='Bearer '+hook.token;body={topic:hook.topic,title,message};}
  if(provider==='telegram'){
   const escape=value=>String(value).replace(/[&<>"]/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[char]));
   const instance=typeof hook.instanceName==='string'&&hook.instanceName.trim()?hook.instanceName.trim().slice(0,60):'Magarr';
-  const eventTitle=payload.event==='test'?'Test Notification':String(payload.event).slice(0,60);
+  const eventTitle=payload.event==='test'?'Test Notification':String(payload.heading||payload.event).slice(0,60);
   let heading=(hook.includeAppName?'Magarr - ':'')+eventTitle;
   if(hook.includeInstanceName)heading+=' - '+instance;
   let text='<b>'+escape(heading)+'</b>\n'+escape(payload.event==='test'?'This is a test message from Magarr':message);
@@ -55,5 +55,5 @@ export async function pinnedPrivateNotificationRequest(value,{headers,signal,req
 export async function sendConnectRequest(request,{transport=request.allowPrivateNetwork?pinnedPrivateNotificationRequest:pinnedRequest,requestFn=https.request}={}){
  if(Buffer.byteLength(request.body)>16384)throw Error('notification_payload_too_large');
  const response=await transport(request.url,{headers:{...request.headers,'Content-Length':String(Buffer.byteLength(request.body))},signal:AbortSignal.timeout(15000),redirects:4,requestFn:(url,options,callback)=>{const outgoing=requestFn(url,{...options,method:'POST'},callback);outgoing.end(request.body);return outgoing;}});
- response.destroy();if(response.statusCode<200||response.statusCode>=300)throw Error('notification_delivery_failed');
+ response.destroy();if(response.statusCode<200||response.statusCode>=300)throw Object.assign(Error('notification_delivery_failed'),{statusCode:response.statusCode});
 }

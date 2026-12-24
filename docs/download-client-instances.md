@@ -2,9 +2,9 @@
 
 Magarr supports additional qBittorrent, Transmission, Deluge, rTorrent, Aria2, Flood, SABnzbd, NZBGet, Usenet Blackhole, Synology Download Station, and NZBVortex instances under Settings → Download Clients. Each has an enabled flag, priority and optional publication tags. The lowest priority number wins; client ID breaks ties. A tagged client matches any assigned publication tag. An untagged client serves all publications. qBittorrent, Transmission, Deluge, rTorrent, Aria2, and Flood all handle torrent grabs, so the untagged torrent client with the lowest priority number receives new torrent downloads.
 
-The selected client is saved on the acquisition before submission. Subsequent reconciliation, progress and imports use that exact client; submission errors do not silently switch clients. Existing records without a saved client ID resolve to the legacy client for their protocol.
+The selected client is saved on the acquisition before submission. Subsequent reconciliation, progress and imports use that exact client; submission errors do not silently switch clients. A download grabbed before clients were listed on this page belongs to the client that was taken over from the old connection settings.
 
-Credentials are write-only in the web UI. Blank values preserve saved credentials; explicit clear controls remove them. Tests query the saved server version and do not submit a download. Legacy endpoint and credential edits remain in the existing connection settings. Changes saved there in the web UI apply immediately, with no restart. A job stays bound to its client: the address of a client cannot be changed while a job is bound to it, and saving never resubmits a job or removes anything from a client. A hand edit of `runtime/connections.json` still needs a restart.
+Credentials are write-only in the web UI. Blank values preserve saved credentials; explicit clear controls remove them. **Test** checks the values as they are typed, saved or not, and does not submit a download. It answers within 20 seconds. A job stays bound to its client: the address of a client cannot be changed while a job is bound to it, and saving never resubmits a job or removes anything from a client.
 
 A failed connection test gives a reason:
 
@@ -14,9 +14,24 @@ A failed connection test gives a reason:
 | The secure connection was refused. | Check the certificate, or use `http://` if the client has no HTTPS. |
 | The client refused the username, password or API key. | Enter the credentials again. |
 | Nothing answered at that address. | Check the URL base. |
+| The address sends Magarr on to another address. | Enter the address the client answers on, with `https://` if it uses HTTPS. |
 | The client version is too old. | Update the client. |
 | A required client plugin is not enabled. | Enable it in the client; for Deluge this is the Label plugin. |
 | The client gave an answer Magarr did not expect. | Check that the address belongs to this client type. |
+
+## Adding a client
+
+The **+** card opens the kinds of client in two groups, Usenet and Torrents. Choosing one opens its window with **Test**, **Cancel** and **Save**; a saved client also has **Delete**. The card of a client shows its name, whether it is enabled, its kind and its priority. **Test All Clients** in the toolbar tests every enabled client in turn.
+
+An indexer can name the download client that receives its releases (Settings → Indexers, **Download Client**). While that client is enabled it is used in place of the priority order.
+
+## Clients from an older build
+
+Older builds had one fixed qBittorrent form and one fixed SABnzbd form. At the first start of this build each saved connection becomes an ordinary client on this page, with its address, credentials, save path, seed goal and remote path mappings, and its downloads stay with it. The entries are then taken out of `runtime/connections.json`; a copy of the file as it was is kept beside it as `connections.json.backup-<time>`. A client taken over this way that you delete does not come back.
+
+## When a client does not answer
+
+Magarr asks a client that does not answer again after 30 seconds, then 1, 2 and 5 minutes, and every 5 minutes after that. Its downloads stay in the queue as **The download client is not answering** and continue by themselves when it answers; nothing has to be retried by hand. One client that is down is asked once per pass and does not hold up the others. After two failures in a row System → Status shows **Download client <name> is unavailable** with the reason, as a warning, or as an error when every enabled client is down. The line goes away with the next answer.
 
 Clients referenced by retained torrents cannot be removed or pointed at another endpoint. Active and uncertain Usenet jobs also protect their client. Disabling a client excludes new selection while allowing existing jobs to reconcile. Neither registry changes nor client tests remove torrents or original files.
 
@@ -74,3 +89,27 @@ Import specifics per client:
 For every client the finished files must be inside the download folder Magarr is configured to read, otherwise the import stops with `storage-outside-download-root`.
 
 Queue and history are read before a file is imported. A completed par and unpack can be copied into the library. A failed par, unpack, NZBVortex check, or Download Station error blocklists that release by title and size. When Failed Download Handling is enabled, Magarr queues another search for that monitored issue, up to the configured replacement limit. The failed download, its archives, and the original NZB stay where they are. A watch folder has no failure report from the desktop client, so that blocklist and replacement run only after SABnzbd, NZBGet, Download Station, or NZBVortex records a failed history item.
+
+## Indexers
+
+Settings → Indexers lists every indexer as a card. The **+** card adds a Newznab indexer (Usenet), a Torznab indexer (torrents) or the connection to Prowlarr. Each indexer that Prowlarr manages is a card as well.
+
+A Newznab or Torznab indexer has: Name, Enable RSS, Enable Automatic Search, Enable Interactive Search, URL, API Path, API Key, Categories, Minimum Seeders (Torznab only), Indexer Priority (1 to 50, default 25), Download Client and Tags. An indexer of Prowlarr has the same switches, categories, minimum seeders, priority and tags; its address and key are kept in Prowlarr. **Test** reads the capabilities of the indexer and searches for one release, which proves the API key. **Test All Indexers** tests each in turn.
+
+| Message | What to do |
+| --- | --- |
+| Magarr could not reach it. | Check the address, and that the indexer is running. |
+| The secure connection was refused. | Check the certificate, or use `http://` if it has no HTTPS. |
+| The API key was refused. | Enter the API key again. |
+| Nothing answered at that address. | Check the URL and the API path. |
+| The address sends Magarr on to another address. | Enter the address the indexer answers on. |
+| The request limit of the account is used up. | Try again later. |
+| The answer was not that of an indexer. | Check the URL and the API path. |
+
+**Options** apply to every indexer: Minimum Age and Retention (Usenet only), Maximum Size in MB (0 is no limit, both protocols) and the RSS Sync Interval in minutes (0 turns the RSS sync off). They apply when saved.
+
+An indexer that fails is not searched again for 1 minute, then 5, 15, 30 and 60 minutes, and is searched again as soon as that time has passed. The other indexers are searched meanwhile. After two failures in a row System → Status shows **Indexer <name> is unavailable** with the reason until it answers.
+
+The Newznab connection of an older build becomes an indexer named Newznab at the first start, in the same way as the download clients above.
+
+Not available: a seed ratio or seed time per indexer. The seed goal is set on the download client.

@@ -32,13 +32,14 @@ export function createTorrentRouter({registry,jobs}){
 export async function readSabSnapshots({registry,jobs}){
  if(!Array.isArray(jobs)||jobs.length>1000||jobs.some(job=>job?.protocol!=='usenet'))throw fail('invalid_sab_jobs');
  const grouped=new Map();for(const job of jobs){const key=job.downloadClientId||'legacy-sabnzbd';if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(job);}
- const result=[];for(const [downloadClientId,members]of grouped){try{
+ // Every client is asked at the same time: one that does not answer must not hold up the others.
+ const result=[];await Promise.all([...grouped].map(async([downloadClientId,members])=>{try{
   const client=registry.forJob(members[0]);
   // Check every member's binding even if a caller supplied a malformed group.
   for(const job of members)if(registry.entryForJob(job).id!==downloadClientId)throw fail('invalid_sab_binding');
   const [queue,history]=await Promise.all([client.queue(),client.history()]);if(!Array.isArray(queue?.slots)||!Array.isArray(history?.slots)||queue.slots.length>1000||history.slots.length>1000)throw fail('invalid_sab_response');
   result.push({downloadClientId,jobs:members,queue:{slots:queue.slots.map(row=>({...row,downloadClientId}))},history:{slots:history.slots.map(row=>({...row,downloadClientId}))},error:null});
- }catch{result.push({downloadClientId,jobs:members,queue:null,history:null,error:'sab-unavailable'});}}
+ }catch{result.push({downloadClientId,jobs:members,queue:null,history:null,error:'sab-unavailable'});}}));
  return result;
 }
 

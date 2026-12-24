@@ -96,7 +96,7 @@ export function telegramSettingsProblem({downloadRoot,pollMinutes,maxFileMiB}){
 export function renderTelegramDisabled(root,openPlugins){
  const box=fieldSet('Telegram downloads are switched off');
  box.append(
-  element('p','Telegram downloads let Magarr list the PDF, EPUB and CBZ files posted in magazine channels you choose, match them to the magazines in your library, and download the issues you pick with your own Telegram account. A finished file waits in Activity → Queue for your review before anything is copied into the library.'),
+  element('p','Lists the PDF, EPUB and CBZ files posted in the channels you add and downloads the ones you queue.'),
   element('p','It is an optional plugin and is off until you enable it.','help-text'),
   actions(button('Open Settings → Plugins',openPlugins,'primary')));
  const page=element('section',undefined,'tg-page');page.append(box.form);root.append(page);
@@ -133,7 +133,7 @@ export async function renderTelegram(root,token,onUnauthorized=()=>{}){
   const guide=button('Guide',()=>window.open('https://magarr.media/wiki/telegram.html','_blank','noopener'));guide.title='Open the Telegram guide on magarr.media in a new tab';
   toolbarNodes=[...(shellBar?[]:[refresh]),addChannel,matches,session,guide];for(const node of toolbarNodes)node.classList.add('page-toolbar-button');
   toolbar.append(...toolbarNodes);if(!shellBar)panel.append(toolbar);
-  panel.append(element('p','Telegram downloads list the PDF, EPUB and CBZ files posted in magazine channels you choose and download the ones you pick. Nothing is downloaded until you queue it or switch on automatic downloads, and a finished file waits in the queue for your review.','tg-intro'),notice);
+  panel.append(element('p','Lists the PDF, EPUB and CBZ files posted in the channels you add and downloads the ones you queue.','tg-intro'),notice);
 
   // Setup: only the step that is needed now.
   const step=telegramSetupStep(status);let phoneControls=[];
@@ -282,7 +282,7 @@ export async function renderTelegram(root,token,onUnauthorized=()=>{}){
 
   // Channels: add form and table.
   const channelPanel=element('div',undefined,'tg-section');
-  const addBox=fieldSet('Add a magazine channel','Add only broadcast channels you have checked for magazines. Adding a channel downloads nothing: Magarr records where the channel is now and waits for you to index or queue files. It never joins channels, sends messages or reads your chats.');
+  const addBox=fieldSet('Add a magazine channel','Adding a channel downloads nothing. Magarr never joins channels, sends messages or reads your chats.');
   const channelInput=field('Channel','','text','Its @username, its https://t.me/… link or its numeric ID.'),approve=checkbox('This channel carries magazines',false,'Required: Magarr only lists channels you have confirmed.');
   channelInput.input.placeholder='@examplemagazines';
   const add=button('Add channel',()=>{
@@ -318,7 +318,7 @@ export async function renderTelegram(root,token,onUnauthorized=()=>{}){
   // Downloads: one row per job, like the queue.
   const jobsPanel=element('div',undefined,'tg-section'),jobsNote=element('p',undefined,'alert warning'),jobRows=element('div');
   const openSettings=button('Open Settings',()=>openTab('Settings'));
-  jobsPanel.append(jobsNote,jobRows,element('p','The latest 1,000 downloads are shown. Pausing or cancelling keeps finished files and partial downloads; Resume continues from the partial.','help-text'));
+  jobsPanel.append(jobsNote,jobRows,element('p','The latest 1,000 downloads are shown.','help-text'));
   let jobsDrawn='',progressCells=new Map();jobsVisible=()=>!jobsPanel.hidden;
   const showProgress=(cell,job)=>{const bar=element('progress'),percent=telegramJobPercent(job);bar.max=100;bar.value=percent;bar.setAttribute('aria-label','Download progress');cell.replaceChildren(bar,element('span',percent+'% · '+mib(Math.min(Number(job.size)||0,Number(job.bytes)||0))+' of '+mib(job.size)));};
   refreshJobs=async()=>{
@@ -381,7 +381,7 @@ export async function renderTelegram(root,token,onUnauthorized=()=>{}){
   }),'primary');
   settings.append(enabled.wrap,downloadRoot.wrap,interval.wrap,maximum.wrap,element('p','Magarr keeps downloading while its browser tab is closed, for as long as Magarr itself is running.','help-text'),actions(saveSettings));
   const account=fieldSet('Account'),accountText=element('p',step==='ready'?'Signed in to Telegram with API ID '+status.apiId+'. The session is saved on this PC.':status.configured?'API ID '+status.apiId+' is saved. Sign-in is not finished: see the setup steps at the top of this page.':'No Telegram account is set up yet: see the setup steps at the top of this page.');
-  account.append(accountText,element('p','The API hash, codes and passwords are never shown. One account is supported; switching accounts is not available in this beta.','help-text'));
+  account.append(accountText,element('p','One account is supported.','help-text'));
   settingsPanel.append(settings.form,account.form);
 
   const sections={Search:searchPanel,Channels:channelPanel,Downloads:jobsPanel,'Search groups':groupPanel,Settings:settingsPanel};

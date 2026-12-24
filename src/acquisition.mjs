@@ -52,7 +52,7 @@ export class AcquisitionService {
       if(inspectionOnly)job.inspectionOnly=true;
       if(plan.upgrade)job.upgrade=plan.upgrade;
       if(candidate.review)job.review=candidate.review;
-      if(this.downloadClients)Object.assign(job,this.downloadClients.pin(job,{tags:this.publicationTags(job.issueId)}));
+      if(this.downloadClients)Object.assign(job,this.downloadClients.pin(job,{tags:this.publicationTags(job.issueId),clientId:this.search.indexerSettings?.downloadClientId?.('prowlarr-'+candidate.release.indexerId)}));
       this.jobs.save(job,inspectionOnly?'Explicit inspection-only download; no catalogue identity or automatic import authorized':candidate.review?'Explicit user release mapping recorded; release prepared':'Reviewed release prepared');
       job.state='submitting';this.jobs.save(job,'Submission intent persisted before client call');
       try{

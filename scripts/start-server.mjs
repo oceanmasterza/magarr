@@ -4,6 +4,10 @@ import {RelayDownloads} from '../src/relay-downloads.mjs';
 import {importReserveMiB} from '../src/media-management.mjs';
 import {PackAcquisition} from '../src/pack-acquisition.mjs';
 import {ClientRegistry} from '../src/client-registry.mjs';
+import {IndexerRegistry,combinedIndexers,indexerSettings} from '../src/indexer-registry.mjs';
+import {SourceHealth} from '../src/source-health.mjs';
+import {indexerPolicy} from '../src/indexer-policy.mjs';
+import {failedDownloadSettings} from '../src/failed-downloads.mjs';
 import {createTorrentRouter} from '../src/client-routing.mjs';
 import {SourcePolicy} from '../src/source-policy.mjs';
 import {ImportListDiscovery} from '../src/import-list-discovery.mjs';
@@ -51,7 +55,7 @@ import {UpdateChecker} from '../src/updates.mjs';
 import {PasswordAuth} from '../src/password-auth.mjs';
 import {Covers} from '../src/covers.mjs';
 import {LogFiles} from '../src/log-files.mjs';
-import {loadConnections,liveConnections,legacyClientConfigs} from '../src/connections.mjs';
+import {loadConnections,liveConnections,legacyClientConfigs,stripAdoptedConnections} from '../src/connections.mjs';
 import {ConnectionCheck} from '../src/connection-check.mjs';
 import {TelegramStore} from '../src/telegram-store.mjs';
 import {TelegramBridge} from '../src/telegram-bridge.mjs';
@@ -138,18 +142,29 @@ const systemLog=new SystemLog(jobs.db,settings);
 const connect=await Connect.fromRoot(applicationRoot,jobs.db,{metadata,tags:new TagStore(metadata),instanceName:uiHostSettings(settings).instanceName});
 const profiles=openStore('runtime/profiles.sqlite',file=>new ProfileStore(file));
 const delayProfiles=new DelayProfiles(jobs.db,profiles,Date.now,{metadata,tags:new TagStore(metadata)});
-const client={indexers:async protocol=>new ProwlarrClient(await connections.prowlarr()).indexers(protocol),search:async(...args)=>new ProwlarrClient(await connections.prowlarr()).search(...args),fetchTorrent:async(...args)=>new ProwlarrClient(await connections.prowlarr()).fetchTorrent(...args)};
-const usenetClient={search:(query,options)=>connections.newznab().search(query,options)};
+const prowlarrClient={indexers:async protocol=>new ProwlarrClient(await connections.prowlarr()).indexers(protocol),search:async(...args)=>new ProwlarrClient(await connections.prowlarr()).search(...args),fetchTorrent:async(...args)=>new ProwlarrClient(await connections.prowlarr()).fetchTorrent(...args),getNzb:async(...args)=>new ProwlarrClient(await connections.prowlarr()).getNzb(...args)};
 const sourcePolicy=new SourcePolicy({db:jobs.db,metadata,tags:new TagStore(metadata)});
-const search=new SearchService({indexerSettings:sourcePolicy,supportedFormats,delayPolicy:delayProfiles,sourcePolicy:settings,jobs,metadata,profiles,client,usenetClient,indexerId:connections.indexerId,category:connections.category,statistics:new SearchStatistics(jobs.db),blocklist:new Blocklist(jobs.db)});
+// Clients and indexers that keep failing are named in System > Status and asked again after a growing wait.
+const clientHealth=new SourceHealth(),indexerHealth=new SourceHealth({waitSeconds:[0,60,300,900,1800,3600]});
+const indexerRegistry=await IndexerRegistry.fromRoot(applicationRoot,{health:indexerHealth,tags:new TagStore(metadata)});
+// A Newznab connection saved by an older build becomes an indexer. Until that has worked it is searched as before.
+let legacyNewznab=connections.configured.includes('newznab');
+if(legacyNewznab)try{await indexerRegistry.adoptLegacy(connections.newznab().config,sourcePolicy.rule('newznab'));legacyNewznab=false;}catch{console.error('The saved Newznab connection could not be moved to Settings > Indexers; it is used as before.');}
+const client=combinedIndexers({prowlarr:prowlarrClient,registry:indexerRegistry,health:indexerHealth});
+const usenetClient=legacyNewznab?{search:(query,options)=>connections.newznab().search(query,options)}:null;
+const search=new SearchService({indexerSettings:indexerSettings({registry:indexerRegistry,policy:sourcePolicy}),supportedFormats,delayPolicy:delayProfiles,sourcePolicy:settings,jobs,metadata,profiles,client,usenetClient,indexerId:connections.indexerId,category:connections.category,statistics:new SearchStatistics(jobs.db),blocklist:new Blocklist(jobs.db)});
 // The default Prowlarr indexer and category follow the saved connection without a restart.
 Object.defineProperties(search,{indexerId:{get:()=>connections.indexerId,configurable:true},category:{get:()=>connections.category,configurable:true}});
+search.ownIndexers=protocol=>indexerRegistry.list(protocol);
 const legacyClients=await legacyClientConfigs(connections);
-const downloadClients=await ClientRegistry.fromRoot(applicationRoot,{jobs,legacy:legacyClients,factories:{qbittorrent:config=>new QbitClient(config),transmission:config=>new TransmissionClient(config),deluge:config=>new DelugeClient(config),rtorrent:config=>new RtorrentClient(config),aria2:config=>new Aria2Client(config),flood:config=>new FloodClient(config),sabnzbd:config=>new SabClient(config),nzbget:config=>new NzbgetClient(config),'usenet-blackhole':config=>new UsenetBlackholeClient(config),'download-station':config=>new DownloadStationClient(config),nzbvortex:config=>new NzbVortexClient(config)}});
+const downloadClients=await ClientRegistry.fromRoot(applicationRoot,{jobs,health:clientHealth,legacy:legacyClients,factories:{qbittorrent:config=>new QbitClient(config),transmission:config=>new TransmissionClient(config),deluge:config=>new DelugeClient(config),rtorrent:config=>new RtorrentClient(config),aria2:config=>new Aria2Client(config),flood:config=>new FloodClient(config),sabnzbd:config=>new SabClient(config),nzbget:config=>new NzbgetClient(config),'usenet-blackhole':config=>new UsenetBlackholeClient(config),'download-station':config=>new DownloadStationClient(config),nzbvortex:config=>new NzbVortexClient(config)}});
+// qBittorrent and SABnzbd connections of an older build become ordinary download clients, and leave the old file.
+try{await downloadClients.adoptLegacy();const moved=[...(downloadClients.record.adopted||[]),...(legacyNewznab?[]:['newznab'])];if(await stripAdoptedConnections(applicationRoot,moved))connections.apply(await loadConnections(applicationRoot));}catch{console.error('Saved connections could not be moved to their settings pages; they are used as before.');}
+indexerRegistry.clients=downloadClients;indexerRegistry.prowlarrConfig=()=>connections.prowlarr();
 const routedQbit=createTorrentRouter({registry:downloadClients,jobs}),publicationTags=issueId=>{const issue=metadata.get('issue',issueId),edition=issue&&metadata.get('edition',issue.document.editionId);return new TagStore(metadata).get().items.filter(tag=>tag.publicationIds.includes(edition?.document.publicationId)).map(tag=>tag.id);};
 const torrentAcquisition=new AcquisitionService({downloadClients,publicationTags,rootFolders,search,jobs,client,qbit:routedQbit,root:applicationRoot,downloadRoot:settings.downloadRoot,libraryRoot:settings.libraryRoot});
 const sabSubmit={ensurePilotCategory:async dir=>new SabClient(await connections.sab()).ensurePilotCategory(dir),submit:async(bytes,name)=>new SabClient(await connections.sab()).submit(bytes,name)};
-const sabAcquisition=new SabAcquisition({downloadClients,publicationTags,rootFolders,failedPolicy:settings,search,jobs,client:{getNzb:async(release,source)=>source==='prowlarr'?new ProwlarrClient(await connections.prowlarr()).getNzb(release):connections.newznab().getNzb(release)},sab:sabSubmit,root:applicationRoot,libraryRoot:settings.libraryRoot});
+const sabAcquisition=new SabAcquisition({downloadClients,publicationTags,rootFolders,failedPolicy:settings,search,jobs,client:{getNzb:async(release,source)=>source==='prowlarr'?client.getNzb(release):connections.newznab().getNzb(release)},sab:sabSubmit,root:applicationRoot,libraryRoot:settings.libraryRoot});
 let acquisitionBusy=false;
 const acquisition={submit:async (id,options)=>{if(acquisitionBusy)throw Object.assign(new Error('submission_busy'),{status:409,code:'submission_busy'});acquisitionBusy=true;try{return await(search.results.get(id)?.protocol==='usenet'?sabAcquisition.submit(id,options):torrentAcquisition.submit(id,options));}finally{acquisitionBusy=false;}}};
 const monitors=openStore('runtime/monitors.sqlite',file=>new MonitorStore(file));
@@ -177,7 +192,9 @@ await protection;
 const sessions=openStore('runtime/sessions.sqlite',file=>new SessionStore(file));
 sessions.bindToken(passwordAuth.sessionKey(token));
 const uiSettings=new UiSettings(applicationRoot),backupScheduler=new BackupScheduler({uiSettings});
-uiSettings.downloadClients=downloadClients;uiSettings.connections=connections;
+uiSettings.downloadClients=downloadClients;uiSettings.connections=connections;uiSettings.cards=downloadClients.adopts===true;
+// Indexer options and failed download handling apply as they are saved; everything else in Settings waits for a restart.
+uiSettings.onSaved=async kind=>{if(kind!=='settings')return [];const fresh=await loadRuntimeConfig(applicationRoot);search.sourcePolicy=indexerPolicy(fresh);Object.assign(settings,failedDownloadSettings(fresh),indexerPolicy(fresh));return ['indexerOptions','failedDownloads'];};
 // Saved here, used at once: the log level and how long events are kept. The ports in use are this copy's own.
 uiSettings.applyLive=effective=>{systemLog.logLevel=effective.logLevel;systemLog.logRetentionDays=effective.logRetentionDays;};uiSettings.listening=[settings.port,...(settings.sslEnabled?[settings.sslPort]:[])];
 const covers=new Covers({root:applicationRoot,metadata,jobs,magazineMetadata,metadataCache,pdfinfo:settings.pdfinfo,rarInspector:settings.rarInspector});
@@ -197,9 +214,9 @@ rootFolders.libraryReorganize=libraryReorganize;
 const libraryFiles=new LibraryFiles({jobs,metadata,monitors,profiles,rootFolders,downloadRoot:settings.downloadRoot,mediaManagement:settings.mediaManagement,namingTemplate:settings.namingTemplate}),libraryRename=new LibraryRename({files:libraryFiles,jobs,metadata,rootFolders});
 jobs.onImported=job=>{libraryFiles.imported(job);};libraryScan.afterScan=result=>libraryFiles.afterScan(result);libraryFiles.start();
 const packs=new PackAcquisition({search,jobs,client,downloadClients,qbit:routedQbit,metadata,rootFolders,downloadRoot:settings.downloadRoot,libraryRoot:settings.libraryRoot,inspect:file=>inspectDocument(file,settings.pdfinfo,settings.rarInspector),sourceMappings:settings.sourceMappings,minimumFreeSpaceMiB:importSpaceMiB,namingTemplate:settings.namingTemplate,metadataSidecars:settings.metadataSidecars,extraFiles:settings.extraFiles});
-const apiOptions={libraryFiles,libraryRename,metadataServer,plugins,coverRecognition,packs,downloadClients,sourcePolicy,libraryReorganize,acquisitionHistory,taskCommands,downloadProgress,rootFolders,magazineAdd,magazineAddWorkflow,metadata,jobs,profiles,search,acquisition,monitors,manualImporter,publisherRefresh,connectionCheck,telegram,connect,rss,importLists,systemLog,libraryScan,delayProfiles,outboundProxy,metadataReconciliation,discoveryProviders,catalogueService,publicationDiscovery,addTitleSearch,publicationIssues,magazineIdentity,magazineMetadata,metadataCache,directDownloads,directFeeds,ircDownloads,relayDownloads,opds,updates,passwordAuth,shutdown:stop,restart,sessions,settings,uiSettings,covers,logFiles:new LogFiles({directory:path.join(applicationRoot,'runtime')}),token,tokenStore};
+const apiOptions={libraryFiles,libraryRename,indexerRegistry,sourceHealth:{clients:clientHealth,indexers:indexerHealth},metadataServer,plugins,coverRecognition,packs,downloadClients,sourcePolicy,libraryReorganize,acquisitionHistory,taskCommands,downloadProgress,rootFolders,magazineAdd,magazineAddWorkflow,metadata,jobs,profiles,search,acquisition,monitors,manualImporter,publisherRefresh,connectionCheck,telegram,connect,rss,importLists,systemLog,libraryScan,delayProfiles,outboundProxy,metadataReconciliation,discoveryProviders,catalogueService,publicationDiscovery,addTitleSearch,publicationIssues,magazineIdentity,magazineMetadata,metadataCache,directDownloads,directFeeds,ircDownloads,relayDownloads,opds,updates,passwordAuth,shutdown:stop,restart,sessions,settings,uiSettings,covers,logFiles:new LogFiles({directory:path.join(applicationRoot,'runtime')}),token,tokenStore};
 const server=createApi(apiOptions),secureServer=settings.sslEnabled?createApi({...apiOptions,tlsOptions:await loadTlsOptions(settings)}):null;
-const worker=new TorrentWorker({jobs,metadata,monitors,qbit:routedQbit,pdfinfo:settings.pdfinfo,rarInspector:settings.rarInspector,minimumFreeSpaceMiB:importSpaceMiB,metadataSidecars:settings.metadataSidecars,namingTemplate:settings.namingTemplate,sourceMappings:settings.sourceMappings,extraFiles:settings.extraFiles});
+const worker=new TorrentWorker({health:clientHealth,jobs,metadata,monitors,qbit:routedQbit,pdfinfo:settings.pdfinfo,rarInspector:settings.rarInspector,minimumFreeSpaceMiB:importSpaceMiB,metadataSidecars:settings.metadataSidecars,namingTemplate:settings.namingTemplate,sourceMappings:settings.sourceMappings,extraFiles:settings.extraFiles});
 const sab={queue:async()=>new SabClient(await connections.sab()).queue(),history:async()=>new SabClient(await connections.sab()).history()};
 // Saved Media Management settings reach the running importers at once: naming format, free-space reserve,
 // sidecars, extra files and the library file options. Folders and the port still wait for a restart.

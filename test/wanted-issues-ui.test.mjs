@@ -59,12 +59,16 @@ test('Search review says so when no indexer is set up and never queues by itself
  const routes=[];
  const ui=renderWantedIssues(new Node('div'),async route=>{routes.push(route);return {connections:{document:{}}};},{...options,checkIndexers:true,items:[issue(1)]});
  await new Promise(resolve=>setTimeout(resolve,0));
- assert.deepEqual(routes,['ui-settings']);
+ assert.deepEqual(routes,['ui-settings','indexer-instances']);
  assert.equal(ui.controls.indexerNotice.hidden,false);
+ // An indexer set up in Magarr itself counts: no notice.
+ const own=renderWantedIssues(new Node('div'),async route=>route==='indexer-instances'?{revision:1,items:[{id:'nz'}]}:{connections:{document:{}}},{...options,checkIndexers:true,items:[issue(1)]});
+ await new Promise(resolve=>setTimeout(resolve,0));
+ assert.equal(own.controls.indexerNotice.hidden,true);
  assert.match(ui.controls.indexerNotice.textContent,/No indexer is set up yet/);
  ui.controls.searchAll.onclick();
  assert.match(ui.controls.review.textContent,/No indexer is set up yet \(Settings → Indexers\)/);
- assert.deepEqual(routes,['ui-settings']);
+ assert.deepEqual(routes,['ui-settings','indexer-instances']);
 }));
 test('Wanted lists released issues only, newest cover date first, and sorts the date column by date',()=>harness(async options=>{
  const ui=renderWantedIssues(new Node('div'),async()=>({queued:[],skipped:[]}),{...options,dateSettings:{date:'iso'},items:[issue('may',{coverLabel:'May 2026',coverDate:'2026-05'}),issue('future',{coverLabel:'March 2027',coverDate:'2027-03',released:false}),issue('dec',{coverLabel:'5 December 2026',coverDate:'2026-12-05',released:true}),issue('undated',{coverLabel:'Summer special',coverDate:null}),issue('oct',{coverLabel:'October 2026',coverDate:'2026-10'})]});

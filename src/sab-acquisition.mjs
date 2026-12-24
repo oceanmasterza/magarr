@@ -36,7 +36,7 @@ export class SabAcquisition {
       job.qualityProfile=structuredClone(profile);if(replacement.failedIds.length)job.replacementFor=replacement.failedIds;
       if(plan.upgrade)job.upgrade=plan.upgrade;
       if(candidate.review)job.review=candidate.review;
-      if(this.downloadClients)Object.assign(job,this.downloadClients.pin(job,{tags:this.publicationTags(job.issueId)}));
+      if(this.downloadClients)Object.assign(job,this.downloadClients.pin(job,{tags:this.publicationTags(job.issueId),clientId:this.search.indexerSettings?.downloadClientId?.('prowlarr-'+candidate.release.indexerId)}));
       this.jobs.save(job,'Reviewed SAB submission intent persisted');
       let target;try{target=this.downloadClients?this.downloadClients.forJob(job):this.sab;await target.ensurePilotCategory(downloadRoot);}catch{job.state='attention';job.resumeState='submitting';job.workerError='sab-client-preparation-failed';job.neverSent=true;this.jobs.save(job,'SAB client preparation failed before submission; pinned client and source retained');throw Object.assign(Error('client_preparation_failed'),{status:502,code:'client_preparation_failed'});}
       try{const result=await target.submit(bytes,job.name,{recent:job.recentIssue===true});if(!result.nzo_ids?.[0])throw new Error('Uncertain submission');job.clientId=result.nzo_ids[0];job.state='downloading';this.jobs.save(job,'SAB job acknowledged; repair/unpack only, scripts disabled');}

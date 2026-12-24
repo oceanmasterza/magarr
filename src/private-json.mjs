@@ -40,7 +40,7 @@ export function inPrivateFolder(root,work=()=>{},{platform=process.platform,run=
 // Settings of features Magarr can start without. A damaged one must not keep the whole library offline.
 // Absent on purpose: download clients (jobs are pinned to them), root folders (where imports go), the proxy
 // (starting without it would send traffic around it) and sign-in files. Those stop the start and are named.
-const optionalFiles=new Set(['import-lists','direct-downloads','direct-feeds','direct-feed-state','direct-sources','irc-downloads','irc-sources','discovery-providers','publication-discovery','cover-recognition','gpu-hub-jobs','opds','plugins','relay-downloads'].map(name=>name+'.json'));
+const optionalFiles=new Set(['import-lists','direct-downloads','direct-feeds','direct-feed-state','direct-sources','irc-downloads','irc-sources','discovery-providers','publication-discovery','cover-recognition','gpu-hub-jobs','opds','plugins','relay-downloads','indexers'].map(name=>name+'.json'));
 export function privateJson(root,name,{log=console.error}={}){
  if(!/^[a-z-]+\.json$/.test(name))throw Error('Invalid private filename');
  const directory=path.join(root,'runtime/connection-secrets'),filename=path.join(directory,name);

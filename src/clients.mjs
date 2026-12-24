@@ -69,9 +69,10 @@ export class QbitClient {
     if(!this.username||!this.password||Date.now()<this.loginRetryAt)throw new Error('qBittorrent authentication unavailable');
     this.loginPending=(async()=>{try{
       const response=await this.fetcher(new URL(this.baseUrl+'/api/v2/auth/login'),{method:'POST',headers:{Referer:this.baseUrl},body:new URLSearchParams({username:this.username,password:this.password}),redirect:'error',signal:AbortSignal.timeout(30000)});
-      const text=response.body?(await readBoundedResponse(response,8192)).toString('utf8'):'',cookies=response.headers.getSetCookie?.()||[response.headers.get('set-cookie')||''];
+      const text=response.body?(await readBoundedResponse(response,8192).catch(error=>{if(error?.message==='Provider response exceeded limit')throw Object.assign(new Error('Login rejected'),{httpStatus:response.status,loginAnswer:'unexpected'});throw error;})).toString('utf8'):'',cookies=response.headers.getSetCookie?.()||[response.headers.get('set-cookie')||''];
       const cookie=cookies.map(c=>c.split(';')[0]).find(c=>/^[A-Za-z0-9_-]+=[A-Za-z0-9._~+/=-]+$/.test(c));
-      if(!response.ok||(response.status!==204&&text.trim()!=='Ok.')||!cookie)throw Object.assign(new Error('Login rejected'),{httpStatus:response.status});
+      // qBittorrent answers a wrong password with "Fails." and a banned address with 403. Anything else did not come from qBittorrent.
+      if(!response.ok||(response.status!==204&&text.trim()!=='Ok.')||!cookie)throw Object.assign(new Error('Login rejected'),{httpStatus:response.status,loginAnswer:[401,403].includes(response.status)||response.ok&&/^Fails\.?$/i.test(text.trim())?'refused':'unexpected'});
       this.cookie=cookie;this.loginRetryAt=0;
     }catch(error){this.cookie='';this.loginRetryAt=Date.now()+60000;throw Object.assign(new Error('qBittorrent authentication failed'),{cause:error});}})();
     try{await this.loginPending;}finally{this.loginPending=null;}

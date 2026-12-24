@@ -8,7 +8,6 @@ import {IndexerSearchPool} from '../src/indexer-search-pool.mjs';
 import {NewznabClient,parseNewznab} from '../src/usenet.mjs';
 import {loadConnections} from '../src/connections.mjs';
 import {validateCandidate} from '../src/release-review.mjs';
-import {renderSourcePolicy} from '../web/source-policy.js';
 import {defaultProfile} from '../src/quality.mjs';
 
 // Synthetic fixtures only.
@@ -88,21 +87,3 @@ test('the Newznab connection accepts a category list as numbers or comma-separat
  for(const bad of ['7010;7020','7010,,7020','magazines',[],[7010,7010],[0],['7010'],7010])await assert.rejects(config(bad),/Invalid Newznab categories/);
 });
 
-test('the settings screen explains the untagged-language option and sends categories as numbers',async()=>{
- class Node{constructor(tag){this.tag=tag;this.children=[];this.attributes={};this.textContent='';}append(...n){this.children.push(...n);}setAttribute(k,v){this.attributes[k]=v;}}
- const all=n=>[n,...n.children.flatMap(all)],host=new Node('body'),sent=[];
- await renderSourcePolicy(host,async(route,options)=>{if(options){sent.push(JSON.parse(options.body));return {};}if(route==='source-policy')return {revision:4,assumeUntaggedLanguage:false,items:[rule('prowlarr-2',{categories:[7010,7020]})]};if(route==='tags')return {items:[]};return {items:route.includes('torrent')?[{id:2,name:'Two'}]:[]};},{document:{createElement:tag=>new Node(tag)}});
- const nodes=all(host),find=label=>nodes.find(n=>n.attributes['aria-label']===label),untaggedBox=find('Accept releases that carry no language tag'),form=nodes.find(n=>n.tag==='form'),status=nodes.find(n=>n.attributes.role==='status');
- assert.equal(untaggedBox.checked,false);assert.ok(nodes.some(n=>/off by default because a copy in another language could be downloaded/.test(n.textContent)));
- assert.equal(find('Two categories').value,'7010, 7020');assert.equal(find('Standalone Newznab categories').value,'');
- untaggedBox.checked=true;find('Standalone Newznab categories').value='7010,7030';
- await form.onsubmit({preventDefault(){}});
- assert.equal(sent.length,1);assert.equal(sent[0].assumeUntaggedLanguage,true);assert.equal(sent[0].expectedRevision,4);
- assert.deepEqual(sent[0].items.find(item=>item.id==='prowlarr-2').categories,[7010,7020]);
- assert.deepEqual(sent[0].items.find(item=>item.id==='newznab').categories,[7010,7030]);
- find('Two categories').value='';find('Standalone Newznab categories').value='magazines';
- await form.onsubmit({preventDefault(){}});
- assert.equal(sent.length,1);assert.match(status.textContent,/categories must be numbers separated by commas/);
- find('Standalone Newznab categories').value='';await form.onsubmit({preventDefault(){}});
- assert.equal(sent.length,2);assert.ok(sent[1].items.every(item=>!('categories' in item)));
-});

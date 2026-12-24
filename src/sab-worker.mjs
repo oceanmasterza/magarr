@@ -20,9 +20,9 @@ export class SabWorker {
   tick(){if(this.running)return this.running;this.running=this.run().finally(()=>{this.running=null;});return this.running;}
   async run(){
     const pending=this.jobs.all().filter(j=>j.protocol==='usenet'&&['submitting','downloading','importing'].includes(j.state)&&!(j.nextAttemptAt>this.clock()));if(!pending.length)return;for(const job of pending)this.seen.set(job,job.state);
-    if(this.downloadClients){const snapshots=await readSabSnapshots({registry:this.downloadClients,jobs:pending});for(const snapshot of snapshots){if(snapshot.error){for(const job of snapshot.jobs)this.failure(job,'sab-unavailable');continue;}await this.process(snapshot.jobs,snapshot.queue,snapshot.history,snapshot);}return;}
+    if(this.downloadClients){const snapshots=await readSabSnapshots({registry:this.downloadClients,jobs:pending});for(const snapshot of snapshots){if(snapshot.error){for(const job of snapshot.jobs)this.unavailable(job);continue;}await this.process(snapshot.jobs,snapshot.queue,snapshot.history,snapshot);}return;}
     let queue,history;
-    try{[queue,history]=await Promise.all([this.sab.queue(),this.sab.history()]);}catch{for(const job of pending)this.failure(job,'sab-unavailable');return;}
+    try{[queue,history]=await Promise.all([this.sab.queue(),this.sab.history()]);}catch{for(const job of pending)this.unavailable(job);return;}
     await this.process(pending,queue,history);
   }
   async process(pending,queue,history,snapshot=null){
@@ -77,6 +77,8 @@ export class SabWorker {
   }
   // The client answered and the job is still running: earlier outages must not add up to attention.
   progressing(job){const submitted=job.state==='submitting';if(!submitted&&!job.attempts&&!job.workerError)return;if(submitted)job.state='downloading';delete job.attempts;delete job.workerError;delete job.nextAttemptAt;delete job.failure;this.save(job,submitted?'SAB submission reconciled':'Usenet client reachable again; download in progress');}
+  // The client did not answer. The download waits for it, however long the outage lasts.
+  unavailable(job){const first=job.workerError!=='sab-unavailable';job.workerError='sab-unavailable';job.outages=(job.outages||0)+1;job.nextAttemptAt=this.clock()+Math.min(300000,30000*2**Math.min(job.outages-1,4));this.save(job,first?'Download client is not answering; waiting for it, originals retained':undefined);}
   failure(job,code){job.attempts=(job.attempts||0)+1;job.workerError=code;job.nextAttemptAt=this.clock()+Math.min(300000,30000*2**Math.min(job.attempts,4));if(job.attempts>=5||code==='payload-outside-profile'){job.resumeState=job.state;job.state='attention';}this.save(job,`SAB attempt ${job.attempts}: ${code}; originals retained`);}
   start(){if(this.timer)return;this.timer=setInterval(()=>this.tick().catch(()=>{}),15000);this.timer.unref();return this.tick();}
   async stop(){clearInterval(this.timer);this.timer=null;if(this.running)await this.running;}

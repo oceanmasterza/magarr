@@ -1,4 +1,5 @@
 import {trustedIrcCertificate} from './irc-trust.mjs';
+import {pruneSources} from './source-records.mjs';
 import path from 'node:path';
 import {mkdir,lstat,realpath,open,link} from 'node:fs/promises';
 import {publishExclusive} from './telegram-service.mjs';
@@ -21,7 +22,7 @@ export class IrcDownloads{
   if(!this.record.enabled)throw fail('irc_downloads_disabled');if(confirmed!==true)throw fail('irc_confirmation_required');request=ircRequest(request);if(!validName(filename))throw fail('invalid_irc_filename');
   if(request.mode==='book'&&ircRequestFilename(request).normalize('NFC').toLowerCase()!==filename.normalize('NFC').toLowerCase())throw fail('irc_request_filename_mismatch');
   const fingerprint=createHash('sha256').update(JSON.stringify([this.record.server,this.record.port,this.record.channel,request])).digest('hex'),existing=this.jobs.all().find(j=>j.protocol==='irc'&&j.fingerprint===fingerprint&&!['failed','cancelled'].includes(j.state));if(existing)return {...this.publicJob(existing),alreadyQueued:true};if(this.jobs.all().filter(j=>j.protocol==='irc'&&['queued','downloading'].includes(j.state)).length>=50)throw fail('irc_queue_full',409);
-  const id='irc-'+randomUUID(),file=privateJson(this.root,'irc-sources.json'),sources=await file.read()||{};sources[id]={request,settings:this.record};await file.write(sources);const job={id,protocol:'irc',filename,title:filename,state:'queued',fingerprint,receivedBytes:0,createdAt:new Date().toISOString()};this.jobs.save(job,'IRC transfer queued explicitly; only its own sockets and staged files are used');return this.publicJob(job);
+  const id='irc-'+randomUUID(),file=privateJson(this.root,'irc-sources.json'),sources=await file.read()||{};sources[id]={request,settings:this.record};await file.write(pruneSources(sources,this.jobs,{keep:id}));const job={id,protocol:'irc',filename,title:filename,state:'queued',fingerprint,receivedBytes:0,createdAt:new Date().toISOString()};this.jobs.save(job,'IRC transfer queued explicitly; only its own sockets and staged files are used');return this.publicJob(job);
  }finally{this.queuing=false;}}
  async directory(){await mkdir(this.downloadRoot,{recursive:true});const base=await realpath(this.downloadRoot),target=path.join(base,'.magarr-irc');try{if((await lstat(target)).isSymbolicLink())throw fail('irc_linked_directory');}catch(e){if(e.code!=='ENOENT')throw e;}await mkdir(target,{recursive:true});if(!isWithin(base,await realpath(target)))throw fail('irc_unsafe_directory');return target;}
  async run(job){const controller=new AbortController();this.active={id:job.id,controller,job};let handle,release,timeout,timedOut=false;

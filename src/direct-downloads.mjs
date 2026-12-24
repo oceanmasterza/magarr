@@ -1,4 +1,5 @@
 import {openMegaDownload} from './mega-download.mjs';
+import {pruneSources} from './source-records.mjs';
 import path from 'node:path';
 import {mkdir,lstat,realpath,open,link,unlink,rename} from 'node:fs/promises';
 import {randomUUID,createHash} from 'node:crypto';
@@ -46,7 +47,7 @@ export class DirectDownloads{
   const source=classifyDownload(url),fingerprint=createHash('sha256').update(source.url).digest('hex');
   const existing=this.jobs.all().find(job=>job.protocol==='direct'&&job.fingerprint===fingerprint&&!job.removedFromList&&!['failed','cancelled'].includes(job.state));if(existing)return {...this.publicJob(existing),alreadyQueued:true};
   if(this.jobs.all().filter(job=>job.protocol==='direct'&&['queued','downloading'].includes(job.state)).length>=100)throw fail('direct_queue_full',409);
-  const id='direct-'+randomUUID(),secret=privateJson(this.root,'direct-sources.json');const sources=await secret.read()||{};sources[id]=source.url;await secret.write(sources);
+  const id='direct-'+randomUUID(),secret=privateJson(this.root,'direct-sources.json');const sources=await secret.read()||{};sources[id]=source.url;await secret.write(pruneSources(sources,this.jobs,{keep:id}));
   const job={id,issueId,protocol:'direct',provider:source.provider,title:filename,filename,fingerprint,state:'queued',createdAt:new Date().toISOString(),receivedBytes:0};this.jobs.save(job,'Direct download queued by user; issue identity requires review before import');return this.publicJob(job);
  }
  async directory(){await mkdir(this.downloadRoot,{recursive:true});const base=await realpath(this.downloadRoot),target=path.join(base,'.magarr-direct');try{if((await lstat(target)).isSymbolicLink())throw fail('linked_download_directory');}catch(error){if(error.code!=='ENOENT')throw error;}await mkdir(target,{recursive:true});if(!isWithin(base,await realpath(target)))throw fail('unsafe_download_directory');return target;}

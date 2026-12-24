@@ -49,10 +49,10 @@ export async function renderIrcDownloads(root,token,onUnauthorized=()=>{},initia
  const relayOptions={issueId:initial.issueId,onIrcSettings:()=>reach(settings)()};
  let record;
  try{record=await api();}catch(error){notify(notice,error.message,'danger');ircPane.append(notice);relayPanel=await renderRelayDownloads(relayPane,token,{issueId:initial.issueId});return;}
- const intro=el('p','IRC Downloads joins one channel on an IRC network, searches it, and receives the magazine file a bot sends. Start under IRC settings: enter the network host, the channel and a nickname, tick Enable IRC downloads, and press Save Changes. ');
+ const intro=el('p','Receives magazine files from a bot in one IRC channel. ');
  const guide=el('a','Read the guide');guide.href='https://magarr.media/wiki/irc-downloads.html';guide.target='_blank';guide.rel='noopener noreferrer';intro.append(guide,'.');
- const limits=el('p','It receives active DCC only. For bots that send by passive (reverse) or secure DCC, or networks that need a password, use the Relay tab.','help-text');
- const setupNeeded=emptyState('IRC downloads are turned off. Enter the host, channel and nickname under IRC settings, tick Enable IRC downloads, and press Save Changes.');
+ const limits=el('p','Active DCC only. Passive or secure DCC, and networks that need a password, use the Relay tab.','help-text');
+ const setupNeeded=emptyState('IRC downloads are off.');
  const toSettings=button('Go to IRC settings','primary');setupNeeded.append(toSettings);
 
  // Settings: one form, one field per row, saved from the page toolbar (Save Changes).
@@ -91,7 +91,7 @@ export async function renderIrcDownloads(root,token,onUnauthorized=()=>{},initia
 
  // Channel search. A result only fills the Add transfer form; nothing is queued until the user confirms it.
  const find=el('form',undefined,'arr-form'),term=control('input','Search the channel',{type:'search',maxLength:120,placeholder:'Magazine title'}),findRow=el('div',undefined,'input-row'),found=el('div'),searchTitle=el('legend','Search '+record.settings.channel),searchSet=el('fieldset');find.noValidate=true;
- findRow.append(term,button('Search','primary','submit'));searchSet.append(searchTitle,el('p','Asks the channel’s search bot and lists what it returns. Results are not checked; choosing one fills the Add transfer form.','help-text'),findRow);find.append(searchSet,found);
+ findRow.append(term,button('Search','primary','submit'));searchSet.append(searchTitle,el('p','Asks the channel’s search bot. Choosing a result fills the Add transfer form.','help-text'),findRow);find.append(searchSet,found);
  find.onsubmit=async event=>{
   event.preventDefault();found.replaceChildren();showProblem(find,null,'');
   if(!record.settings.enabled){found.replaceChildren(offNotice());return;}
@@ -152,8 +152,7 @@ export async function renderIrcDownloads(root,token,onUnauthorized=()=>{},initia
 
  const refreshSetup=()=>{setupNeeded.hidden=!!record.settings.enabled;searchTitle.textContent='Search '+record.settings.channel;};
  toSettings.onclick=reach(settings);
- const details=el('ul',undefined,'help-text irc-limits');for(const limitation of (record.limitations||[]).slice(1))details.append(el('li',limitation));
- ircPane.append(intro,limits,setupNeeded,notice,queue,find,add,settings,details);refreshSetup();
+ ircPane.append(intro,limits,setupNeeded,notice,queue,find,add,settings);refreshSetup();
  // Save Changes saves the settings of the tab in front: IRC settings, or the Relay engine.
  saveButton=pageAction(page,'Save Changes',()=>{if(active==='irc')settings.requestSubmit();else if(relayPanel?.saveChanges)relayPanel.saveChanges();else relayPane.querySelector('.empty-state button')?.focus();});
  pageAction(page,'Search channel',reach(find));pageAction(page,'Add transfer',reach(add));pageAction(page,'IRC settings',reach(settings));

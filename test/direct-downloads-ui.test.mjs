@@ -65,8 +65,8 @@ test('a fresh install says what direct downloads do, how to turn them on, and wh
   const {renderDirectDownloads,directReason,linkProblem,filenameFromLink}=await import('../web/direct-downloads.js');const root=globalThis.document.createElement('main');
   await renderDirectDownloads(root,'');
   const notice=find(root,node=>node.attributes.role==='status'),button=label=>find(root,node=>node.tag==='button'&&text(node).trim()===label),inputs=type=>{const found=[];const walk=node=>{if(node.tag==='input'&&node.type===type)found.push(node);node.children.forEach(walk);};walk(root);return found;};
-  assert.match(text(root),/Direct downloads are off\. When on, Magarr downloads a magazine file from a link you paste here/);
-  assert.match(text(root),/No direct downloads yet\. Paste a link under Add direct download/);assert.match(text(root),/No feeds yet\./);
+  assert.match(text(root),/Direct downloads are off\. Turn on direct downloads/);
+  assert.match(text(root),/No direct downloads yet\./);assert.match(text(root),/No feeds yet\./);
   assert.equal(find(root,node=>node.tag==='table'),undefined);assert.equal(button('No Changes').disabled,true);
   // Every refusal is a sentence that says what to do; nothing reaches the server until the link is usable.
   await button('Add to queue').onclick();assert.equal(notice.textContent,'Paste the link to the file first.');

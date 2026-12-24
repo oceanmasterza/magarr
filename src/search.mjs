@@ -84,7 +84,7 @@ export class SearchService {
   async search({query,profileId='magazine-pdf',issueId=null,protocol='torrent',indexerId=null,issueIds=[]},{rss=false,combined=false,automatic=false}={}){
     if(protocol==='auto')return this.searchBoth({query,profileId,issueId,indexerId,issueIds},{rss,automatic});
     if(this.combinedBusy&&!combined)throw Object.assign(Error('search_rate_limited'),{status:429,code:'search_rate_limited'});
-    if(!['torrent','usenet'].includes(protocol)||protocol==='usenet'&&indexerId===null&&!this.usenetClient)throw new Error('Invalid search protocol');
+    if(!['torrent','usenet'].includes(protocol)||protocol==='usenet'&&indexerId===null&&!this.usenetClient&&typeof this.ownIndexers!=='function')throw new Error('Invalid search protocol');
     if(typeof query!=='string'||(rss?query!=='':query.trim().length<2)||query.length>150)throw new Error('Invalid search query');
     const profile=this.profiles.list().find(p=>p.document.id===profileId)?.document;if(!profile)throw new Error('Invalid quality profile');
     const catalogue=this.catalogue(),target=issueId?catalogue.find(i=>i.id===issueId):null;
@@ -107,12 +107,18 @@ export class SearchService {
         if(!selected)throw new Error('Indexer is not enabled for the selected protocol');
         selectedId=selected.id;category=selectedId===this.indexerId?this.category:selected.category;
       }
+      // No indexer named: the indexers set up in Magarr itself, with the default Prowlarr tracker when one is chosen.
+      if(indexerId===null&&typeof this.ownIndexers==='function'){
+        const own=this.ownIndexers(protocol);
+        if(protocol==='usenet'&&!this.usenetClient){if(!own.length)throw unconfigured();selections=own;}
+        else if(protocol==='torrent'&&own.length&&selectedId!==null){selections=[{id:selectedId,category:this.category},...own];selectedId=null;}
+      }
       if(policy){
         if(protocol==='torrent'&&selectedId===null&&!selections)selections=(await this.indexers(protocol)).items;
         if(selections){selections=selections.filter(item=>policy.allows(sourceId(item.id),mode,context)).sort((a,b)=>policy.priority(sourceId(a.id))-policy.priority(sourceId(b.id)));if(!selections.length&&!includeDirect)return {items:[],expiresInSeconds:900,limited:false,partialFailure:false,sourcePolicyExcluded:true};}
         else if(!policy.allows(sourceId(protocol==='usenet'&&indexerId===null?null:selectedId),mode,context))return {items:[],expiresInSeconds:900,limited:false,partialFailure:false,sourcePolicyExcluded:true};
       }
-      const started=this.clock(),viaProwlarr=protocol==='torrent'||indexerId!==null,direct=new WeakSet();
+      const started=this.clock(),viaProwlarr=protocol==='torrent'||indexerId!==null||!!selections,direct=new WeakSet();
       // The next wording is asked only when the one before found no release of the wanted issue.
       // Both settings are read for each search, so a change in Settings applies without a restart.
       const assume=this.assumeUntaggedLanguage||typeof policy?.settings==='function'&&policy.settings().assumeUntaggedLanguage===true;
@@ -186,10 +192,12 @@ export class SearchService {
         const source=sourceEligibility(release,protocol,this.sourcePolicy,this.clock()),reasons=[...match.reasons,...quality.reasons,...source.reasons];
         if(target&&match.issueId!==target.id)reasons.push('not-requested-issue');
         const failed=knownFailedRelease(release,protocol,failures);if(failed)reasons.push('previous-download-failed');
+        // As upstream: a torrent whose known seeder count is below the indexer's minimum is not grabbed.
+        const minimumSeeders=protocol==='torrent'&&typeof policy?.minimumSeeders==='function'?policy.minimumSeeders(sourceId(via?(release.indexerId||selectedId):null))||0:0,seeded=!minimumSeeders||!Number.isSafeInteger(release.seeders)||release.seeders>=minimumSeeders;if(!seeded)reasons.push('below-minimum-seeders');
         const blocked=this.blocklist?.has(release,protocol)||false;if(blocked)reasons.push('release-blocklisted');
         if(quality.format&&!this.supportedFormats.includes(quality.format)){quality.eligible=false;quality.reasons.push('format-import-not-supported');reasons.push('format-import-not-supported');}
         const sourceAllowed=!policy||policy.allows(sourceId(via?(release.indexerId||selectedId):null),mode,{issueId:match.issueId});if(!sourceAllowed)reasons.push('source-policy-rejected');
-        const eligible=sourceAllowed&&!failed&&source.eligible&&!blocked&&match.decision==='catalogue-matched'&&quality.eligible&&!quality.review&&!match.parsed.vip&&(!target||match.issueId===target.id);
+        const eligible=sourceAllowed&&seeded&&!failed&&source.eligible&&!blocked&&match.decision==='catalogue-matched'&&quality.eligible&&!quality.review&&!match.parsed.vip&&(!target||match.issueId===target.id);
         const delay=eligible?this.delayPolicy?.evaluate({release,protocol,profileId,issueId:match.issueId},quality):null;
         return {stored:{release,protocol,policyMode:mode,source:via?'prowlarr':'newznab',issueId:match.issueId,profileId,eligible,...(assume?{assumeUntaggedLanguage:true}:{})},item:{delay,sourcePriority:policy?.priority(sourceId(via?(release.indexerId||selectedId):null))??25,releaseKind:match.parsed.kind,title:release.title,size:release.size??null,seeders:protocol==='torrent'?(release.seeders??null):null,leechers:protocol==='torrent'?(release.leechers??null):null,publishDate:release.publishDate??null,indexerName:release.indexerName??null,indexerId:via?(release.indexerId||selectedId):null,protocol,issueId:match.issueId,decision:blocked?'rejected':match.decision,quality,eligible,reasons,blocked}};
       }).sort((a,b)=>Number(b.item.eligible)-Number(a.item.eligible)||compareQualityPreferences(b.item.quality,a.item.quality,profile)||(a.item.sourcePriority??25)-(b.item.sourcePriority??25));

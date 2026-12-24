@@ -8,13 +8,20 @@ import {importFailureCode} from './import-failures.mjs';
 import {mapSourcePath} from './path-mapping.mjs';
 import {checkPayloadPolicy} from './payload-policy.mjs';
 import {describeTorrent} from './qbittorrent-policy.mjs';
+import {connectionFailure} from './client-registry.mjs';
+// The client a torrent job is bound to, as the registry resolves it.
+const clientKey=job=>'client:'+(job.downloadClientId||'legacy-qbittorrent');
 const stallAfter=6*3600000;
 export class TorrentWorker {
-  constructor({jobs,qbit,metadata,pdfinfo,rarInspector=null,minimumFreeSpaceMiB=1024,metadataSidecars=false,namingTemplate=null,sourceMappings=[],clock=Date.now,copy=verifiedCopy,inspect=file=>inspectDocument(file,pdfinfo,rarInspector),extraFiles=null,monitors=null}){Object.assign(this,{monitors,rarInspector,metadataSidecars,minimumFreeSpaceMiB,jobs,qbit,metadata,pdfinfo,namingTemplate,sourceMappings,clock,copy,inspect,extraFiles});this.running=null;this.timer=null;}
+  constructor({jobs,qbit,metadata,pdfinfo,rarInspector=null,minimumFreeSpaceMiB=1024,metadataSidecars=false,namingTemplate=null,sourceMappings=[],clock=Date.now,copy=verifiedCopy,inspect=file=>inspectDocument(file,pdfinfo,rarInspector),extraFiles=null,monitors=null,health=null}){Object.assign(this,{health,monitors,rarInspector,metadataSidecars,minimumFreeSpaceMiB,jobs,qbit,metadata,pdfinfo,namingTemplate,sourceMappings,clock,copy,inspect,extraFiles});this.running=null;this.timer=null;}
   tick(){if(this.running)return this.running;this.running=this.run().finally(()=>{this.running=null;});return this.running;}
   async run(){
+    const down=new Set();
     for(const job of this.jobs.all().filter(j=>j.protocol==='torrent'&&(['prepared','submitting','downloading','importing'].includes(j.state)||j.state==='imported'&&j.pendingTorrentRemoval&&!j.torrentRemoved))){
       if(job.nextAttemptAt>this.clock())continue;
+      // A client that did not answer is asked again only when its wait is over, and once per pass: its other
+      // jobs do not each wait for the same timeout, so one dead client does not hold up the others.
+      if(down.has(clientKey(job))||this.health?.waiting(clientKey(job)))continue;
       // The list is a snapshot: skip a job the user failed or retried while earlier jobs were processed.
       if(typeof this.jobs.get==='function'){const fresh=this.jobs.get(job.id);if(!fresh||fresh.state!==job.state)continue;}
       if(job.state==='imported'&&job.pendingTorrentRemoval){await this.settleSeedRemoval(job);continue;}
@@ -50,6 +57,13 @@ export class TorrentWorker {
         if(this.jobs.get?.(job.id)?.state==='failed')continue;
         if(job.state==='awaiting-review')job.state='downloading';
         if(job.state==='imported')job.state='importing';
+        // The client is down or refuses the sign-in. That is not this download's fault: it waits, however long
+        // the outage lasts, and continues when the client answers. System > Status names the client.
+        if(connectionFailure(error)&&!(job.state==='submitting'&&job.metadata?.magnet===true)){
+          down.add(clientKey(job));const first=job.workerError!=='client-unavailable';job.workerError='client-unavailable';job.outages=(job.outages||0)+1;
+          job.nextAttemptAt=this.clock()+Math.min(300000,15000*2**Math.min(job.outages,5));
+          this.jobs.save(job,first?'Download client is not answering; waiting for it, all source data retained':undefined);continue;
+        }
         job.attempts=(job.attempts||0)+1;
         const safe=['insufficient-library-space','client-job-missing','client-needs-attention','payload-requires-review','catalogue-record-missing','source-size-mismatch','payload-outside-profile'];
         job.workerError=safe.includes(error.message)?error.message:importFailureCode(error)?importFailureCode(error):/^Destination collision/.test(error.message)?'destination-conflict':/^(File is not a PDF|Encrypted PDF|PDF page count|Document archive)/.test(error.message)?'document-unreadable':'client-or-import-error';
@@ -73,7 +87,7 @@ export class TorrentWorker {
     if(this.jobs.get?.(job.id)?.state==='failed')return;
     let changed=false,event;const stalled=job.workerError==='download-stalled',now=this.clock(),left=current.amount_left,mark=job.transfer;
     if(job.state==='submitting'){job.state='downloading';changed=true;event='Submission reconciled without duplicate grab';}
-    if(job.attempts||job.workerError&&!stalled){job.attempts=0;delete job.workerError;delete job.nextAttemptAt;changed=true;event??='Download client answered again; transfer continues';}
+    if(job.attempts||job.outages||job.workerError&&!stalled){job.attempts=0;delete job.outages;delete job.workerError;delete job.nextAttemptAt;changed=true;event??='Download client answered again; transfer continues';}
     // Fetching a magnet's metadata counts as waiting for data: without peers it would sit there for good.
     const activity=current.activity??describeTorrent(current.state).activity;
     if(activity==='paused'||activity==='queued'&&!/metaDL$/i.test(String(current.state))){if(mark||stalled){delete job.transfer;if(stalled)delete job.workerError;changed=true;}}
@@ -88,6 +102,7 @@ export class TorrentWorker {
   // found in the client it continues, otherwise it fails cleanly and the issue is searched again.
   async settlePrepared(job){
     const created=Date.parse(job.createdAt);if(Number.isFinite(created)&&this.clock()-created<120000)return;
+    if(this.health?.waiting(clientKey(job)))return;
     let current;try{current=await this.qbit.get(job.id);}catch{return;}
     if(this.jobs.get?.(job.id)?.state==='failed')return;
     if(current){job.state='downloading';this.jobs.save(job,'Prepared download found in the client; no second add');return;}

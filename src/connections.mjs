@@ -1,4 +1,5 @@
-import {readFile} from 'node:fs/promises';
+import {readFile,copyFile} from 'node:fs/promises';
+import {writeFileAtomic} from './private-json.mjs';
 import path from 'node:path';
 import {localProwlarrConfig,QbitClient} from './clients.mjs';
 import {normalizeSeedPolicy} from './qbittorrent-policy.mjs';
@@ -43,6 +44,14 @@ export async function loadConnections(root,env=process.env,provided,secrets){
  const unavailable=name=>{throw Object.assign(Error(name+' connection is not configured'),{code:'connection_not_configured'});};
  const qbitClient=new QbitClient(result.qbittorrent,result.qbittorrent?fetch:async()=>unavailable('qBittorrent'));
  return {indexerId:result.prowlarr?.indexerId??null,category:result.prowlarr?.category||7010,prowlarr:()=>result.prowlarr?(result.prowlarr.localDiscovery?localProwlarrConfig():result.prowlarr):unavailable('Prowlarr'),sab:()=>result.sabnzbd||unavailable('SABnzbd'),qbit:()=>qbitClient,newznab:()=>result.newznab?new NewznabClient(result.newznab):unavailable('Newznab'),configured:Object.keys(result)};
+}
+// Connections that became Download Clients or Indexers entries leave the old connection file. The file as it was
+// is kept beside it.
+export async function stripAdoptedConnections(root,names){
+ const filename=path.join(root,'runtime/connections.json');let raw;try{raw=await readFile(filename,'utf8');}catch(error){if(error.code==='ENOENT')return false;throw error;}
+ const document=JSON.parse(raw.replace(/^\uFEFF/,'')),present=names.filter(name=>Object.hasOwn(document,name));if(!present.length)return false;
+ await copyFile(filename,filename+'.backup-'+Date.now());for(const name of present)delete document[name];
+ await writeFileAtomic(filename,JSON.stringify(document,null,2)+'\n');return true;
 }
 // The running process keeps one holder. Services ask it for prowlarr(), sab(), qbit() and
 // newznab() on every call, so apply() makes a saved connection take effect without a restart.

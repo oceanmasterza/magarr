@@ -109,6 +109,8 @@ const table=[
  ['DELETE',/^\/api\/v1\/blocklist\/[^/]+$/,'/api/v1/blocklist/unknown-entry'],
  ['GET PUT','/api/v1/download-client-instances'],
  ['POST','/api/v1/download-client-instances/test'],
+ ['GET PUT','/api/v1/indexer-instances'],
+ ['POST','/api/v1/indexer-instances/test'],
  ['GET PUT','/api/v1/packs/settings'],
  ['POST',/^\/api\/v1\/packs\/(?:preview|grab|inventory|preview-imports|import)$/,'/api/v1/packs/preview'],
 

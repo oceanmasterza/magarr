@@ -1,9 +1,18 @@
+import {failureText} from './source-health.mjs';
+// Download clients and indexers that failed at least twice in a row, with their names. One failed poll is not shown.
+export function failingSources({health,prefix,names={}}={}){return health?health.list(prefix).filter(row=>row.failures>=2).map(row=>({id:row.id.slice(prefix.length),name:names[row.id.slice(prefix.length)],reason:row.reason,detail:row.detail})).filter(row=>typeof row.name==='string'&&row.name):[];}
 // Read-only health checks. Connectivity is explicitly excluded unless tested on demand.
-export function systemHealth({roots=[],disks=[],jobs=[],clients=[],tasks=[],profileCount=0,damagedRecords=0,minimumFreeSpaceMiB=0,pdfInspector,failingConnections=[],titleServer=null,checkedAt=new Date().toISOString()}={}){
+export function systemHealth({roots=[],disks=[],jobs=[],clients=[],tasks=[],profileCount=0,damagedRecords=0,minimumFreeSpaceMiB=0,pdfInspector,failingConnections=[],titleServer=null,failingClients=[],failingIndexers=[],noDownloadClient=false,noIndexer=false,checkedAt=new Date().toISOString()}={}){
  const items=[],add=(id,severity,message,target,wiki)=>items.push({id,severity,message,target,wikiUrl:'https://magarr.media/wiki/health-checks.html#'+wiki});
  for(const root of roots){if(!root.available)add('root:'+root.id,'error',root.label+' is unavailable.','#settings/media','root-folder-unavailable');else if(Number.isFinite(root.freeSpace)&&root.freeSpace<minimumFreeSpaceMiB*1048576)add('space:'+root.id,'warning',root.label+' is below the configured free-space reserve.','#settings/media','free-space');}
  for(const disk of disks.filter(d=>d.label==='Downloads')){if(disk.unavailable)add('download-path','error','The download folder is unavailable.','#settings/media','download-folder-unavailable');else if(Number.isFinite(disk.free)&&disk.free<minimumFreeSpaceMiB*1048576)add('download-space','warning','The download folder is below the configured free-space reserve.','#settings/media','free-space');}
  const attention=jobs.filter(j=>j.state==='attention').length;if(attention)add('acquisitions','warning',attention+(attention===1?' download needs attention.':' downloads need attention.'),'#queue','downloads-need-attention');
+ // As upstream DownloadClientStatusCheck and IndexerStatusCheck: an error when every one is down, a warning otherwise.
+ const enabledClients=clients.filter(c=>c.enabled).length;
+ for(const client of failingClients)add('client:'+client.id,enabledClients&&failingClients.length>=enabledClients?'error':'warning','Download client '+client.name+' is unavailable. '+failureText(client.reason),'#settings/clients','download-client-unavailable');
+ for(const indexer of failingIndexers)add('indexer:'+indexer.id,'warning','Indexer '+indexer.name+' is unavailable. '+failureText(indexer.reason),'#settings/indexers','indexer-unavailable');
+ if(noDownloadClient)add('no-download-client','warning','No download client is available.','#settings/clients','no-download-client');
+ if(noIndexer)add('no-indexer','warning','No indexer is available.','#settings/indexers','no-indexer');
  const pending=clients.filter(c=>c.restartRequired).length;if(pending)add('clients-restart','warning',pending+(pending===1?' download client change needs':' download client changes need')+' a restart.','#settings/clients','download-client-restart');
  if(damagedRecords)add('damaged-records','error',damagedRecords+' saved magazine records are damaged and hidden. Restore a backup taken before the damage.','#backups','damaged-records');
  if(!profileCount)add('profiles','error','No quality profiles are configured.','#settings/profiles','no-quality-profiles');
@@ -14,5 +23,5 @@ export function systemHealth({roots=[],disks=[],jobs=[],clients=[],tasks=[],prof
  if(titleServer?.configured&&titleServer.state==='unreachable')add('title-server','warning','The Magarr title server is not answering. Add New and Bulk Import list titles from your library and your other sources until it does.','#discover','title-server');
  if(titleServer?.configured&&titleServer.state==='certificate')add('title-server','warning','The Magarr title server answered with a certificate this copy of Magarr does not expect. Install the current Magarr to use the title server again.','#discover','title-server');
  for(const task of tasks.filter(t=>t.enabled&&['failed','interrupted'].includes(t.state)))add('task:'+task.id,'warning',task.name+' '+(task.state==='failed'?'failed on its last run.':'was interrupted during its last run.'),'#tasks','task-failed');
- return {checkedAt,status:items.some(i=>i.severity==='error')?'error':items.length?'warning':'healthy',items,scope:'Folders, free space, downloads, profiles and tasks. Indexers and download clients are tested on their own settings pages.'};
+ return {checkedAt,status:items.some(i=>i.severity==='error')?'error':items.length?'warning':'healthy',items,scope:'Folders, free space, downloads, profiles, tasks, and download clients and indexers that keep failing.'};
 }

@@ -1039,7 +1039,7 @@ body.show-advanced .advanced-setting>label,body.show-advanced label.advanced-set
 .settings-card-labels{display:flex;flex-wrap:wrap;gap:6px}
 button.settings-card-add{align-items:center;justify-content:center;border-style:dashed;color:var(--inkMuted);font-size:40px;font-weight:300;line-height:1;cursor:pointer}
 button.settings-card-add:hover{color:var(--accent);background:var(--paperCard)}
-.form-status:empty,.download-clients>[role=status]:empty{display:none}
+.form-status:empty,.download-clients>[role=status]:empty,.indexers>[role=status]:empty{display:none}
 .download-client-dialog .form-status{margin:0;font-weight:500}
 .download-client-dialog .modal-body{display:flex;flex-direction:column;gap:16px}
 .download-client-dialog .modal-body>div{display:flex;flex-direction:column;gap:16px}

@@ -93,6 +93,9 @@ export class UiSettings {
    const secrets=readConnectionSecretsSync(this.root);let newSecrets=false;
    if(!credentials||typeof credentials!=='object'||Array.isArray(credentials))throw Object.assign(Error('Invalid credentials'),{status:400,code:'Invalid credential fields'});
    document=structuredClone(document);
+   // Download clients and Newznab indexers are set up on their own pages. A connection file that still names one
+   // is saved without it; a request that tries to set one here is refused.
+   if(kind==='connections'&&this.cards&&document&&typeof document==='object')for(const name of ['qbittorrent','sabnzbd','newznab'])if(document[name]!==undefined){if(JSON.stringify(document[name])!==JSON.stringify(before.document[name])||credentials[name])throw Object.assign(Error('Connection moved'),{status:400,code:'connection_moved'});delete document[name];}
    for(const [service,values] of Object.entries(credentials)){
     const allowed=service==='qbittorrent'?['username','password','cookie']:['prowlarr','sabnzbd','newznab'].includes(service)?['apiKey']:[];
     if(kind!=='connections'||!document?.[service]||!values||typeof values!=='object'||Array.isArray(values)||Object.keys(values).some(key=>!allowed.includes(key)))throw Object.assign(Error('Invalid credentials'),{status:400,code:'Invalid credential fields'});
@@ -105,7 +108,7 @@ export class UiSettings {
     for(const [key,port] of wanted)if(!await (this.portFree||portFree)(port,effective.bindAddress))throw Object.assign(Error('Port in use'),{status:409,code:key==='port'?'port_in_use':'https_port_in_use'});
    }
    if(kind==='settings'&&document.backupFolder&&document.backupFolder!==before.document.backupFolder){let info=null;try{info=await lstat(document.backupFolder);}catch{}if(!info?.isDirectory()||info.isSymbolicLink())throw Object.assign(Error('Backup folder does not exist'),{status:400,code:'backup_folder_not_found'});}
-   if(registry)for(const name of ['qbittorrent','sabnzbd'])if(before.document[name]?.baseUrl!==document[name]?.baseUrl)registry.assertLegacyChange(name,before.document[name],document[name]);
+   if(registry&&!this.cards)for(const name of ['qbittorrent','sabnzbd'])if(before.document[name]?.baseUrl!==document[name]?.baseUrl)registry.assertLegacyChange(name,before.document[name],document[name]);
    if(newSecrets)await writeConnectionSecrets(this.root,secrets);
    const filename=path.join(this.root,'runtime',kind+'.json');
    try{copyFileSync(filename,filename+'.backup-'+Date.now());}catch(e){if(e.code!=='ENOENT')throw e;}
@@ -119,7 +122,9 @@ export class UiSettings {
    if(live){this.connections.apply(loaded);registry?.applyLegacy(await legacyClientConfigs(loaded));}
    else if(registry)for(const name of ['qbittorrent','sabnzbd'])if(JSON.stringify(before.document[name])!==JSON.stringify(document[name])||Object.keys(credentials[name]||{}).length)registry.markLegacyPending(name);
    if(effective&&typeof this.applyLive==='function')try{this.applyLive(effective);}catch{/* The saved value applies at the next start. */}
-   return {...this.readNow(kind),restartRequired:kind==='settings'?restartNeeded(before.document,document,typeof this.applyLive==='function'?liveSettings:liveSettings.filter(key=>key.startsWith('backup'))):!live};
+   // Lets the running process take over values that need no restart.
+   let applied=[];try{applied=await this.onSaved?.(kind)||[];}catch{}
+   return {...this.readNow(kind),restartRequired:kind==='settings'?restartNeeded(before.document,document,typeof this.applyLive==='function'?liveSettings:liveSettings.filter(key=>key.startsWith('backup'))):!live,applied};
   }finally{this.busy=false;if(registry)registry.busy=false;}
  }
 }

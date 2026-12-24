@@ -150,7 +150,7 @@ export async function renderRelayDownloads(root,token,options={}){
  const panel=el('section',undefined,'card irc-relay');root.append(panel);
  let generation=0;
  async function build(savedMessage=''){
-  const current=++generation;panel.saveChanges=null;panel.replaceChildren(el('h2','Relay'),el('p','Relay requests a file from an XDCC bot on IRC, resumes interrupted transfers, accepts passive and secure DCC, and copies the finished file into the issue you choose. Start by adding an IRC network and its channel under IRC networks, then connect to it.'));
+  const current=++generation;panel.saveChanges=null;panel.replaceChildren(el('h2','Relay'),el('p','Requests files from XDCC bots on IRC. Add an IRC network under IRC networks, then connect to it.'));
   let enabled=false;try{enabled=!!(await call('plugins')).relay;}catch{}
   if(!enabled){const open=button('Open Plugins settings','primary');open.onclick=()=>{location.hash='settings/plugins';};panel.append(emptyState('Relay is a plugin and is turned off. Turn on Relay XDCC under Settings → Plugins, then come back to this page.',open));return;}
   const notice=el('p');notice.setAttribute('role','status');notice.hidden=true;
@@ -164,7 +164,7 @@ export async function renderRelayDownloads(root,token,options={}){
   const url=control('input','Relay URL',{type:'url',value:initial.settings.url||'',placeholder:'http://127.0.0.1:8788'}),apiKey=control('input','Relay API key',{type:'password',autocomplete:'off'});
   const urlRow=formRow('Relay URL',url,'The address of the Relay app on this computer.'),keyRow=formRow('Relay API key',apiKey,initial.settings.hasApiKey?'A key is saved. Leave this blank to keep it.':'The key shown on Relay’s LAN access screen.');
   const test=button('Test connection'),engine=el('form',undefined,'arr-form');engine.noValidate=true;
-  engine.append(fieldset('Relay engine',formRow('Mode',mode,'Integrated runs Relay inside Magarr and needs no other program. Standalone sends requests to a Relay app that is already running on this computer. Save Changes in the toolbar applies the mode.'),urlRow,keyRow,actionsRow(test)));
+  engine.append(fieldset('Relay engine',formRow('Mode',mode,'Integrated runs Relay inside Magarr. Standalone uses a Relay app that is already running on this computer.'),urlRow,keyRow,actionsRow(test)));
   const showMode=()=>{urlRow.hidden=keyRow.hidden=mode.value!=='external';};mode.onchange=showMode;showMode();
   engine.onsubmit=async event=>{
    event.preventDefault();

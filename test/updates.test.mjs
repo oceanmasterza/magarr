@@ -20,14 +20,16 @@ test('checker is disabled without trust key; checks contain no user data and rej
  await checker.stop();
 });
 
-test('repeated starts during a pending check create only one schedule and stop prevents orphan checks',async()=>{
- let calls=0,resolve;const checker=new UpdateChecker({publicKey:pem,clock:()=>now,intervalMs:20,fetcher:()=>{calls++;return new Promise(r=>resolve=r);}});
+test('repeated starts during a pending check create only one schedule and stop prevents orphan checks',async t=>{
+ // The schedule moves only when told to: a slow PC must not start a check in the middle of a test.
+ t.mock.timers.enable({apis:['setTimeout']});let calls=0,resolve;const checker=new UpdateChecker({publicKey:pem,clock:()=>now,intervalMs:20,fetcher:()=>{calls++;return new Promise(r=>resolve=r);}});
  checker.start();checker.start();assert.equal(calls,1);resolve(new Response(JSON.stringify(envelope())));await new Promise(r=>setImmediate(r));
- assert.ok(checker.timer);await checker.stop();assert.equal(checker.status().nextCheckAt,null);await new Promise(r=>setTimeout(r,45));assert.equal(calls,1);
+ assert.ok(checker.timer);await checker.stop();assert.equal(checker.status().nextCheckAt,null);t.mock.timers.tick(45);await new Promise(r=>setImmediate(r));assert.equal(calls,1);
 });
 
-test('stop and restart during initial check invalidate the old scheduler generation',async()=>{
- let calls=0,resolve;const checker=new UpdateChecker({publicKey:pem,clock:()=>now,intervalMs:20,fetcher:()=>{calls++;return new Promise(r=>resolve=r);}});
+test('stop and restart during initial check invalidate the old scheduler generation',async t=>{
+ // The schedule moves only when told to: a slow PC must not start a check in the middle of a test.
+ t.mock.timers.enable({apis:['setTimeout']});let calls=0,resolve;const checker=new UpdateChecker({publicKey:pem,clock:()=>now,intervalMs:20,fetcher:()=>{calls++;return new Promise(r=>resolve=r);}});
  checker.start();const stopping=checker.stop();checker.start();resolve(new Response(JSON.stringify(envelope())));await stopping;await new Promise(r=>setImmediate(r));
- assert.equal(calls,1);assert.ok(checker.timer);await checker.stop();await new Promise(r=>setTimeout(r,45));assert.equal(calls,1);
+ assert.equal(calls,1);assert.ok(checker.timer);await checker.stop();t.mock.timers.tick(45);await new Promise(r=>setImmediate(r));assert.equal(calls,1);
 });

@@ -1279,3 +1279,5 @@ main>header>.page-toolbar-section:not(.right),main>header #page-actions:not(:emp
 .icon-monitoring{--icon:path(evenodd,"M3 1h10v14l-5-3.5L3 15z M5 3v8.2l3-2.1 3 2.1V3z")}
 .cell-actions>.icon-button+.icon-button{margin-left:4px}
 .table-controls>input:not([type=checkbox],[type=radio]){flex-basis:110px}
+dialog.rename-preview{width:min(1000px,calc(100vw - 40px))}
+dialog.rename-preview td{overflow-wrap:anywhere}

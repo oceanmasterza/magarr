@@ -64,7 +64,7 @@ test('Preview Rename lists existing and new paths, renames the ticked files and 
   const dialog=await openRenamePreview({document,api,publicationId:'p',onRenamed:()=>{renamed++;}});
   assert.equal(dialog.open,true);
   assert.deepEqual(calls[0],['library/rename/preview',{publicationId:'p'}]);
-  const status=dialog.children.find(node=>node.attributes.role==='status'),button=dialog.children.find(node=>node.textContent==='Rename');
+  const status=dialog.all().find(node=>node.attributes.role==='status'),button=dialog.all().find(node=>node.tagName==='button'&&node.textContent==='Rename');
   assert.equal(status.textContent,'Naming pattern: {Magazine} ({Year})/{Issue}');
   assert.match(dialog.textContent,/Existing path.*New path/);
   assert.match(dialog.textContent,/Example\\old a\.pdf.*Example \(2026\)\\new a\.pdf/);
@@ -78,12 +78,12 @@ test('Preview Rename lists existing and new paths, renames the ticked files and 
   // Nothing ticked: nothing to send.
   const left=dialog.all().filter(node=>node.tagName==='input'&&node.value);left[0].checked=false;left[0].onchange();
   assert.equal(button.disabled,true);
-  dialog.children.find(node=>node.textContent==='Close').onclick();
+  dialog.all().find(node=>node.tagName==='button'&&node.textContent==='Close').onclick();
   assert.equal(document.body.children.length,0);
   // Nothing to rename.
   items=[];
   const empty=await openRenamePreview({document,api});
-  assert.equal(empty.children.find(node=>node.attributes.role==='status').textContent,'No files to rename.');
+  assert.equal(empty.all().find(node=>node.attributes.role==='status').textContent,'No files to rename.');
   assert.deepEqual(calls.at(-1),['library/rename/preview',{}]);
 });
 

@@ -114,7 +114,7 @@ test('the magazine page shows the header, the toolbar in the page bar and the ne
   assert.equal(context.publicationTitle,'Garden Life');
   const hero=root.children[0];assert.match(hero.className,/publication-detail/);assert.match(hero.textContent,/Garden Life/);assert.match(hero.textContent,/D:\\Magazines/);assert.match(hero.textContent,/Magazine PDF/);assert.match(hero.textContent,/English/);assert.match(hero.textContent,/United Kingdom/);assert.match(hero.textContent,/Bloom/);
   assert.doesNotMatch(root.textContent,/Metadata coverage|Metadata review|not recorded|Magazine folder|unspecified/);
-  assert.deepEqual(hosts['page-actions'].children[0].children.filter(n=>n.tagName==='button').map(n=>n.textContent),['Refresh & Scan','Search Monitored','Manage Issues','Add Issue','History','Issue Monitoring','Edit','Delete']);
+  assert.deepEqual(hosts['page-actions'].children[0].children.filter(n=>n.tagName==='button').map(n=>n.textContent),['Refresh & Scan','Search Monitored','Preview Rename','Manage Issues','Add Issue','History','Issue Monitoring','Edit','Delete']);
   assert.deepEqual(hosts['page-actions-right'].children[0].children.map(n=>n.textContent),['Expand All','Collapse All']);
   const years=root.children.filter(n=>n.tagName==='details');assert.deepEqual(years.map(y=>byClass(y,'year-title')[0].textContent),['2027','2026','2025','Undated']);
   const rows=years[1].children.find(n=>n.tagName==='table').children[1].children;assert.deepEqual(rows.map(r=>r.children[2].textContent),['Issue i3','Issue i2'],'newest issue first inside a year');

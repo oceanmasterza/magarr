@@ -3,12 +3,12 @@ class Node{constructor(tag,text=''){this.tag=tag;this.textContent=text;this.chil
 const doc={createElement:t=>new Node(t)},find=(host,text)=>host.children.flatMap(c=>[c,...c.children]).find(n=>n.textContent===text),labels=node=>node.children.filter(n=>n.tag==='button').map(n=>n.textContent);
 test('the toolbar follows the series page: refresh, search, manage, history, monitoring, edit, delete, then expand and collapse',async()=>{
  const host=new Node('div'),right=new Node('div'),statusHost=new Node('div'),seen=[];
- const {bar,status}=renderPublicationActions(host,{document:doc,toolbar:true,rightHost:right,statusHost,publicationId:'p',api:async()=>({counts:{}}),onHistory:id=>seen.push(['history',id]),onMonitoring:()=>seen.push('monitoring'),onExpand:value=>seen.push(value),onManage:()=>seen.push('manage'),onAddIssue:()=>seen.push('add'),onEdit:()=>seen.push('edit'),onDelete:()=>seen.push('delete')});
- assert.deepEqual(labels(bar),['Refresh & Scan','Search Monitored','Manage Issues','Add Issue','History','Issue Monitoring','Edit','Delete']);
+ const {bar,status}=renderPublicationActions(host,{document:doc,toolbar:true,rightHost:right,statusHost,publicationId:'p',api:async()=>({counts:{}}),onHistory:id=>seen.push(['history',id]),onMonitoring:()=>seen.push('monitoring'),onExpand:value=>seen.push(value),onRename:()=>seen.push('rename'),onManage:()=>seen.push('manage'),onAddIssue:()=>seen.push('add'),onEdit:()=>seen.push('edit'),onDelete:()=>seen.push('delete')});
+ assert.deepEqual(labels(bar),['Refresh & Scan','Search Monitored','Preview Rename','Manage Issues','Add Issue','History','Issue Monitoring','Edit','Delete']);
  assert.deepEqual(labels(right.children[0]),['Expand All','Collapse All']);assert.equal(statusHost.children[0],status);
  assert.ok(bar.children.every(n=>n.tag!=='button'||n.className==='page-toolbar-button'));
- for(const label of ['Manage Issues','Add Issue','History','Issue Monitoring','Edit','Delete'])await find(host,label).onclick();await find(right,'Collapse All').onclick();
- assert.deepEqual(seen,['manage','add',['history','p'],'monitoring','edit','delete',false]);
+ for(const label of ['Preview Rename','Manage Issues','Add Issue','History','Issue Monitoring','Edit','Delete'])await find(host,label).onclick();await find(right,'Collapse All').onclick();
+ assert.deepEqual(seen,['rename','manage','add',['history','p'],'monitoring','edit','delete',false]);
 });
 test('Search Monitored sends the issues in batches and counts what was queued; completed sources are never refreshed',async()=>{
  const host=new Node('div'),calls=[];

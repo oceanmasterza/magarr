@@ -30,10 +30,10 @@ export function fileDeleteButton({document=globalThis.document,api,record,option
 
 // Preview Rename: the files whose path the naming format changes, each with a box, then Rename.
 export async function openRenamePreview({document=globalThis.document,api,publicationId,onRenamed=()=>{}}={}){
-  const dialog=node(document,'dialog',undefined,'bulk-editor'),status=node(document,'p','Loading…'),list=node(document,'div'),rename=node(document,'button','Rename','primary'),close=node(document,'button','Close');
+  const dialog=node(document,'dialog',undefined,'modal rename-preview'),shell=node(document,'div'),header=node(document,'header',undefined,'modal-header'),body=node(document,'div',undefined,'modal-body'),footer=node(document,'footer',undefined,'modal-footer'),status=node(document,'p','Loading…'),list=node(document,'div'),rename=node(document,'button','Rename','primary'),close=node(document,'button','Close');
   status.setAttribute('role','status');rename.type=close.type='button';rename.disabled=true;
   close.onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();
-  dialog.append(node(document,'h2','Preview Rename'),status,list,rename,close);
+  header.append(node(document,'h2','Preview Rename'));body.append(status,list);footer.append(close,rename);shell.append(header,body,footer);dialog.append(shell);
   document.body.append(dialog);dialog.showModal();
   let boxes=[];
   const count=()=>{rename.disabled=!boxes.some(box=>box.checked);};

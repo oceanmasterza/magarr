@@ -11,7 +11,7 @@
 // it is what PowerShell would approve. Everything else, and every doubt, goes to PowerShell.
 import {execFile} from 'node:child_process';
 import {createHash,randomUUID} from 'node:crypto';
-import {readFile,rename,rm,writeFile} from 'node:fs/promises';
+import {readFile,rename,rm,stat,writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {promisify} from 'node:util';
@@ -37,8 +37,9 @@ export function serviceSid(name){
 const shortNames={SY:'S-1-5-18',BA:'S-1-5-32-544'};
 // True only for a permission list that is closed to inheritance and whose every entry either denies
 // access or allows it to one of the accounts in allowed. Any entry of another kind is a doubt.
+// The audit list that may follow (S:...) says what Windows logs and gives nobody access.
 export function sddlIsPrivate(sddl,allowed){
- const list=/^D:([A-Z]*)((?:\([^()]*\))+)$/.exec(String(sddl).trim());
+ const list=/^D:([A-Z]*)((?:\([^()]*\))+)(?:S:[A-Z_]*(?:\([^()]*\))*)?$/.exec(String(sddl).trim());
  if(!list||!list[1].includes('P'))return false;
  for(const entry of list[2].slice(1,-1).split(')(')){
   const parts=entry.split(';');
@@ -49,11 +50,16 @@ export function sddlIsPrivate(sddl,allowed){
  return true;
 }
 
+const systemTool=systemRoot=>name=>path.join(systemRoot||'C:/Windows','System32',name);
+async function ownSid(run,system){
+ const {stdout}=await run(system('whoami.exe'),['/user','/fo','csv','/nh'],{windowsHide:true,timeout:15000});
+ return /"(S-1-[0-9-]+)"\s*$/.exec(String(stdout).trim())?.[1]||null;
+}
+
 // The check without PowerShell. It only ever answers "these are private" or "I cannot tell".
 export async function looksPrivate(files,{root,run=promisify(execFile),systemRoot=process.env.SystemRoot}={}){
- const system=name=>path.join(systemRoot||'C:/Windows','System32',name);
- const {stdout}=await run(system('whoami.exe'),['/user','/fo','csv','/nh'],{windowsHide:true,timeout:15000});
- const me=/"(S-1-[0-9-]+)"\s*$/.exec(String(stdout).trim())?.[1];
+ const system=systemTool(systemRoot);
+ const me=await ownSid(run,system);
  if(!me)return false;
  let service='Magarr';
  try{service=JSON.parse(await readFile(path.join(root,'runtime','service-registration.json'),'utf8')).name;}catch(error){if(error?.code!=='ENOENT')return false;}
@@ -70,21 +76,50 @@ export async function looksPrivate(files,{root,run=promisify(execFile),systemRoo
  return true;
 }
 
+// Closes new files and folders to everyone but this account, SYSTEM and Administrators with icacls.
+// It answers false, and PowerShell does the work, whenever a Magarr service may belong to this folder:
+// the service's own account needs access then, and the PowerShell scripts know how to grant it.
+export async function makePrivate(files,{root,run=promisify(execFile),systemRoot=process.env.SystemRoot}={}){
+ const system=systemTool(systemRoot);
+ try{await stat(path.join(root,'runtime','service-registration.json'));return false;}catch(error){if(error?.code!=='ENOENT')return false;}
+ let service=null;
+ try{service=String((await run(system('sc.exe'),['qc','Magarr'],{windowsHide:true,timeout:15000})).stdout);}
+ catch(error){if(!/\b1060\b/.test(String(error?.stdout??'')))return false;/* 1060: no service of that name */}
+ if(service!==null){
+  const image=/BINARY_PATH_NAME\s*:\s*(.+)/.exec(service)?.[1];
+  if(!image||image.toLowerCase().includes(path.resolve(root).toLowerCase()))return false;
+ }
+ const me=await ownSid(run,system);
+ if(!me)return false;
+ for(const file of files){
+  const right=(await stat(file)).isDirectory()?':(OI)(CI)F':':F';
+  await run(system('icacls.exe'),[file,'/inheritance:r','/grant:r','*S-1-5-18'+right,'*S-1-5-32-544'+right,'*'+me+right],{windowsHide:true,timeout:15000});
+ }
+ return true;
+}
+
 const same=(a,b)=>{const keys=Object.keys(b);return !!a&&typeof a==='object'&&Object.keys(a).length===keys.length&&keys.every(key=>a[key]===b[key]);};
 
 // repair(): the PowerShell check. Returns 'unchanged' when the record still matches, 'verified' when the
-// permissions were found private without PowerShell, and 'checked' when PowerShell ran.
-export async function verifiedProtection({root,files,repair,stateFile=path.join(root,'runtime','protection-verified.json'),fingerprints=permissionFingerprints,native=looksPrivate,user=account()}){
+// permissions were found private without PowerShell, 'closed' when icacls made them private, and
+// 'checked' when PowerShell ran.
+export async function verifiedProtection({root,files,repair,stateFile=path.join(root,'runtime','protection-verified.json'),fingerprints=permissionFingerprints,native=looksPrivate,close=makePrivate,user=account()}){
+ const isPrivate=()=>Promise.resolve().then(()=>native(absolute,{root})).then(answer=>answer===true,()=>false);
  const record=async prints=>{const temporary=stateFile+'.tmp';await writeFile(temporary,JSON.stringify({version:1,user,files:prints}));await rename(temporary,stateFile);};
  const absolute=files.map(file=>path.join(root,file));
  let before=null;try{before=await fingerprints(absolute);}catch{/* PowerShell decides */}
  if(before){
   try{const saved=JSON.parse(await readFile(stateFile,'utf8'));if(saved?.version===1&&saved.user===user&&same(saved.files,before))return 'unchanged';}catch{/* no record yet, or one that cannot be read */}
  }
- if(before&&await Promise.resolve().then(()=>native(absolute,{root})).catch(()=>false)===true){
+ if(before&&await isPrivate()){
   // Recorded only if nothing changed while it was being read.
   try{if(same(await fingerprints(absolute),before))await record(before);}catch{/* the next start looks again */}
   return 'verified';
+ }
+ // What icacls closed is read back before it is trusted.
+ if(before&&await Promise.resolve().then(()=>close(absolute,{root})).then(answer=>answer===true,()=>false)&&await isPrivate()){
+  try{await record(await fingerprints(absolute));}catch{/* the next start looks again */}
+  return 'closed';
  }
  await repair();
  try{await record(await fingerprints(absolute));}catch{/* the next start checks again */}

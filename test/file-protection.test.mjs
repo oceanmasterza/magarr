@@ -5,7 +5,7 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {looksPrivate,permissionFingerprints,sddlIsPrivate,serviceSid,verifiedProtection} from '../src/file-protection.mjs';
+import {looksPrivate,makePrivate,permissionFingerprints,sddlIsPrivate,serviceSid,verifiedProtection} from '../src/file-protection.mjs';
 
 async function folder(t){const root=await mkdtemp(path.join(tmpdir(),'magarr-protection-'));t.after(()=>rm(root,{recursive:true,force:true}));await mkdir(path.join(root,'runtime'));return root;}
 const files=['runtime/api-token','runtime/sessions.sqlite'];
@@ -60,6 +60,9 @@ test('a permission list counts as private only when it is closed and names nobod
  const me='S-1-5-21-1-2-3-1001',allowed=[me,'S-1-5-18','S-1-5-32-544',serviceSid('Magarr')];
  assert.equal(sddlIsPrivate(`D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${me})`,allowed),true);
  assert.equal(sddlIsPrivate(`D:P(A;;FA;;;SY)(A;;FA;;;${serviceSid('Magarr')})(D;;FA;;;WD)`,allowed),true,'an entry that denies access harms nothing');
+ // The list an installed Magarr has: this account, the service with the right to change, and an empty audit list.
+ assert.equal(sddlIsPrivate(`D:PAI(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;${me})(A;;0x1301bf;;;${serviceSid('Magarr')})S:PAINO_ACCESS_CONTROL`,allowed),true);
+ assert.equal(sddlIsPrivate(`D:PAI(A;;FA;;;SY)(A;;FR;;;WD)S:PAINO_ACCESS_CONTROL`,allowed),false);
  assert.equal(sddlIsPrivate(`D:AI(A;OICI;FA;;;SY)(A;OICI;FA;;;${me})`,allowed),false,'open to inheritance');
  assert.equal(sddlIsPrivate(`D:PAI(A;OICI;FA;;;SY)(A;;0x1200a9;;;BU)`,allowed),false,'Users may read');
  assert.equal(sddlIsPrivate(`D:PAI(A;OICI;FA;;;SY)(A;;FR;;;WD)`,allowed),false,'Everyone may read');
@@ -113,4 +116,49 @@ test('on Windows a folder closed with icacls is seen as private and an ordinary 
  assert.equal(await looksPrivate([target],{root}),true);
  await run(icacls,[target,'/grant','*S-1-5-32-545:(OI)(CI)R'],{windowsHide:true});
  assert.equal(await looksPrivate([target],{root}),false,'Users may read');
+});
+
+test('a new folder is closed with icacls, read back, and PowerShell is left out',async t=>{
+ const root=await folder(t);let repairs=0,closed=false,calls=[];
+ const fingerprints=async list=>Object.fromEntries(list.map(file=>[file,closed?'closed':'open']));
+ const start=(close)=>verifiedProtection({root,files,repair:async()=>{repairs++;},fingerprints,native:async()=>{calls.push('look');return closed;},close,user:'owner'});
+ assert.equal(await start(async()=>{calls.push('close');closed=true;return true;}),'closed');
+ assert.deepEqual(calls,['look','close','look']);assert.equal(repairs,0);
+ assert.equal(await start(async()=>{throw Error('not asked');}),'unchanged');
+ // icacls said it worked but the folder is still open: PowerShell decides.
+ await rm(path.join(root,'runtime','protection-verified.json'));closed=false;
+ assert.equal(await start(async()=>true),'checked');assert.equal(repairs,1);
+ await rm(path.join(root,'runtime','protection-verified.json'));
+ assert.equal(await start(async()=>false),'checked');assert.equal(await start(async()=>{throw Error('icacls failed');}),'unchanged');
+ assert.equal(repairs,2);
+});
+
+test('icacls is not used to close a folder that a Magarr service may own',async t=>{
+ const root=await folder(t),target=path.join(root,'runtime','api-token');await writeFile(target,'x');
+ let service=`        BINARY_PATH_NAME   : "C:\\Elsewhere\\dotnet.exe" "C:\\Elsewhere\\ServiceHost.dll" "C:\\Elsewhere"\r\n`,granted=[];
+ const run=async(tool,args)=>{
+  const name=path.basename(tool);
+  if(name==='sc.exe'){if(service===null)throw Object.assign(Error('failed'),{stdout:'[SC] OpenService FAILED 1060:\r\n'});if(service==='denied')throw Object.assign(Error('failed'),{stdout:'[SC] OpenService FAILED 5:\r\n'});return {stdout:service};}
+  if(name==='whoami.exe')return {stdout:'"pc\\\\owner","S-1-5-21-1-2-3-1001"\r\n'};
+  granted.push(args);return {stdout:''};
+ };
+ const ask=()=>makePrivate([target],{root,run,systemRoot:'C:/Windows'});
+ assert.equal(await ask(),true,'the Magarr service of another folder');
+ assert.deepEqual(granted,[[target,'/inheritance:r','/grant:r','*S-1-5-18:F','*S-1-5-32-544:F','*S-1-5-21-1-2-3-1001:F']]);
+ service=null;assert.equal(await ask(),true,'no Magarr service');
+ service=`        BINARY_PATH_NAME   : "${root}\\runtime\\dotnet\\dotnet.exe" "${root.toUpperCase()}\\runtime\\service-host\\ServiceHost.dll"\r\n`;granted=[];
+ assert.equal(await ask(),false,'the service runs from this folder');
+ service='denied';assert.equal(await ask(),false);service='nothing useful';assert.equal(await ask(),false);
+ service=null;await writeFile(path.join(root,'runtime','service-registration.json'),'{"name":"Magarr-test"}');
+ assert.equal(await ask(),false,'a registered service');assert.deepEqual(granted,[]);
+});
+
+test('on Windows a new folder and a new file are closed without PowerShell',{skip:process.platform!=='win32'&&'Windows only'},async t=>{
+ const root=await folder(t),target=path.join(root,'runtime','connection-secrets'),token=path.join(root,'runtime','api-token');
+ await mkdir(target);await writeFile(token,'x');
+ let powershell=0;
+ assert.equal(await verifiedProtection({root,files:['runtime/connection-secrets','runtime/api-token'],repair:async()=>{powershell++;}}),'closed');
+ assert.equal(powershell,0);assert.equal(await looksPrivate([target,token],{root}),true);
+ await writeFile(path.join(target,'new.json'),'{}');assert.equal(await readFile(token,'utf8'),'x');
+ assert.equal(await verifiedProtection({root,files:['runtime/connection-secrets','runtime/api-token'],repair:async()=>{powershell++;}}),'unchanged');
 });

@@ -313,11 +313,48 @@ $icon.add_MouseClick($script:trayOnIconMouseClick)
 $icon.add_DoubleClick($script:trayOnIconDoubleClick)
 $icon.add_MouseDoubleClick($script:trayOnIconDoubleClick)
 $icon.add_MouseUp($script:trayOnIconMouseUp)
+# The full check asks Windows who owns the port, which costs about half a second of processor time.
+# Every five seconds, that is a tenth of a processor core for as long as the PC is on. Once the full
+# check has named Magarr's process, a tick only confirms that this process is still running and
+# still answers as itself. Anything else goes back to the full check.
+$script:trayKnown=$null
+function Test-MagarrTrayStillUp {
+    $known=$script:trayKnown
+    if($known){
+        try{
+            $process=[Diagnostics.Process]::GetProcessById([int]$known.Id)
+            if($process.ProcessName -eq 'node'){
+                $request=[Net.HttpWebRequest]::Create($known.Url)
+                $request.Proxy=$null
+                $request.AllowAutoRedirect=$false
+                $request.Timeout=2500
+                $request.ReadWriteTimeout=2500
+                $request.Headers['Authorization']='Bearer '+[IO.File]::ReadAllText((Join-Path $script:trayApplicationRoot 'runtime/api-token')).Trim()
+                $response=$request.GetResponse()
+                try{
+                    if([int]$response.StatusCode -eq 200){
+                        $reader=[IO.StreamReader]::new($response.GetResponseStream())
+                        try{$status=$reader.ReadToEnd() | ConvertFrom-Json}finally{$reader.Dispose()}
+                        if($status.processId -eq $known.Id){return $true}
+                    }
+                }finally{$response.Close()}
+            }
+        }catch{}
+        $script:trayKnown=$null
+    }
+    if(-not (Test-MagarrTrayUp)){return $false}
+    try{
+        $endpoint=Get-MagarrTrayEndpoint
+        $owner=Get-MagarrListenerOwner $script:trayApplicationRoot ([int]$endpoint.Port)
+        if($owner){$script:trayKnown=@{Id=[int]$owner;Url=('http://127.0.0.1:'+[int]$endpoint.Port+(Get-MagarrUrlBase $endpoint.UrlBase)+'/api/v1/system-status')}}
+    }catch{$script:trayKnown=$null}
+    return $true
+}
 $script:trayOnTimer={
     param($sender,$e)
     if($script:trayBusy -or $script:trayRestarting -or $script:trayExiting){return}
     $up=$false
-    try{$up=Test-MagarrTrayUp}catch{$up=$false}
+    try{$up=Test-MagarrTrayStillUp}catch{$up=$false}
     $alive=$false;$setup=$false;$changed=$false
     if($up){
         try{$changed=((Get-MagarrTrayScriptStamp) -ne $script:trayScriptStamp)}catch{$changed=$false}

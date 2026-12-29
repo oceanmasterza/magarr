@@ -95,6 +95,8 @@ import {fileURLToPath} from 'node:url';
 import {execFile,spawn} from 'node:child_process';
 import {existsSync} from 'node:fs';
 import {scheduleProcessRestart} from '../src/process-restart.mjs';
+import {patientExecFile} from '../src/private-json.mjs';
+import {verifiedProtection} from '../src/file-protection.mjs';
 import {watchProcess,closeServer,stopAll,openStore} from '../src/lifecycle.mjs';
 import {removeUnfinishedBackups} from '../src/backup-leftovers.mjs';
 import {pruneRunFiles} from '../src/runtime-leftovers.mjs';
@@ -114,7 +116,7 @@ try{await applyPendingRestore(applicationRoot);}catch(error){if(error.code!=='re
 // Runs beside the rest of the start. A backup that this run makes is newer than the time given here.
 removeUnfinishedBackups(applicationRoot,{before:Date.now()}).catch(()=>console.error('Unfinished backups could not be removed.'));
 pruneRunFiles(applicationRoot).catch(()=>console.error('Output files of earlier runs could not be removed.'));
-// Windows needs about half a second for each permission check. They run beside the rest of the start;
+// A permission check by PowerShell takes half a second on an idle PC and far longer on a busy one. It runs beside the rest of the start;
 // `protection` is awaited before the session store opens and before anything listens.
 const filename='runtime/api-token';let token,firstStart=false;
 for(const name of [filename,'runtime/settings.json','runtime/connections.json'])await waitForFile(name);
@@ -122,8 +124,9 @@ try{token=(await readFile(filename,'utf8')).trim();}catch(error){if(error.code!=
 // A key file that lost its content is of no use to any program that had the key. Written in place, so the file keeps its permissions.
 if(!/^[\x21-\x7e]{32,512}$/.test(token)){token=randomBytes(32).toString('hex');await writeFile(filename,token,{mode:0o600});console.error('The API key file was damaged. A new API key was made.');addRecoveryNotice({kind:'api-key',file:'api-token'});}
 try{await writeFile('runtime/sessions.sqlite','',{flag:'wx',mode:0o600});}catch(error){if(error.code!=='EEXIST')throw error;}
-const protect=(script,...options)=>promisify(execFile)(path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe'),['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',path.join(applicationRoot,'scripts',script),...options],{windowsHide:true,timeout:30000});
-const protection=process.platform==='win32'?Promise.all([protect('Protect-ApiToken.ps1','-Ensure'),protect('Protect-SessionStore.ps1')]):Promise.resolve();
+const protect=(script,...options)=>patientExecFile(path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe'),['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',path.join(applicationRoot,'scripts',script),...options],{windowsHide:true});
+// PowerShell is started only when the permissions differ from the ones it approved last time.
+const protection=process.platform==='win32'?verifiedProtection({root:applicationRoot,files:['runtime/api-token','runtime/sessions.sqlite'],repair:()=>Promise.all([protect('Protect-ApiToken.ps1','-Ensure'),protect('Protect-SessionStore.ps1')])}):Promise.resolve();
 protection.catch(()=>{});// reported where it is awaited
 // A settings file that cannot be read gives way to the last copy that loaded.
 for(const kind of ['settings','connections'])restoreSavedCopy(applicationRoot,kind);

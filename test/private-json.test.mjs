@@ -51,3 +51,14 @@ test('nothing is written to a private folder that could not be protected, and th
  refuse=false;await save();await save();assert.deepEqual([checks,written],[3,2]);
  await assert.rejects(inPrivateFolder(root,()=>{throw Error('disk full');},{platform:'win32'}),/disk full/);await save();assert.equal(written,3);
 });
+
+test('a protection step stopped for taking too long is tried once more with more time',async()=>{
+ const {patientExecFile}=await import('../src/private-json.mjs');
+ const seen=[],slow=Object.assign(Error('Command failed'),{killed:true,signal:'SIGTERM'});
+ const answer=await patientExecFile('powershell.exe',['-File','x.ps1'],{windowsHide:true,run:async(file,args,options)=>{seen.push(options.timeout);if(seen.length===1)throw slow;return {stdout:'done'};}});
+ assert.deepEqual(seen,[60000,180000]);assert.equal(answer.stdout,'done');
+ await assert.rejects(patientExecFile('powershell.exe',[],{run:async()=>{throw slow;}}),/Command failed/,'still too slow the second time');
+ let runs=0;
+ await assert.rejects(patientExecFile('powershell.exe',[],{run:async()=>{runs++;throw Object.assign(Error('exit 1'),{code:1});}}),/exit 1/);
+ assert.equal(runs,1,'a script that failed by itself is not run again');
+});

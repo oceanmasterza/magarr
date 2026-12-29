@@ -21,7 +21,16 @@ export async function writeFileAtomic(filename,data,{mode=0o600,temporary=filena
   await replaceFile(temporary,filename,renameFile);
  }catch(error){if(created)try{unlinkSync(temporary);}catch{/* already gone */}throw error;}
 }
-const protect=root=>promisify(execFile)(path.join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe'),['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',path.join(root,'scripts/Protect-ConnectionSecrets.ps1')],{windowsHide:true,timeout:15000});
+// PowerShell can need a long time to start on a busy PC: at boot, or during a virus scan. A run that
+// was stopped for taking too long is tried once more with more time. Any other failure is final.
+// The scripts run this way only set who may open a file, so a second run is harmless.
+export async function patientExecFile(file,args,{timeouts=[60000,180000],run=promisify(execFile),...options}={}){
+ for(const [index,timeout] of timeouts.entries()){
+  try{return await run(file,args,{...options,timeout});}
+  catch(error){if(!(error?.killed||error?.signal==='SIGTERM')||index===timeouts.length-1)throw error;}
+ }
+}
+const protect=root=>patientExecFile(path.join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe'),['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',path.join(root,'scripts/Protect-ConnectionSecrets.ps1')],{windowsHide:true});
 const folders=new Map();
 // Checking who may open the private folder starts PowerShell, which takes one to three seconds. Windows changes the
 // folder's ctime with every change of its permissions or its entries, so the check is only repeated when something

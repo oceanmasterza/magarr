@@ -50,7 +50,7 @@ async function keyFor(root){
 }
 
 export async function hubRequest(key,route,{method='GET',body,mimeType,timeout=30000}={}){
- if(!/^\/v1\/(?:image-profiles|images(?:\/[a-f0-9]{32})?)$/.test(route))throw Error('Invalid GPU Hub route');
+ if(!/^\/v1\/(?:image-profiles|worker-state|images(?:\/[a-f0-9]{32})?)$/.test(route))throw Error('Invalid GPU Hub route');
  if(!gpuEndpoint.startsWith('https://'))throw Error('GPU Hub address is not set; set MAGARR_GPU_HUB_URL where Magarr runs');
  // Explicit verification stays enabled even if a parent process has unsafe TLS defaults.
  const ca=[...tls.getCACertificates('default'),...tls.getCACertificates('system')];
@@ -76,10 +76,14 @@ export async function hubRequest(key,route,{method='GET',body,mimeType,timeout=3
 }
 
 export async function testGpuHub(root,{request=hubRequest,key}={}){
- const response=await request(key||await keyFor(root),'/v1/image-profiles');
+ key=key||await keyFor(root);
+ const response=await request(key,'/v1/image-profiles');
  if(response.status!==200)throw Error('GPU Hub profile check returned HTTP '+response.status+'; the Hub API must support magazine-cover-v1');
  if(response.data?.project?.toLowerCase()!=='magarr covers')throw Error('GPU_HUB_KEY must belong to project Magarr Covers');
  if(!response.data?.profiles?.includes(gpuProfile))throw Error('GPU Hub magazine-cover-v1 profile is unavailable');
+ const workers=await request(key,'/v1/worker-state');
+ if(workers.status!==200||workers.data?.ready!==true||workers.data?.vision!==true||workers.data?.ocr!==true)
+  throw Object.assign(Error('GPU Hub cover workers are unavailable; processing is paused until the Hub reports OCR and vision ready'),{code:'GPU_HUB_UNAVAILABLE'});
  return {ok:true,ready:true,profile:gpuProfile};
 }
 

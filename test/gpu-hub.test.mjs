@@ -8,7 +8,7 @@ const id='a'.repeat(32);
 const done={id,state:'done',result:{profile:gpuProfile,ocr:'Flower Garden Issue 42 December 2026',description:'A flower magazine.',codes:['9771234567003'],ocr_truncated:false,vision_truncated:false,cover:{title:'Flower Garden',issueNumber:'42',coverDate:'2026-12',confidence:.8}}};
 function harness(respond){
  let time=0,entries={};const calls=[];
- const options={key:'test-only',now:()=>time,sleep:async ms=>{time+=ms;},save:async change=>{const copy=structuredClone(entries),out=await change(copy);entries=copy;return structuredClone(out);},request:async(key,route,options)=>{calls.push({key,route,options});if(route==='/v1/image-profiles')return {status:200,data:{project:'Magarr Covers',profiles:[gpuProfile]}};return respond(route,options,calls);}};
+ const options={key:'test-only',now:()=>time,sleep:async ms=>{time+=ms;},save:async change=>{const copy=structuredClone(entries),out=await change(copy);entries=copy;return structuredClone(out);},request:async(key,route,options)=>{calls.push({key,route,options});if(route==='/v1/worker-state')return {status:200,data:{ready:true,vision:true,ocr:true}};if(route==='/v1/image-profiles')return {status:200,data:{project:'Magarr Covers',profiles:[gpuProfile]}};return respond(route,options,calls);}};
  return {options,calls,get entries(){return entries;}};
 }
 test('one raw POST feeds both models, persists ID, and reuses completed result',async()=>{
@@ -43,6 +43,16 @@ test('wrong project and old Hub fail before image submission',async()=>{
  for(const data of [{project:'Rocket.Chat',profiles:[gpuProfile]},{project:'Magarr Covers',profiles:[]}]){
   let calls=0;const h=harness(()=>{});h.options.request=async()=>{calls++;return {status:200,data};};
   await assert.rejects(readHubCover('wrong'+calls+JSON.stringify(data),png(),h.options));assert.equal(calls,1);
+ }
+});
+test('stopped, paused, missing and unreachable workers refuse covers before submission',async()=>{
+ for(const response of [{status:200,data:{ready:false,vision:true,ocr:true}},{status:200,data:{ready:true,vision:false,ocr:true}},{status:200,data:{ready:true,vision:true,ocr:false}},{status:200,data:{}},{status:503}]){
+  const h=harness(()=>{throw Error('Must not submit');});
+  const request=h.options.request;
+  h.options.request=(key,route,options)=>route==='/v1/worker-state'?Promise.resolve(response):request(key,route,options);
+  await assert.rejects(readHubCover('unavailable-'+JSON.stringify(response),png(),h.options),{code:'GPU_HUB_UNAVAILABLE'});
+  assert.equal(h.calls.filter(c=>c.options?.method==='POST').length,0);
+  assert.deepEqual(h.entries,{});
  }
 });
 test('image limits reject excess dimensions and unsupported bytes before network',()=>{

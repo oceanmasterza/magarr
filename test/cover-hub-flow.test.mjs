@@ -18,7 +18,7 @@ function mockHub({post=()=>({status:202}),poll=(count,id)=>({status:200,data:don
  const seen=[],hub={seen,posts:()=>seen.filter(line=>line==='POST /v1/images').length,polls:()=>seen.filter(line=>line.startsWith('GET /v1/images/')).length,post,poll};
  hub.request=async(sentKey,route,{method='GET',body}={})=>{
   assert.equal(sentKey,hubKey);seen.push(method+' '+route);
-  if(route==='/v1/image-profiles')return {status:200,data:{project:'Magarr Covers',profiles:[gpuProfile]}};
+  if(route==='/v1/worker-state')return {status:200,data:{ready:true,vision:true,ocr:true}};if(route==='/v1/image-profiles')return {status:200,data:{project:'Magarr Covers',profiles:[gpuProfile]}};
   if(method==='POST'){const answer=await hub.post(hub.posts(),body);if(answer.status!==202)return answer;const id=String(hub.posts()).padStart(32,'0').replace(/0/g,'a');return {status:202,data:{id,profile:gpuProfile}};}
   return hub.poll(hub.polls(),route.split('/').at(-1));
  };
@@ -44,7 +44,7 @@ test('a cover is sent once, read, and its result goes only to an app that sent t
  const {app,ledger,lines}=await start(t,hub),first=app(),second=app();
  const result=await first.identifyCover(png(1),'image/png');
  assert.deepEqual(result,{text:'FLOWER MAGAZINE March 2026',vision:{title:'Flower Magazine',issueLabel:'March 2026',confidence:0.92},codes:[],warnings:[]});
- assert.deepEqual(hub.seen,['GET /v1/image-profiles','POST /v1/images','GET /v1/images/'+'a'.repeat(31)+'1','GET /v1/images/'+'a'.repeat(31)+'1','GET /v1/images/'+'a'.repeat(31)+'1']);
+ assert.deepEqual(hub.seen,['GET /v1/image-profiles','GET /v1/worker-state','POST /v1/images','GET /v1/images/'+'a'.repeat(31)+'1','GET /v1/images/'+'a'.repeat(31)+'1','GET /v1/images/'+'a'.repeat(31)+'1']);
  // The same image again, from this app or another one that has the file too: no new request to the Hub.
  await first.identifyCover(png(1),'image/png');assert.deepEqual((await second.identifyCover(png(1),'image/png')).vision.title,'Flower Magazine');assert.equal(hub.posts(),1);
  // An app that never sent an image cannot ask for its result, with its own token or without one.

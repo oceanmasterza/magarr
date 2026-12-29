@@ -120,5 +120,5 @@ export function apiCaller({port,token}){
   });
   req.on('error',reject);req.end(text||undefined);
  });
- return {get:route=>call('GET',route),post:(route,body)=>call('POST',route,body),close:()=>agent.destroy()};
+ return {get:route=>call('GET',route),post:(route,body)=>call('POST',route,body),send:call,close:()=>agent.destroy()};
 }

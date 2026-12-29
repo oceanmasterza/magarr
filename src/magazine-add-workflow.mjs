@@ -135,7 +135,8 @@ export class MagazineAddWorkflow{
   if(typeof input.draftId!=='string'||input.confirmed!==true)throw fail('invalid_add_confirmation',400);
   let operation=this.operations.get(input.draftId);
   if(operation?.suspended)throw fail('add_recovery_suspended');
-  const fingerprint=JSON.stringify(optionKeys.map(key=>input[key]??null));
+  // A chosen frequency is part of the request; a request without one reads as it always did.
+  const fingerprint=JSON.stringify([...optionKeys.map(key=>input[key]??null),...(input.frequency===undefined||input.frequency===null?[]:[input.frequency])]);
   if(operation&&(operation.fingerprint!==fingerprint||JSON.stringify(operation.input.tagIds||[])!==JSON.stringify(input.tagIds||[])))throw fail('add_retry_options_changed');
   if(operation?.done)return operation.result;
   // The same confirmed addition sent again while its background work is still going: the same answer.
@@ -253,7 +254,7 @@ export class MagazineAddWorkflow{
  stageCatalogue(id,operation){
   if(operation.inserted)return;
   const {plan,publicationId,editionId}=operation;
-  const records=[{kind:'publication',id:publicationId,document:{title:plan.publication.title,publisher:plan.publication.publisher,aliases:plan.publication.aliases,status:'local-created'}},{kind:'edition',id:editionId,document:{publicationId,label:plan.publication.label,language:plan.publication.language,market:plan.publication.market,issn:plan.editionIdentifiers?.issn||null,issnL:plan.editionIdentifiers?.issnL||null,status:'source-reviewed'}}];
+  const records=[{kind:'publication',id:publicationId,document:{title:plan.publication.title,publisher:plan.publication.publisher,aliases:plan.publication.aliases,...(plan.publication.frequency?{frequency:plan.publication.frequency}:{}),status:'local-created'}},{kind:'edition',id:editionId,document:{publicationId,label:plan.publication.label,language:plan.publication.language,market:plan.publication.market,issn:plan.editionIdentifiers?.issn||null,issnL:plan.editionIdentifiers?.issnL||null,status:'source-reviewed'}}];
   const existing=records.map(r=>this.metadata.get(r.kind,r.id));
   if(existing.some(Boolean)){if(existing.some((r,i)=>!r||!isDeepStrictEqual(r.base,records[i].document)))throw fail('add_recovery_catalogue_conflict');}
   else this.metadata.insertBatch(records,plan.source);
@@ -290,12 +291,12 @@ export class MagazineAddWorkflow{
   plan.enableMetadataRefresh=plan.enableMetadataRefresh===true&&!!final.binding&&!final.retailerClosed;
   operation.detailsDone=true;this.save(id,operation);
  }
- // Publisher, language and ISSN the sources supplied later go onto the records the magazine was created with.
+ // Publisher, frequency, language and ISSN the sources supplied later go onto the records the magazine was created with.
  describeCatalogue(operation,final){
   const {plan,publicationId,editionId}=operation,provenance=final.issueProvenance||plan.source;
   try{
    const publication=this.metadata.get('publication',publicationId);
-   if(publication){const base={...publication.base},aliases=[...(base.aliases||[])];if(!base.publisher&&final.publisher)base.publisher=final.publisher;if(normal(final.title)!==normal(base.title)&&!aliases.some(alias=>normal(alias)===normal(final.title)))aliases.push(final.title);base.aliases=aliases;if(!isDeepStrictEqual(base,publication.base)){this.metadata.refresh('publication',publicationId,base,provenance,publication.revision);plan.publication.publisher=base.publisher;}}
+   if(publication){const base={...publication.base},aliases=[...(base.aliases||[])];if(!base.publisher&&final.publisher)base.publisher=final.publisher;if(!base.frequency&&final.frequencyDefault&&final.frequencyDefault!=='unknown')base.frequency=final.frequencyDefault;if(normal(final.title)!==normal(base.title)&&!aliases.some(alias=>normal(alias)===normal(final.title)))aliases.push(final.title);base.aliases=aliases;if(!isDeepStrictEqual(base,publication.base)){this.metadata.refresh('publication',publicationId,base,provenance,publication.revision);plan.publication.publisher=base.publisher;}}
    const edition=this.metadata.get('edition',editionId);
    if(edition&&plan.lookup?.editionChosen==='source-edition'){const base={...edition.base},only=final.editionOptions.length===1?final.editionOptions[0]:null;if(base.language==='und'&&final.baseEdition.language!=='und'){base.language=final.baseEdition.language;base.label=final.baseEdition.label;}if(!base.issn&&only?.issn){base.issn=only.issn;base.issnL=only.issnL||null;}if(!isDeepStrictEqual(base,edition.base))this.metadata.refresh('edition',editionId,base,provenance,edition.revision);}
   }catch(error){operation.notes=[...(operation.notes||[]),{stage:'details',code:error.code||'catalogue_details_not_applied'}];}

@@ -209,6 +209,34 @@ test('killed in the middle of the background work, again and again: after the la
  }finally{if(child)await kill().catch(()=>{});await mock.close();await rm(root,{recursive:true,force:true,maxRetries:10,retryDelay:300});}
 });
 
+test('a magazine whose frequency no source states is added with no issues; a stated or a chosen frequency is kept and forecast',async()=>{const f=await open();try{
+ // Odd titles are not listed by the retailer, so nothing but the frequency can give them issues.
+ const prepare=async(index,frequency)=>{const row={...candidate(index)};if(frequency)row.frequency=frequency;else delete row.frequency;return (await f.api.post('magazine-add/prepare',{query:'Mock Monthly',candidateId:row.id,candidate:row})).data;};
+ const add=async(draft,options={})=>{const sent=await f.api.post('magazine-add',{...draft.defaults,...options,draftId:draft.draftId,confirmed:true});assert.equal(sent.status,201,JSON.stringify(sent.data));return sent.data;};
+ const blank=await prepare(7);assert.equal(blank.defaults.frequency,'unknown');assert.equal(blank.issueCount,0);assert.equal(blank.details.frequency,null);assert.equal(blank.frequencyOptions[0].id,'unknown');
+ const stated=await prepare(9,'Quarterly');assert.equal(stated.defaults.frequency,'quarterly');assert.equal(stated.issueSource.cadenceSource,'source');
+ // A frequency that is not one of the words is refused, and the same form can then be sent with a real one.
+ const refused=await f.api.post('magazine-add',{...blank.defaults,frequency:'sometimes',draftId:blank.draftId,confirmed:true});assert.deepEqual([refused.status,refused.data.error],[400,'invalid_add_options']);assert.equal((await f.api.get('publications')).data.items.length,0);
+ const unknown=await add(blank),quarterly=await add(stated),yearly=await add(await prepare(11),{frequency:'annual'}),cleared=await add(await prepare(13,'monthly'),{frequency:'unknown'});
+ await until(async()=>{const status=await f.status();return !status.items.length&&!status.attention.length;},'the four additions');
+ const publication=async added=>(await f.api.get('publications/'+added.publicationId)).data,dates=async added=>(await f.issues(added.publicationId)).map(issue=>issue.document.coverDate).sort();
+ // Unknown: in the library, monitored, no issue invented and nothing left waiting.
+ assert.deepEqual(await f.issues(unknown.publicationId),[]);assert.equal(Object.hasOwn((await publication(unknown)).document,'frequency'),false);
+ assert.deepEqual((await f.api.get('publication-monitors?publicationId='+unknown.publicationId)).data.items.map(parent=>parent.enabled),[true]);
+ assert.deepEqual((await f.api.get('monitors?publicationId='+unknown.publicationId)).data.items,[]);
+ // Stated quarterly: the first month of each quarter of last year and this one, up to today, each an estimate.
+ const year=new Date().getUTCFullYear(),month=new Date().getUTCMonth(),quarters=[];for(const y of [year-1,year])for(const m of [1,4,7,10])if(y<year||m-1<=month)quarters.push(y+'-'+String(m).padStart(2,'0'));
+ assert.deepEqual(await dates(quarterly),quarters);assert.ok((await f.issues(quarterly.publicationId)).every(issue=>issue.document.status==='forecast'&&issue.document.datePrecision==='month'));
+ assert.equal((await publication(quarterly)).document.frequency,'quarterly');
+ // Chosen yearly for a title with no stated frequency; chosen Unknown for a title stated monthly.
+ assert.deepEqual(await dates(yearly),[String(year-1),String(year)]);assert.equal((await publication(yearly)).document.frequency,'annual');
+ assert.deepEqual(await f.issues(cleared.publicationId),[]);assert.equal(Object.hasOwn((await publication(cleared)).document,'frequency'),false);
+ // Set afterwards on the magazine page: stored, given to the matcher, and no issue is made up from it.
+ const before=await publication(unknown),patched=await f.api.send('PATCH','publications/'+unknown.publicationId+'/overrides',{expectedRevision:before.revision,patch:{frequency:'bimonthly'}});assert.equal(patched.status,200,JSON.stringify(patched.data));
+ assert.equal((await publication(unknown)).document.frequency,'bimonthly');assert.deepEqual(await f.issues(unknown.publicationId),[]);
+ const again=await publication(unknown),unset=await f.api.send('PATCH','publications/'+unknown.publicationId+'/overrides',{expectedRevision:again.revision,patch:{frequency:null}});assert.equal(unset.status,200);assert.equal((await publication(unknown)).document.frequency,null);
+}finally{await f.close();}});
+
 test('the 100-source limit of the metadata scheduler does not fail an add: the magazine is finished with a note',async()=>{
  const {MetadataStore}=await import('../src/metadata-store.mjs'),{MonitorStore}=await import('../src/monitor.mjs'),{ProfileStore}=await import('../src/profile-store.mjs');
  const metadata=new MetadataStore(':memory:'),monitors=new MonitorStore(':memory:'),profiles=new ProfileStore(':memory:');

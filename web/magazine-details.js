@@ -9,6 +9,16 @@ const countryName=code=>{try{return /^[A-Za-z]{2}$/.test(code)?new Intl.DisplayN
 // Runs one action per press: a second press while the first is still going does nothing.
 const once=(button,action,report=()=>{})=>{button.onclick=async event=>{event?.preventDefault?.();event?.stopPropagation?.();if(button.disabled)return;button.disabled=true;try{await action();}catch(error){report(error?.message||String(error));}finally{button.disabled=false;}};return button;};
 
+// How often a magazine appears, as the add window lists it. A magazine without a stored frequency is Unknown.
+const frequencyNames=[['daily','Daily'],['semiweekly','Twice a Week'],['weekly','Weekly'],['three times a month','Three Times a Month'],['fortnightly','Every 2 Weeks'],['semimonthly','Twice a Month'],['monthly','Monthly'],['bimonthly','Every 2 Months'],['quarterly','Quarterly'],['semiannual','Twice a Year'],['annual','Yearly']];
+const uncommon=['semiweekly','three times a month','semimonthly'];
+export function frequencyName(word){const value=typeof word==='string'?word.trim().toLowerCase():'';if(!value)return 'Unknown';return frequencyNames.find(([id])=>id===value)?.[1]||value.replace(/\b[a-z]/g,letter=>letter.toUpperCase());}
+export function frequencyChoices(current){
+ const value=typeof current==='string'?current.trim().toLowerCase():'',choices=[{id:'unknown',label:'Unknown'},...frequencyNames.filter(([id])=>!uncommon.includes(id)||id===value).map(([id,label])=>({id,label}))];
+ if(value&&!choices.some(choice=>choice.id===value))choices.push({id:value,label:frequencyName(value)});
+ return choices;
+}
+
 // The facts shown under the title. `files` maps an issue id to its library copies.
 export function magazineSummary({publication,editions=[],issues=[],files=new Map(),rootFolders=null,publicationMonitors=[],profiles=[]}){
  const editionIds=new Set(editions.map(edition=>edition.id)),monitors=publicationMonitors.filter(monitor=>editionIds.has(monitor.editionId));
@@ -18,7 +28,7 @@ export function magazineSummary({publication,editions=[],issues=[],files=new Map
  const root=roots.find(item=>item.id===assigned)||(roots.length===1?roots[0]:null);
  const used=monitors.find(monitor=>monitor.enabled)||monitors[0],profile=used&&profiles.find(item=>(item.document?.id||item.id)===used.profileId);
  const unique=values=>[...new Set(values.filter(value=>typeof value==='string'&&value.trim()))];
- return {title:publication.document.title,publisher:publication.document.publisher||null,overview:publication.document.summary||null,aliases:publication.document.aliases||[],
+ return {title:publication.document.title,publisher:publication.document.publisher||null,frequency:publication.document.frequency||null,overview:publication.document.summary||null,aliases:publication.document.aliases||[],
   monitored:monitors.some(monitor=>monitor.enabled),path:root?.path||null,rootFolderId:root?.id||null,sizeBytes,fileCount,issueCount:issues.length,
   profile:profile?.document?.name||profile?.name||null,languages:unique(editions.map(edition=>edition.document.language)).map(languageName).filter(Boolean),countries:unique(editions.map(edition=>edition.document.market)).map(countryName)};
 }
@@ -45,6 +55,7 @@ export function renderMagazineHeader({document=globalThis.document,summary,cover
  label('Language',summary.languages.join(', '));
  label('Country',summary.countries.join(', '));
  label('Publisher',summary.publisher);
+ label('Frequency',frequencyName(summary.frequency));
  info.append(heading);
  if(summary.aliases.length)info.append(el('p',summary.aliases.join(' · '),'muted magazine-aliases'));
  info.append(labels);
@@ -143,6 +154,9 @@ export function openMagazineEdit({document=globalThis.document,api,publication,e
  status.setAttribute('role','status');
  const row=(caption,control,help)=>{const line=el('div',undefined,'form-row'),label=el('label',caption);label.append(control);line.append(label);if(help)line.append(el('small',help,'muted'));form.append(line);return control;};
  for(const [key,caption] of [['title','Title'],['publisher','Publisher'],['aliases','Alternate Titles']]){const input=el('input');input.value=key==='aliases'?(publication.document.aliases||[]).join(', '):publication.document[key]||'';input.required=key==='title';input.maxLength=key==='aliases'?1000:200;inputs[key]=row(caption,input,key==='aliases'?'Separated by commas':undefined);}
+ const stored=(publication.document.frequency||'').trim().toLowerCase()||'unknown',frequency=el('select');
+ for(const choice of frequencyChoices(stored)){const option=el('option',choice.label);option.value=choice.id;option.selected=choice.id===stored;frequency.append(option);}
+ frequency.value=stored;row('Frequency',frequency);
  const roots=rootFolders?.items||[],assigned=rootFolders?.assignments?.find(item=>item.publicationId===publication.id)?.rootFolderId,current=roots.some(root=>root.id===assigned)?assigned:roots.length===1?roots[0].id:'';
  let folder=null;
  if(roots.length){
@@ -166,13 +180,15 @@ export function openMagazineEdit({document=globalThis.document,api,publication,e
    const patch={title:inputs.title.value.trim(),publisher:inputs.publisher.value.trim()||null,aliases:inputs.aliases.value.split(',').map(value=>value.trim()).filter(Boolean)};
    if(!patch.title)throw Error('Title is required');
    const before=publication.document,changed=patch.title!==before.title||patch.publisher!==(before.publisher||null)||JSON.stringify(patch.aliases)!==JSON.stringify(before.aliases||[]);
-   if(changed)await api('publications/'+encodeURIComponent(publication.id)+'/overrides',{method:'PATCH',body:JSON.stringify({expectedRevision:publication.revision,patch})});
+   // The frequency is sent only when it was changed, so a later answer from a source can still fill in one left Unknown.
+   const chosen=frequency.value==='unknown'?null:frequency.value,sent={...(changed?patch:{}),...(frequency.value!==stored?{frequency:chosen}:{})};
+   if(Object.keys(sent).length)await api('publications/'+encodeURIComponent(publication.id)+'/overrides',{method:'PATCH',body:JSON.stringify({expectedRevision:publication.revision,patch:sent})});
    if(folder&&folder.value&&folder.value!==assigned)await api('root-folders/assign',{method:'POST',body:JSON.stringify({expectedRevision:rootFolders.revision,publicationId:publication.id,rootFolderId:folder.value})});
    dialog.close();await onSaved();
   }catch(error){status.textContent=error.message;save.disabled=false;}
  };
  document.body.append(dialog);dialog.showModal();
- return {dialog,controls:{...inputs,folder,save,cancel,remove,status,form}};
+ return {dialog,controls:{...inputs,frequency,folder,save,cancel,remove,status,form}};
 }
 
 // A magazine opens as soon as it is added; its issues, cover and details may still be on their way. While the add is

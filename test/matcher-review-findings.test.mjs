@@ -114,6 +114,10 @@ test('with no stored frequency, the catalogue shows whether a magazine is monthl
  const stored=all.map(issue=>issue.publicationId==='mon'?{...issue,publicationFrequency:'weekly'}:issue.publicationId==='few'?{...issue,publicationFrequency:'monthly'}:issue);
  assert.equal(resolveRelease({title:'Monthly Sample - 7 March 2026 PDF'},stored,assume).issueId,null);
  assert.equal(resolveRelease({title:'Few Sample - 7 March 2026 PDF'},stored,assume).issueId,'few-2026-03');
+ // Every stored frequency word: more than one issue a month keeps a day and a month apart, anything slower does not.
+ const as=word=>resolveRelease({title:'Few Sample - 7 March 2026 PDF'},all.map(issue=>issue.publicationId==='few'?{...issue,publicationFrequency:word}:issue),assume).issueId;
+ for(const word of ['daily','semiweekly','weekly','three times a month','fortnightly','semimonthly','every 10 days'])assert.equal(as(word),null,word);
+ for(const word of ['monthly','bimonthly','quarterly','semiannual','annual','every 4 months','every 2 years'])assert.equal(as(word),'few-2026-03',word);
 });
 
 test('search gives the matcher the stored publication frequency',async()=>{

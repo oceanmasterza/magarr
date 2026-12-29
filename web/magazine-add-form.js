@@ -20,7 +20,7 @@ export function addSummary(data,{document=globalThis.document,base=''}={}){
  if(data.publisher)about.append(el('p',data.publisher,'muted'));
  const overview=data.description||data.overview;if(overview)about.append(el('p',overview,'magazine-add-overview'));
  if(data.issueSource?.kind==='pending'){const waiting=el('p',data.issueSource.label+'…','muted');waiting.setAttribute?.('role','status');about.append(waiting);}
- if(data.issueCount)about.append(el('p',(data.issueCount===1?'1 issue':data.issueCount+' issues')+(data.issueSource?.kind==='forecast'?' · estimated dates':''),'muted'));
+ if(data.issueCount)about.append(el('p',(data.issueCount===1?'1 issue':data.issueCount+' issues')+(data.issueSource?.kind==='forecast'?' · estimated dates':''),'muted magazine-add-issue-count'));
  summary.append(poster,about);return summary;
 }
 // The Monitor field's help: what each choice means, shown when the question mark is pressed.

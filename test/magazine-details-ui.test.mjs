@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {magazineSummary,renderMagazineHeader,renderIssueRow,issueColumns,renderYearSummary,setYearMonitored,openMagazineDelete,monitorToggle} from '../web/magazine-details.js';
+import {magazineSummary,renderMagazineHeader,renderIssueRow,issueColumns,renderYearSummary,setYearMonitored,openMagazineDelete,openMagazineEdit,monitorToggle,frequencyName,frequencyChoices} from '../web/magazine-details.js';
 class Node{constructor(tag){this.tagName=tag;this.children=[];this.attributes={};this.dataset={};this._text='';this.disabled=false;this.className='';}get textContent(){return this._text+this.children.map(c=>c.textContent).join(' ');}set textContent(v){this._text=String(v);this.children=[];}append(...nodes){for(const n of nodes){n.parent=this;this.children.push(n);}}setAttribute(k,v){this.attributes[k]=v;}showModal(){this.open=true;}close(){this.open=false;this.onclose?.();}remove(){this.removed=true;if(this.parent)this.parent.children=this.parent.children.filter(n=>n!==this);}}
 const doc=()=>({body:new Node('body'),createElement:tag=>new Node(tag)});
 const all=(node,found=[])=>{found.push(node);for(const child of node.children)all(child,found);return found;};
@@ -13,7 +13,7 @@ test('the header facts come from the root folder, the library copies, the monito
  const summary=magazineSummary({publication,editions:[{id:'e1',document:{language:'en',market:'GB'}},{id:'e2',document:{language:'de',market:null}}],issues:[{id:'a'},{id:'b'},{id:'c'}],files,
   rootFolders:{items:[{id:'r1',path:'D:\\Magazines'},{id:'r2',path:'E:\\More'}],assignments:[{publicationId:'p',rootFolderId:'r2'}]},
   publicationMonitors:[{editionId:'e1',enabled:false,profileId:'x'},{editionId:'e2',enabled:true,profileId:'magazine-pdf'},{editionId:'zz',enabled:true,profileId:'x'}],profiles:[{document:{id:'magazine-pdf',name:'Magazine PDF'}}]});
- assert.deepEqual(summary,{title:'Garden <b>"Life"</b>',publisher:'Bloom',overview:'About gardens.',aliases:['GL'],monitored:true,path:'E:\\More',rootFolderId:'r2',sizeBytes:1572864,fileCount:2,issueCount:3,profile:'Magazine PDF',languages:['English','German'],countries:['United Kingdom']});
+ assert.deepEqual(summary,{title:'Garden <b>"Life"</b>',publisher:'Bloom',frequency:null,overview:'About gardens.',aliases:['GL'],monitored:true,path:'E:\\More',rootFolderId:'r2',sizeBytes:1572864,fileCount:2,issueCount:3,profile:'Magazine PDF',languages:['English','German'],countries:['United Kingdom']});
  const bare=magazineSummary({publication:{id:'q',document:{title:'Q'}},rootFolders:{items:[{id:'r1',path:'D:\\M'},{id:'r2',path:'E:\\M'}],assignments:[]}});
  assert.equal(bare.path,null);assert.equal(bare.monitored,false);assert.equal(bare.profile,null);assert.deepEqual(bare.languages,[]);
  const {hero}=renderMagazineHeader({document:doc(),summary,coverUrl:'/api/v1/covers/p'});
@@ -21,6 +21,28 @@ test('the header facts come from the root folder, the library copies, the monito
  assert.doesNotMatch(hero.textContent,/not recorded|not supplied|unspecified|coverage/i);
  const image=all(hero).find(n=>n.tagName==='img');assert.equal(image.src,'/api/v1/covers/p');image.onerror();assert.equal(image.removed,true,'a missing cover leaves the name on the poster');
  const plain=renderMagazineHeader({document:doc(),summary:bare}).hero;assert.equal(all(plain).some(n=>n.tagName==='img'),false);assert.doesNotMatch(plain.textContent,/Path|Publisher|Language|Quality Profile/);
+ // A magazine whose frequency is not stored says so; a stored one is named as the add window names it.
+ const fact=node=>byClass(node,'magazine-label').map(n=>n.children.map(c=>c.textContent)).find(([name])=>name==='Frequency')?.[1];
+ assert.equal(fact(hero),'Unknown');assert.equal(fact(plain),'Unknown');
+ const stated=magazineSummary({publication:{id:'q',document:{title:'Q',frequency:'quarterly'}}});assert.equal(stated.frequency,'quarterly');assert.equal(fact(renderMagazineHeader({document:doc(),summary:stated}).hero),'Quarterly');
+});
+test('the Edit window sets the frequency: only a changed one is sent, and Unknown clears it',async()=>{
+ const src=await import('../src/magazine-add.mjs');
+ // The page names the frequencies as the add window does.
+ for(const stated of ['','semimonthly','every 4 months','three times a month'])assert.deepEqual(frequencyChoices(stated),src.frequencyOptions(stated),stated);
+ assert.deepEqual([frequencyName('annual'),frequencyName(' Fortnightly '),frequencyName(''),frequencyName(null),frequencyName('every 4 months')],['Yearly','Every 2 Weeks','Unknown','Unknown','Every 4 Months']);
+ const open=document=>{const calls=[],publication={id:'p',revision:4,document:{title:'Garden Life',publisher:'Bloom',aliases:['GL'],...document}};let saved=0;
+  const {controls}=openMagazineEdit({document:doc(),publication,api:async(route,options)=>{calls.push([route,options.method,JSON.parse(options.body)]);return {};},onSaved:()=>{saved++;}});
+  return {controls,calls,save:async()=>{await controls.form.onsubmit({preventDefault(){}});return saved;}};};
+ let edit=open({});
+ assert.equal(edit.controls.frequency.value,'unknown');assert.deepEqual(edit.controls.frequency.children.map(n=>n.textContent),['Unknown','Daily','Weekly','Every 2 Weeks','Monthly','Every 2 Months','Quarterly','Twice a Year','Yearly']);
+ assert.equal(await edit.save(),1);assert.deepEqual(edit.calls,[],'nothing changed, nothing sent');
+ edit=open({});edit.controls.frequency.value='quarterly';await edit.save();
+ assert.deepEqual(edit.calls,[['publications/p/overrides','PATCH',{expectedRevision:4,patch:{frequency:'quarterly'}}]]);
+ edit=open({frequency:'monthly'});assert.equal(edit.controls.frequency.value,'monthly');edit.controls.frequency.value='unknown';edit.controls.title.value='Garden Living';await edit.save();
+ assert.deepEqual(edit.calls,[['publications/p/overrides','PATCH',{expectedRevision:4,patch:{title:'Garden Living',publisher:'Bloom',aliases:['GL'],frequency:null}}]]);
+ edit=open({frequency:'monthly'});edit.controls.publisher.value='Petal';await edit.save();
+ assert.deepEqual(edit.calls[0][2].patch,{title:'Garden Life',publisher:'Petal',aliases:['GL']});
 });
 test('the monitored toggle says what a press does, sends the opposite and ignores a second press while saving',async()=>{
  const calls=[];let release;const wait=new Promise(resolve=>{release=resolve;});

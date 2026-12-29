@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import {RowCache,addIndexes,copyJson,parseDocument} from './row-cache.mjs';
 
 export const metadataFields = {
-  publication: ['title','aliases','publisher','summary','status'],
+  publication: ['title','aliases','publisher','summary','frequency','status'],
   edition: ['publicationId','label','language','market','issn','issnL','status'],
   issue: ['editionId','number','volume','coverDate','coverLabel','datePrecision','releaseDate','releaseDateStatus','summary','kind','status'],
 };

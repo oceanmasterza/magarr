@@ -17,8 +17,12 @@ export function languageCode(value){
  languageNames??=new Map(languageCodes.map(code=>[String(languageName(code)).toLowerCase(),code.toLowerCase()]));
  return languageNames.get(text)||languageNames.get(text.replace(/ language$/,''))||'und';
 }
-// A frequency word from the title database, as the number of days, weeks, months or years between issues.
-const frequencies={daily:{amount:1,unit:'day'},weekly:{amount:1,unit:'week'},fortnightly:{amount:2,unit:'week'},biweekly:{amount:2,unit:'week'},monthly:{amount:1,unit:'month'},bimonthly:{amount:2,unit:'month'},quarterly:{amount:3,unit:'month'},semiannual:{amount:6,unit:'month'},biannual:{amount:6,unit:'month'},annual:{amount:1,unit:'year'},yearly:{amount:1,unit:'year'}};
+// The frequencies a title can have: the word that is stored, the name shown, and the time between two issues.
+// "Twice a month" and the like have no fixed time between issues, so they are never forecast.
+const frequencyList=[['daily','Daily',1,'day'],['semiweekly','Twice a Week'],['weekly','Weekly',1,'week'],['three times a month','Three Times a Month'],['fortnightly','Every 2 Weeks',2,'week'],['semimonthly','Twice a Month'],['monthly','Monthly',1,'month'],['bimonthly','Every 2 Months',2,'month'],['quarterly','Quarterly',3,'month'],['semiannual','Twice a Year',6,'month'],['annual','Yearly',1,'year']];
+const frequencySteps=new Map(frequencyList.map(([word,,amount,unit])=>[word,amount?{amount,unit}:null]));
+const frequencyNames={'every day':'daily','semi-weekly':'semiweekly','twice a week':'semiweekly','twice weekly':'semiweekly','every week':'weekly','3 times a month':'three times a month',biweekly:'fortnightly','bi-weekly':'fortnightly','every other week':'fortnightly','semi-monthly':'semimonthly','twice a month':'semimonthly','twice monthly':'semimonthly','every month':'monthly','bi-monthly':'bimonthly','every other month':'bimonthly','semi-annual':'semiannual','semi-annually':'semiannual',semiannually:'semiannual',biannual:'semiannual',biannually:'semiannual','half-yearly':'semiannual','twice a year':'semiannual','twice yearly':'semiannual',yearly:'annual',annually:'annual','every year':'annual',triannual:'every 4 months','three times a year':'every 4 months',biennial:'every 2 years','every other year':'every 2 years'};
+const perYear={365:'daily',104:'semiweekly',52:'weekly',36:'three times a month',26:'fortnightly',24:'semimonthly'};
 const modes=['latest','all','missing','future','none'];
 const isIdentity=id=>/^Q\d+$/.test(id);
 const year=value=>Number.isSafeInteger(value)&&value>1500&&value<2200?value:null;
@@ -28,14 +32,39 @@ const throttled=new Set(['publication_issue_preview_busy','publication_issue_pre
 // The source answered, but not with a page that can be read. Asking again gives the same answer.
 const unreadable=code=>typeof code==='string'&&/layout_changed|identity_mismatch|latest_unconfirmed|provider_invalid|invalid_publication|invalid_archive/.test(code);
 
-// "Monthly", "every 3 months", "6 issues per year": the frequency as a search result states it.
+// The stored word for a time between issues: "quarterly" for three months, "every 4 months" where there is no word.
+// Fourteen days are two weeks and twelve months are a year.
+export function frequencyOf(cadence){
+ if(!cadence)return '';
+ let {amount,unit}=cadence;
+ if(unit==='day'&&amount%7===0){amount/=7;unit='week';}else if(unit==='month'&&amount%12===0){amount/=12;unit='year';}
+ for(const [word,step] of frequencySteps)if(step&&step.amount===amount&&step.unit===unit)return word;
+ return 'every '+amount+' '+unit+'s';
+}
+// "Monthly", "every 3 months", "6 issues per year": the frequency as a source states it, as the stored word.
+// Empty when the text does not state one.
+export function frequencyWord(text){
+ const value=clean(text,100).toLowerCase().replace(/\s+/g,' ');if(!value)return '';
+ if(frequencySteps.has(value))return value;
+ if(frequencyNames[value])return frequencyNames[value];
+ const every=/^every (\d{1,3}) (day|week|month|year)s?$/.exec(value);if(every)return Number(every[1])>=1&&Number(every[1])<=366?frequencyOf({amount:Number(every[1]),unit:every[2]}):'';
+ const yearly=/^(\d{1,3})\s*(?:issues?|times|x)?\s*(?:(?:per|a|an|each|\/)\s*(?:year|annum)|yearly|annually)$/.exec(value);
+ if(yearly){const count=Number(yearly[1]);if(perYear[count])return perYear[count];return count>=1&&count<=12&&12%count===0?frequencyOf(count===1?{amount:1,unit:'year'}:{amount:12/count,unit:'month'}):'';}
+ return '';
+}
+// The time between two issues for a stated frequency. Null when none is stated or it has no fixed time.
 export function cadenceFromFrequency(text){
- const value=clean(text,100).toLowerCase();if(!value)return null;
- const every=/^every (\d{1,3}) (day|week|month|year)s?$/.exec(value);if(every&&Number(every[1])>=1)return {amount:Number(every[1]),unit:every[2]};
- const perYear=/^(\d{1,3})\s*(?:issues?\s*)?(?:per|a|\/)\s*year$/.exec(value);
- if(perYear){const count=Number(perYear[1]);if(count===52)return {amount:1,unit:'week'};if(count===26)return {amount:2,unit:'week'};if(count>=1&&count<=12&&12%count===0)return count===1?{amount:1,unit:'year'}:{amount:12/count,unit:'month'};return null;}
- const named={daily:[1,'day'],weekly:[1,'week'],fortnightly:[2,'week'],biweekly:[2,'week'],'bi-weekly':[2,'week'],monthly:[1,'month'],bimonthly:[2,'month'],'bi-monthly':[2,'month'],quarterly:[3,'month'],'semi-annual':[6,'month'],semiannual:[6,'month'],biannual:[6,'month'],'twice a year':[6,'month'],yearly:[1,'year'],annual:[1,'year'],annually:[1,'year']}[value];
- return named?{amount:named[0],unit:named[1]}:null;
+ const word=frequencyWord(text);if(!word)return null;
+ if(frequencySteps.has(word)){const step=frequencySteps.get(word);return step?{...step}:null;}
+ const every=/^every (\d{1,3}) (day|week|month|year)s$/.exec(word);
+ return every?{amount:Number(every[1]),unit:every[2]}:null;
+}
+// The Frequency list of the add window and the Edit window: Unknown, the frequencies with a fixed time between
+// issues, and the one the title's own record states where that is another.
+export function frequencyOptions(stated=''){
+ const options=[{id:'unknown',label:'Unknown'},...frequencyList.filter(([word,,amount])=>amount||word===stated).map(([id,label])=>({id,label}))];
+ if(stated&&!frequencySteps.has(stated))options.push({id:stated,label:stated.replace(/\b[a-z]/g,letter=>letter.toUpperCase())});
+ return options;
 }
 // What a search result says about a title, kept to the fields the add form and the forecast use.
 export function candidateSnapshot(input){
@@ -87,7 +116,17 @@ export class MagazineAdd{
  }
  // The parts of a draft that depend on what the sources said. `state` is 'pending' while the retailer and the
  // identity source are still being asked, 'done' when they answered and 'failed' when they did not.
- compose({candidate,facts=null,details=null,retailUrl=null,state='done',failureCode=null,checkedAt=null}){
+ // How often the title appears. `frequency` is the user's own choice, '' for Unknown; left out, it is what the
+ // sources state. Nothing is assumed: a title whose frequency nobody states has none.
+ frequencyFacts({candidate,facts=null,frequency}){
+  const known=candidate.recordType==='catalogue-title',identityCadence=facts?.cadence||cadenceFromIntervals(candidate.intervals),stated=identityCadence?frequencyOf(identityCadence):frequencyWord(candidate.frequency),word=frequency===undefined?stated:frequency;
+  // A title record's last year only ends the title when the record says it stopped.
+  return {stated,word,cadence:word?cadenceFromFrequency(word):null,cadenceSource:frequency!==undefined&&frequency!==stated?'user':identityCadence?'wikidata':known?'title-record':'source',
+   endYear:facts?.endYear??year(candidate.endYear)??(known&&candidate.stillPublished===false?year(candidate.lastYear):null),startYear:facts?.inceptionYear??year(candidate.inceptionYear)??(known?year(candidate.firstYear):null)};
+ }
+ // Issue periods forecast from a known frequency, each marked as an estimate. None for a title that has ended.
+ forecastIssues({cadence,endYear,startYear}){return cadence&&endYear===null?forecastIssueWindow({cadence,now:this.clock(),startYear}):[];}
+ compose({candidate,facts=null,details=null,retailUrl=null,state='done',failureCode=null,checkedAt=null,frequency}){
   const identity=isIdentity(candidate.id),warnings=[],retailer=candidate.source==='Pocketmags';
   if(retailer&&!details&&state==='failed')warnings.push('Source details could not be loaded ('+(failureCode||'unavailable')+'). The title can be added now; its edition details and issues are fetched when the retailer answers.');
   if(retailer&&!details&&state==='done')warnings.push('Source details could not be loaded ('+(failureCode||'unavailable')+'). The title can still be added with unspecified edition details; no issues will be invented.');
@@ -95,8 +134,7 @@ export class MagazineAdd{
   // A title from the Magarr server or the title database is a record of the magazine itself, so its country is the
   // edition's market. A shop's country is only where the shop sells.
   const known=candidate.recordType==='catalogue-title',market=known?clean(candidate.country,64)||null:null,issn=known&&/^\d{4}-\d{3}[\dX]$/.test(candidate.issn||'')?candidate.issn:null;
-  // A title record's last year only ends the title when the record says it stopped.
-  const endYear=facts?.endYear??year(candidate.endYear)??(known&&candidate.stillPublished===false?year(candidate.lastYear):null),startYear=facts?.inceptionYear??year(candidate.inceptionYear)??(known?year(candidate.firstYear):null);
+  const stated=this.frequencyFacts({candidate,facts,frequency}),{endYear}=stated;
   if(!title)throw fail('add_source_missing_title',502);
   const edition={id:'source-edition',label:language==='und'?(market||'Edition unspecified'):languageName(language)+(market?' · '+market:' — source listing'),language,market,...(issn?{issn}:{}),sourceUrl:candidate.sourceUrl,verification:'source-supplied',notice:known?'Language and country come from the title record.':'Language comes from the selected source. Storefront country does not establish an edition market.'};
   const editionOptions=identity&&facts?.issns?.length?facts.issns.map((claim,index)=>({id:'issn-'+index,label:(claim.name||candidate.title)+' · ISSN '+claim.value,language:'und',market:null,issn:claim.value,issnL:facts.issnL,sourceUrl:candidate.sourceUrl,verification:'source-supplied',notice:'Source identifiers may represent different media or historical titles. Select the edition you intend; market and language are not inferred.'})):[edition];
@@ -104,21 +142,24 @@ export class MagazineAdd{
   if(details){const rows=[details.latestIssue,...(details.backIssues?.items||[]),...(details.specialIssues?.items||[]).map(r=>({...r,isSpecial:true}))],seen=new Set();for(const row of rows){if(!row||seen.has(String(row.sourceIssueId)))continue;seen.add(String(row.sourceIssueId));const label=clean(row.coverLabel);if(!label)continue;issues.push({sourceIssueId:String(row.sourceIssueId),sourceUrl:row.sourceUrl,coverLabel:label,number:null,...coverDate(label),kind:row.isSpecial?'special':'regular',onSaleDate:row.onSaleDate||null});}}
   let issueSource=issues.length?{kind:'retailer',provider:'Pocketmags',label:issues.length+(issues.length===1?' issue':' issues')+' from Pocketmags'}:null;
   if(!issues.length&&Array.isArray(candidate.sourceIssues)){const seen=new Set();for(const row of candidate.sourceIssues.slice(0,50)){const label=clean(row?.title);if(!label||typeof row.id!=='string'||!row.id||seen.has(row.id))continue;seen.add(row.id);issues.push({sourceIssueId:row.id,sourceUrl:typeof row.url==='string'&&row.url.startsWith('https://')?row.url:null,coverLabel:label,number:null,...archiveDate(row.date),kind:'regular',onSaleDate:null});}if(issues.length)issueSource={kind:'archive',provider:'Internet Archive',label:issues.length+(issues.length===1?' item':' items')+' from Internet Archive: dates are the archive\'s, not verified cover dates'};}
-  if(!issues.length&&!retailer){
+  // A retailer's own title waits for the retailer's issue list, unless the user chose a frequency for it.
+  if(!issues.length&&(!retailer||frequency!==undefined)){
    // Last resort: periods forecast from the publication frequency, marked as estimates on every row.
-   const identityCadence=facts?.cadence||cadenceFromIntervals(candidate.intervals),stated=identityCadence||cadenceFromFrequency(candidate.frequency),cadence=stated||{amount:1,unit:'month'};
+   const {cadence}=stated,forecast=this.forecastIssues(stated);
    if(endYear!==null)warnings.push('The source records this title as ended in '+endYear+'; no issues were forecast.');
-   else{issues.push(...forecastIssueWindow({cadence,now:this.clock(),startYear}));if(issues.length){issueSource={kind:'forecast',provider:null,cadence,cadenceSource:identityCadence?'wikidata':stated?(known?'title-record':'source'):'default-monthly',label:issues.length+(cadence.amount===1?' forecast '+cadenceLabel(cadence)+(issues.length===1?' issue':' issues'):' forecast'+(issues.length===1?' issue':' issues')+', '+cadenceLabel(cadence))+': dates are estimates'+(stated?'':' (frequency unknown, monthly assumed)')};warnings.push('Issue dates are forecast from '+(stated?'the publication frequency':'an assumed monthly frequency')+'. They are estimates, not confirmed cover dates; review them before adding.');}}
+   else if(forecast.length){issues.push(...forecast);issueSource={kind:'forecast',provider:null,cadence,cadenceSource:stated.cadenceSource,label:issues.length+(cadence.amount===1?' forecast '+cadenceLabel(cadence)+(issues.length===1?' issue':' issues'):' forecast'+(issues.length===1?' issue':' issues')+', '+cadenceLabel(cadence))+': dates are estimates'};warnings.push('Issue dates are forecast from the publication frequency. They are estimates, not confirmed cover dates; review them before adding.');}
   }
   if(!issueSource)issueSource=state==='pending'&&retailer?{kind:'pending',provider:'Pocketmags',label:'Fetching the issue list from Pocketmags'}:{kind:'none',provider:null,label:'No issues are available for this title'};
   // What the chosen result showed, for the add window: the same publisher, country, language, frequency and years.
-  const titleDetails={publisher,language:language==='und'?null:languageName(language),languageCode:language,country:clean(candidate.country,64)||null,frequency:clean(candidate.frequency,30)||(issueSource.kind==='forecast'&&issueSource.cadenceSource!=='default-monthly'?cadenceLabel(issueSource.cadence):null),firstYear:year(candidate.firstYear)??facts?.inceptionYear??year(candidate.inceptionYear),lastYear:year(candidate.lastYear)??endYear,stillPublished:endYear!==null?false:typeof candidate.stillPublished==='boolean'?candidate.stillPublished:null,issn:issn||(typeof candidate.issn==='string'&&/^\d{4}-\d{3}[\dX]$/.test(candidate.issn)?candidate.issn:null),description:clean(candidate.description,400)||null};
+  const titleDetails={publisher,language:language==='und'?null:languageName(language),languageCode:language,country:clean(candidate.country,64)||null,frequency:clean(candidate.frequency,30)||(issueSource.kind==='forecast'&&issueSource.cadenceSource!=='user'?cadenceLabel(issueSource.cadence):null),firstYear:year(candidate.firstYear)??facts?.inceptionYear??year(candidate.inceptionYear),lastYear:year(candidate.lastYear)??endYear,stillPublished:endYear!==null?false:typeof candidate.stillPublished==='boolean'?candidate.stillPublished:null,issn:issn||(typeof candidate.issn==='string'&&/^\d{4}-\d{3}[\dX]$/.test(candidate.issn)?candidate.issn:null),description:clean(candidate.description,400)||null};
   const record=candidate.sourceUrl||'magarr-search:'+candidate.id,retrievedAt=details?.checkedAt||checkedAt||new Date(this.clock()).toISOString();
   return {title,publisher,details:titleDetails,aliases:normal(title)!==normal(candidate.title)?[candidate.title]:[],sourceCoverUrl:details?.latestIssue?.imageUrl||null,source:{provider:candidate.source,record,retrievedAt},
    // Issues that came from the retailer are recorded as the retailer's, whichever source listed the title.
    issueProvenance:details?{provider:'pocketmags',record:retailUrl,retrievedAt}:{provider:candidate.source,record,retrievedAt},
    editionOptions,baseEdition:edition,issueCandidates:issues,issueCount:issues.length,issueSource,coverage:details?.coverage||candidate.coverage||'Title metadata only; issue coverage unknown.',binding:details?{provider:'pocketmags',sourceUrl:retailUrl}:null,retailerClosed:details?.publication.retailerClosed===true,
    editionDefault:editionOptions.length===1?editionOptions[0].id:'',
+   // The Frequency field: what the sources state, or Unknown.
+   frequencyOptions:frequencyOptions(stated.stated),frequencyDefault:stated.word||'unknown',
    // While the retailer is still being asked the choice stays open; it only takes effect when the retailer lists the title.
    refreshDefault:state==='done'?!!details&&details.publication.retailerClosed!==true:this.canLookup(candidate).retail,
    warnings:[...warnings,...(details?.publication.retailerClosed===true?['The retailer marks this title closed. Historical issues remain available; new issues and current publisher circulation are unconfirmed. Scheduled updates default to off.']:[]),...(language==='und'&&state!=='pending'?['Source language is unknown; the edition is explicitly unspecified.']:[]),...(issueSource.kind==='retailer'?['Only the displayed source issue sample will be added. Backfill can retrieve further source pages.']:issues.length||state==='pending'?[]:['No issues are available for this title, so nothing will be wanted until issue metadata is added.'])]};
@@ -127,11 +168,11 @@ export class MagazineAdd{
  canLookup(candidate,facts=null){return {identity:isIdentity(candidate.id)&&!facts&&typeof this.magazineIdentity?.search==='function',retail:!!this.publicationIssues&&(candidate.source==='Pocketmags'?!!candidate.sourceUrl:typeof this.retailDiscovery?.search==='function')};}
  build({candidate,facts=null,query='',found=null,checkedAt=null,draftId=randomUUID()}){
   const possible=this.canLookup(candidate,facts),state=found?(found.failure?'failed':'done'):possible.identity||possible.retail?'pending':'done';
-  const parts=this.compose({candidate,facts:found?.facts||facts,details:found?.details,retailUrl:found?.retailUrl,state,failureCode:found?.failure?.code||found?.note,checkedAt}),{editionDefault,refreshDefault,...shown}=parts;
+  const parts=this.compose({candidate,facts:found?.facts||facts,details:found?.details,retailUrl:found?.retailUrl,state,failureCode:found?.failure?.code||found?.note,checkedAt}),{editionDefault,refreshDefault,frequencyDefault,...shown}=parts;
   const choices=this.choices();
   return {draftId,...shown,country:candidate.country||null,frequency:candidate.frequency||null,firstYear:year(candidate.firstYear)??year(candidate.inceptionYear),lastYear:year(candidate.lastYear)??year(candidate.endYear),
    enrichment:{state,...(found?.failure?{code:found.failure.code}:{}),...(found?.note?{note:found.note}:{})},revision:1,
-   choices,defaults:{tagIds:[],editionOptionId:editionDefault,rootFolderId:choices.roots[0]?.id||'',profileId:choices.profiles.find(p=>p.id==='magazine-pdf')?.id||choices.profiles[0]?.id||'',monitorMode:'latest',protocol:'auto',searchOnAdd:false,enableMetadataRefresh:refreshDefault},
+   choices,defaults:{tagIds:[],editionOptionId:editionDefault,rootFolderId:choices.roots[0]?.id||'',profileId:choices.profiles.find(p=>p.id==='magazine-pdf')?.id||choices.profiles[0]?.id||'',monitorMode:'latest',protocol:'auto',searchOnAdd:false,enableMetadataRefresh:refreshDefault,frequency:frequencyDefault},
    lookup:{query:clean(query,100),candidate,facts:found?.facts||facts},expiresAt:this.clock()+15*60000};
  }
  // The title as its search listed it. `candidate` is what the page holds for it, used when the server no longer remembers the search.
@@ -161,15 +202,16 @@ export class MagazineAdd{
  // Ask the remote sources for one draft and fold the answer into it. Never rejects.
  enrich(draftId){
   const draft=this.drafts.get(draftId);if(!draft)return Promise.resolve(null);
-  const running=this.lookup(draft.lookup).then(found=>{this.settle(draftId,found);return found;});
+  // An answer that arrives while Magarr is stopping has no store left to read the choices from; the draft stays as it was.
+  const running=this.lookup(draft.lookup).then(found=>{try{this.settle(draftId,found);}catch{}return found;});
   this.lookups.set(draftId,running);if(this.lookups.size>200)this.lookups.delete(this.lookups.keys().next().value);
   return running;
  }
  settle(draftId,found){
   const draft=this.drafts.get(draftId);if(!draft)return;
   const next=this.build({candidate:draft.lookup.candidate,facts:draft.lookup.facts,query:draft.lookup.query,found,draftId});
-  // The choices and their defaults were shown already; only the edition list and the update default follow the sources.
-  Object.assign(draft,next,{choices:draft.choices,defaults:{...draft.defaults,editionOptionId:next.defaults.editionOptionId,enableMetadataRefresh:next.defaults.enableMetadataRefresh},expiresAt:draft.expiresAt,revision:draft.revision+1});
+  // The choices and their defaults were shown already; only the edition list, the update default and the stated frequency follow the sources.
+  Object.assign(draft,next,{choices:draft.choices,defaults:{...draft.defaults,editionOptionId:next.defaults.editionOptionId,enableMetadataRefresh:next.defaults.enableMetadataRefresh,frequency:next.defaults.frequency},expiresAt:draft.expiresAt,revision:draft.revision+1});
  }
  // GET magazine-add/draft: the draft as it is now; with `wait` the answer is held until the sources have replied or the time is up.
  async current(draftId,{waitMs=0}={}){
@@ -208,7 +250,7 @@ export class MagazineAdd{
   const earlier=force?null:await this.lookups.get(plan.draftId);
   const found=earlier&&!earlier.failure?earlier:await this.lookup({...plan.lookup,facts:earlier?.facts||plan.lookup.facts,force:force||!!earlier});
   if(found.failure)return {failure:found.failure,facts:found.facts};
-  return {final:this.compose({candidate:plan.lookup.candidate,facts:found.facts,details:found.details,retailUrl:found.retailUrl,state:'done'}),facts:found.facts,note:found.note};
+  return {final:this.compose({candidate:plan.lookup.candidate,facts:found.facts,details:found.details,retailUrl:found.retailUrl,state:'done',frequency:plan.lookup.frequency}),facts:found.facts,note:found.note};
  }
  coverUrl(draftId){const draft=this.drafts.get(draftId);if(!draft||draft.expiresAt<=this.clock())throw fail('add_draft_expired',409);return draft.sourceCoverUrl||null;}
  complete(draftId,result){if(!this.drafts.has(draftId))throw fail('add_draft_expired',409);this.completed.set(draftId,structuredClone(result));this.drafts.delete(draftId);if(this.completed.size>100)this.completed.delete(this.completed.keys().next().value);}
@@ -216,17 +258,23 @@ export class MagazineAdd{
   if(typeof searchOnAdd!=='boolean'||typeof enableMetadataRefresh!=='boolean'||!modes.includes(monitorMode)||!['auto','torrent','usenet'].includes(protocol)||!(this.rootFolders?this.rootFolders.list().some(r=>r.id===rootFolderId):rootFolderId==='configured-library')||!this.profiles.list().some(p=>p.document.id===profileId))throw fail('invalid_add_options');
   if(!Array.isArray(tagIds)||tagIds.length>200||new Set(tagIds).size!==tagIds.length||tagIds.some(id=>typeof id!=='string'||!tagChoices.some(t=>t.id===id)||!this.tags?.get().items.some(t=>t.id===id)))throw fail('invalid_add_tags');
  }
- plan(draft,{editionOptionId,rootFolderId='configured-library',profileId,monitorMode='latest',protocol='auto',searchOnAdd=false,enableMetadataRefresh=false,tagIds=[]}){
+ plan(draft,{editionOptionId,rootFolderId='configured-library',profileId,monitorMode='latest',protocol='auto',searchOnAdd=false,enableMetadataRefresh=false,tagIds=[],frequency}){
   this.options({rootFolderId,profileId,monitorMode,protocol,searchOnAdd,enableMetadataRefresh,tagIds},draft.choices.tags);
+  if(frequency!==undefined&&frequency!=='unknown'&&(typeof frequency!=='string'||!frequency||frequencyWord(frequency)!==frequency))throw fail('invalid_add_options');
+  // A frequency other than the one offered is the user's own choice: the magazine keeps it, and where no source
+  // lists issues they are forecast from it. Unknown forecasts none.
+  const offered=draft.defaults?.frequency||'unknown',chosen=frequency===undefined||frequency===offered?undefined:frequency==='unknown'?'':frequency,word=chosen===undefined?(offered==='unknown'?'':offered):chosen;
+  const forecastOnly=chosen!==undefined&&!!draft.lookup?.candidate&&!draft.binding&&['forecast','none','pending'].includes(draft.issueSource?.kind);
+  const issueCandidates=forecastOnly?this.forecastIssues(this.frequencyFacts({candidate:draft.lookup.candidate,facts:draft.lookup.facts,frequency:chosen})):structuredClone(draft.issueCandidates);
   // "Edition unspecified" stays a valid answer when the identity source listed ISSNs after the form was drawn.
   const edition=draft.editionOptions.find(e=>e.id===editionOptionId)||(editionOptionId==='source-edition'&&draft.baseEdition||null);if(!edition)throw fail('invalid_add_edition');
   if(this.existing(draft.title,{aliases:false}))throw fail('publication_already_added',409);
   // A draft kept by an import list preview may predate these fields.
   const settled=draft.enrichment?.state==='done'||!draft.lookup,issueProvenance=draft.issueProvenance||(draft.binding?{provider:draft.binding.provider,record:draft.binding.sourceUrl,retrievedAt:draft.source.retrievedAt}:draft.source);
-  return {draftId:draft.draftId,tagIds:[...tagIds].sort(),publication:{title:draft.title,publisher:draft.publisher,aliases:draft.aliases,label:edition.label,language:edition.language,market:edition.market,source:draft.source.record},sourceCoverUrl:draft.sourceCoverUrl||null,editionIdentifiers:{issn:edition.issn||null,issnL:edition.issnL||null},source:structuredClone(draft.source),issueProvenance:structuredClone(issueProvenance),issueCandidates:structuredClone(draft.issueCandidates),binding:structuredClone(draft.binding),monitor:{enabled:monitorMode!=='none',mode:monitorMode,query:draft.title.slice(0,100),profileId,protocol,intervalMinutes:360,indexerId:null,expectedRevision:0},searchOnAdd,
+  return {draftId:draft.draftId,tagIds:[...tagIds].sort(),publication:{title:draft.title,publisher:draft.publisher,aliases:draft.aliases,frequency:word||null,label:edition.label,language:edition.language,market:edition.market,source:draft.source.record},sourceCoverUrl:draft.sourceCoverUrl||null,editionIdentifiers:{issn:edition.issn||null,issnL:edition.issnL||null},source:structuredClone(draft.source),issueProvenance:structuredClone(issueProvenance),issueCandidates,binding:structuredClone(draft.binding),monitor:{enabled:monitorMode!=='none',mode:monitorMode,query:draft.title.slice(0,100),profileId,protocol,intervalMinutes:360,indexerId:null,expectedRevision:0},searchOnAdd,
    enableMetadataRefresh:settled?enableMetadataRefresh&&!!draft.binding:enableMetadataRefresh,searchQuery:draft.title,rootFolderId,coverage:draft.coverage,
    // What is still to be asked of the sources once the magazine is in the library.
-   lookup:settled?null:{...structuredClone(draft.lookup),editionChosen:edition.id}};
+   lookup:settled?null:{...structuredClone(draft.lookup),editionChosen:edition.id,...(chosen===undefined?{}:{frequency:chosen})}};
  }
  resolve({draftId,confirmed=false,...input}={}){
   if(this.completed.has(draftId))return {alreadyCompleted:true,result:structuredClone(this.completed.get(draftId))};

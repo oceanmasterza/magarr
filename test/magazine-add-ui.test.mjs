@@ -44,6 +44,25 @@ test('the add window shows Root Folder, Monitor, Quality Profile and Tags with t
  assert.deepEqual(all(dialog).filter(n=>n.tagName==='LEGEND').map(n=>n.textContent),['Tags']);
  assert.deepEqual(all(all(dialog).find(n=>n.className==='magazine-add-details')).filter(n=>n.tagName==='P'&&n.parentNode.tagName!=='DETAILS'&&n.textContent).map(n=>n.textContent),['24 issues · estimated dates','A magazine about <b>flowers</b> & "gardens".'].reverse());
 }));
+test('the add window has a Frequency list after Quality Profile: Unknown where no source states one, and a changed choice is sent',async()=>withDom(async()=>{
+ const frequencyOptions=[{id:'unknown',label:'Unknown'},{id:'monthly',label:'Monthly'},{id:'quarterly',label:'Quarterly'},{id:'annual',label:'Yearly'}];
+ const open=async(extra,sent)=>{const dialog=openMagazineAdd({candidate,api:async(route,options)=>{if(route==='magazine-add/prepare')return {...draft,frequencyOptions,...extra};sent.push(JSON.parse(options.body));return {publicationId:'new'};}});await flush();return dialog;};
+ const frequencyOf=dialog=>all(all(dialog).find(n=>n.className==='magazine-add-details')).find(n=>n.tagName==='LABEL'&&n._text==='Frequency').children[0];
+ // No source states a frequency and none is listed: the field says Unknown and no issue count is shown.
+ let sent=[],dialog=await open({issueCount:0,issueCandidates:[],issueSource:{kind:'none',label:'No issues are available for this title'},defaults:{...draft.defaults,frequency:'unknown'}},sent);
+ assert.deepEqual(labels(dialog).filter(text=>text!=='Magazine name'),['Root Folder','Monitor','Quality Profile','Frequency','Download Sources','Start search for missing issues']);
+ let frequency=frequencyOf(dialog);assert.equal(frequency.value,'unknown');assert.deepEqual(options(frequency),['Unknown','Monthly','Quarterly','Yearly']);
+ assert.doesNotMatch(dialog.textContent,/issues ·|assumed|estimated/);
+ await find(dialog,'button','Add Magazine').parentNode.onsubmit({preventDefault(){}});assert.equal(Object.hasOwn(sent[0],'frequency'),false,'a field left as offered is not sent as a choice');
+ // A stated frequency is offered; choosing another sends that one and hides the issue list drawn for the first.
+ sent=[];dialog=await open({issueCount:2,issueCandidates:[{coverLabel:'December 2026',coverDate:'2026-12',forecast:true},{coverLabel:'November 2026',coverDate:'2026-11',forecast:true}],issueSource:{kind:'forecast',label:'2 forecast monthly issues: dates are estimates'},defaults:{...draft.defaults,frequency:'monthly'}},sent);
+ frequency=frequencyOf(dialog);assert.equal(frequency.value,'monthly');assert.match(dialog.textContent,/2 issues · estimated dates/);
+ const sample=all(dialog).find(n=>n.className==='magazine-add-issues'),count=all(dialog).find(n=>String(n.className).includes('magazine-add-issue-count'));assert.ok(!sample.hidden&&!count.hidden);
+ frequency.value='quarterly';frequency.onchange();assert.equal(sample.hidden,true);assert.equal(count.hidden,true);
+ frequency.value='monthly';frequency.onchange();assert.equal(sample.hidden,false);assert.equal(count.hidden,false);
+ frequency.value='quarterly';frequency.onchange();
+ await find(dialog,'button','Add Magazine').parentNode.onsubmit({preventDefault(){}});assert.equal(sent[0].frequency,'quarterly');
+}));
 test('the Monitor help lists what each choice does and opens on its button',()=>{
  const document={createElement:tag=>new Node(tag)},select=new Node('select'),choices=form.monitorChoices(['latest','all','missing','future','existing','first','none','unknown']);
  assert.deepEqual(choices.map(c=>c.label),['Latest Issue','All Issues','Missing Issues','Future Issues','Existing Issues','First Issue','None']);

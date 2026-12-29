@@ -324,9 +324,10 @@ test('a grouped indexer title can be prepared without downloading the release', 
     });
     const draft = await add.prepare({query: 'flower', candidateId: local.id});
     assert.equal(draft.title, 'The Flower Arranger');
-    // No source has issues for a release-name title, so the issues are a marked forecast.
-    assert.equal(draft.issueSource.kind, 'forecast');
-    assert.ok(draft.issueCount > 0 && draft.issueCandidates.every(issue => issue.forecast === true));
+    // No source has issues or a frequency for a release-name title, so it starts with none: nothing is invented.
+    assert.equal(draft.issueSource.kind, 'none');
+    assert.equal(draft.issueCount, 0);
+    assert.equal(draft.defaults.frequency, 'unknown');
   } finally { db.close(); }
 });
 

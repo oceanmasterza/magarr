@@ -221,7 +221,7 @@ export function resolveRelease(release, verifiedIssues = [], preference = {}) {
       }
       return inferred = [...months.values()].some(count => count >= 2) ? 'weekly' : known >= 6 ? 'monthly' : '';
     };
-    const frequency = i => String(i.publicationFrequency || '').toLowerCase() || inferFrequency(), frequent = i => /week|fortnight|daily/.test(frequency(i));
+    const frequency = i => String(i.publicationFrequency || '').toLowerCase() || inferFrequency(), frequent = i => /week|fortnight|daily|days|semimonthly|a month/.test(frequency(i));
     const issuesInMonth = month => verifiedIssues.filter(other => other.publicationId === parsed.publicationId && typeof other.coverDate === 'string' && other.coverDate.slice(0, 7) === month).length;
     // The year an issue belongs to: its cover date, else a year field or the year in its label.
     const issueYear = i => typeof i.coverDate === 'string' && /^(?:19|20)\d{2}/.test(i.coverDate) ? i.coverDate.slice(0, 4) : (String(i.year ?? '').match(/^(?:19|20)\d{2}$/) || String(i.coverLabel || '').match(/\b(?:19|20)\d{2}\b/) || [null])[0];

@@ -84,17 +84,27 @@ function listWindowsDrives(){
 }
 // Windows' own programs by full path: a bare name is looked up along PATH, where another program of that name could come first.
 const systemProgram=(...parts)=>path.join(process.env.SystemRoot||'C:\\Windows','System32',...parts);
-async function readWindowsDrives(){
-  let drives=[];
+// Names, kinds and free space come from PowerShell, which answers in about a second on an idle PC and can
+// need minutes on a busy one. The folder window waits for it a second and a half at most: after that it
+// shows the drive letters, and the details are there the next time the window opens.
+let driveDetails=null;
+async function readDriveDetails(){
   try{
-    const {stdout}=await execFileAsync(systemProgram('WindowsPowerShell','v1.0','powershell.exe'),['-NoProfile','-NonInteractive','-Command','Get-CimInstance -ClassName Win32_LogicalDisk | Select-Object DeviceID,VolumeName,DriveType,ProviderName,FreeSpace | ConvertTo-Json -Compress'],{windowsHide:true,timeout:8000,maxBuffer:1024*1024});
-    drives=parseLogicalDisks(stdout);
-  }catch{/* The drive list is only for navigation. A failure still leaves the path field usable. */}
-  if(!drives.length)try{
+    const {stdout}=await execFileAsync(systemProgram('WindowsPowerShell','v1.0','powershell.exe'),['-NoProfile','-NonInteractive','-Command','Get-CimInstance -ClassName Win32_LogicalDisk | Select-Object DeviceID,VolumeName,DriveType,ProviderName,FreeSpace | ConvertTo-Json -Compress'],{windowsHide:true,timeout:180000,maxBuffer:1024*1024});
+    return parseLogicalDisks(stdout);
+  }catch{return [];/* The drive list is only for navigation. A failure still leaves the path field usable. */}
+}
+async function readDriveLetters(){
+  try{
     const {stdout}=await execFileAsync(systemProgram('fsutil.exe'),['fsinfo','drives'],{windowsHide:true,timeout:5000,maxBuffer:1024*1024});
-    drives=[...new Set([...String(stdout).matchAll(/[A-Za-z]:\\/g)].map(match=>match[0]))].sort().map(root=>({name:root,path:root,type:'drive'}));
+    return [...new Set([...String(stdout).matchAll(/[A-Za-z]:\\/g)].map(match=>match[0]))].sort().map(root=>({name:root,path:root,type:'drive'}));
   }catch{return [];}
-  return drives;
+}
+async function readWindowsDrives({patienceMs=1500}={}){
+  driveDetails??=readDriveDetails().then(list=>{if(list.length)knownDrives={until:Date.now()+30000,list:Promise.resolve(list)};return list;}).finally(()=>{driveDetails=null;});
+  const details=await Promise.race([driveDetails,new Promise(resolve=>{setTimeout(resolve,patienceMs,null).unref();})]);
+  if(details?.length)return details;
+  return readDriveLetters();
 }
 async function previewHash(filename){const hash=createHash('sha256');let bytes=0;const stream=createReadStream(filename),timer=setTimeout(()=>stream.destroy(new Error('Manual preview hashing timed out')),60000);timer.unref();try{for await(const part of stream){bytes+=part.length;if(bytes>2*1024**3)throw new Error('Manual preview exceeds 2 GiB file limit');hash.update(part);}return hash.digest('hex');}finally{clearTimeout(timer);stream.destroy();}}
 // Every refusal carries a status and code, so no caller turns a bad request into a server error.

@@ -2,7 +2,7 @@ import {spawn,execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {StringDecoder} from 'node:string_decoder';
 import {mkdir,readFile,access} from 'node:fs/promises';
-import {writeFileAtomic} from './private-json.mjs';
+import {patientExecFile,writeFileAtomic} from './private-json.mjs';
 import path from 'node:path';
 const fault=(code,status=502,extra={})=>Object.assign(new Error(code),{code,status,...extra});
 // One line of bridge output may not exceed this; a whole exchange may not exceed eight times it.
@@ -11,7 +11,14 @@ export class TelegramBridge{
  // command/args replace the bundled interpreter and script; tests use them to run a synthetic bridge.
  constructor(root,{command=null,args=null,requestTimeoutMs=60000,downloadIdleMs=180000,killGraceMs=5000}={}){this.root=root;this.privateRoot=path.join(root,'runtime/telegram');this.filename=path.join(this.privateRoot,'secret.json');this.command=command;this.python=command||path.join(root,'runtime/telegram-python/Scripts/python.exe');this.args=args||['-u',path.join(root,'scripts/telegram_bridge.py')];Object.assign(this,{requestTimeoutMs,downloadIdleMs,killGraceMs});this.active=null;this.pending=false;this.cancelRequested=false;}
  async available(){for(const candidate of this.command?[this.command]:[this.python,path.join(this.root,'runtime/telegram-python/python.exe')]){try{await access(candidate);this.python=candidate;return true;}catch{}}return false;}
- async secure(){await mkdir(this.privateRoot,{recursive:true,mode:0o700});if(process.platform==='win32')await promisify(execFile)(path.join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe'),['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',path.join(this.root,'scripts/Protect-TelegramSecrets.ps1')],{windowsHide:true,timeout:15000});}
+ // Who may open the private folder is checked by PowerShell, which takes from half a second to minutes to
+ // start. One check serves every request of the next ten minutes, and requests that arrive during a check share it.
+ async secure(){
+  await mkdir(this.privateRoot,{recursive:true,mode:0o700});
+  if(process.platform!=='win32'||this.securedAt&&Date.now()-this.securedAt<600000)return;
+  this.securing??=patientExecFile(path.join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe'),['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',path.join(this.root,'scripts/Protect-TelegramSecrets.ps1')],{windowsHide:true}).then(()=>{this.securedAt=Date.now();}).finally(()=>{this.securing=null;});
+  await this.securing;
+ }
  async secrets(){try{return JSON.parse(await readFile(this.filename,'utf8'));}catch(error){if(error.code==='ENOENT')return {};throw fault('telegram_credentials_unavailable',500);}}
  async saveSecrets(value){await this.secure();await writeFileAtomic(this.filename,JSON.stringify(value));}
  async request(action,data={},onProgress=()=>{}){

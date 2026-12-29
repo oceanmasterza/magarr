@@ -106,12 +106,13 @@ export class IndexerRegistry{
   return (await readBoundedResponse(response,16*1024*1024)).toString('utf8');
  }
  // One search of one indexer. An empty query reads its newest releases (the RSS sync).
- async search(number,query,categories){
+ // deadlineMs is how long the search that asks is willing to wait: the request is given up then.
+ async search(number,query,categories,{deadlineMs}={}){
   const item=this.byNumber(number);if(!item)throw fail(400,'unknown_indexer');
   const key='indexer:'+item.id,started=this.clock();
   if(this.health?.waiting(key))return {id:number,status:'cooldown',items:[],retryAt:this.health.retryAt(key)};
   const chosen=[...new Set((Array.isArray(categories)?categories:categories?[categories]:item.categories).map(Number).filter(value=>Number.isSafeInteger(value)&&value>0))],cat=(chosen.length?chosen:item.categories).join(',');
-  const rows=[],seen=new Set(),signal=AbortSignal.timeout(this.timeoutMs),maxPages=query?this.maxPages:1;let limited=false,pages=0;
+  const rows=[],seen=new Set(),signal=AbortSignal.timeout(Number.isFinite(deadlineMs)&&deadlineMs>0?Math.min(this.timeoutMs,deadlineMs):this.timeoutMs),maxPages=query?this.maxPages:1;let limited=false,pages=0;
   try{
    for(let page=0;page<maxPages;page++){
     const params=new URLSearchParams({t:'search',cat,limit:String(this.pageSize)});if(query)params.set('q',query);if(page)params.set('offset',String(page*this.pageSize));
@@ -184,11 +185,11 @@ export function combinedIndexers({prowlarr,registry,health=null}){
    const direct=registry.list(protocol);
    try{return [...await inventory(protocol),...direct];}catch(error){if(!direct.length)throw error;return direct;}
   },
-  async search(query,ids,category){
+  async search(query,ids,category,options){
    const list=Array.isArray(ids)?ids:[ids],mine=list.filter(id=>own(id)),theirs=list.filter(id=>!own(id)),parts=[];
    await Promise.all([
-    ...(theirs.length?[(async()=>{try{const rows=await prowlarr.search(query,Array.isArray(ids)?theirs:theirs[0],category);parts.push({rows,sources:Array.isArray(rows.sources)?rows.sources:theirs.map(id=>({id,status:'responded',returned:rows.filter(row=>row?.indexerId===id).length})),limited:rows.limited===true,failed:rows.partialFailure===true});}catch(error){if(notConfigured(error)&&mine.length)return;if(!mine.length)throw error;parts.push({rows:[],sources:Array.isArray(error?.sources)?error.sources:theirs.map(id=>({id,status:'error',code:typeof error?.code==='string'?error.code:'indexer_unavailable',returned:0})),limited:false,failed:true});}})()]:[]),
-    ...mine.map(async id=>{const {items,...report}=await registry.search(id,query,category);parts.push({rows:items,sources:[{...report,returned:items.length}],limited:report.limited===true,failed:report.status!=='responded'});})
+    ...(theirs.length?[(async()=>{try{const rows=await prowlarr.search(query,Array.isArray(ids)?theirs:theirs[0],category,options);parts.push({rows,sources:Array.isArray(rows.sources)?rows.sources:theirs.map(id=>({id,status:'responded',returned:rows.filter(row=>row?.indexerId===id).length})),limited:rows.limited===true,failed:rows.partialFailure===true});}catch(error){if(notConfigured(error)&&mine.length)return;if(!mine.length)throw error;parts.push({rows:[],sources:Array.isArray(error?.sources)?error.sources:theirs.map(id=>({id,status:'error',code:typeof error?.code==='string'?error.code:'indexer_unavailable',returned:0})),limited:false,failed:true});}})()]:[]),
+    ...mine.map(async id=>{const {items,...report}=await registry.search(id,query,category,options);parts.push({rows:items,sources:[{...report,returned:items.length}],limited:report.limited===true,failed:report.status!=='responded'});})
    ]);
    // Interleave sources so one large result set cannot hide every other indexer.
    const rows=[],longest=Math.max(0,...parts.map(part=>part.rows.length));

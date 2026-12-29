@@ -55,14 +55,14 @@ test('blocklisted results cannot be automatically selected or manually remapped'
 
 test('explicit tracker selection is validated against enabled inventory and does not change monitor defaults',async()=>{
  let args,time=10000;const service=new SearchService({metadata,profiles,clock:()=>time,client:{indexers:async()=>[{id:51,name:'DocsPedia',category:7010}],search:async(...a)=>{args=a;return [{...release,indexerId:51}];}}});
- const result=await service.search({query:'MagPi',indexerId:51});assert.deepEqual(args,['MagPi',51,7010]);assert.equal(result.items[0].indexerId,51);assert.equal(service.indexerId,null);
+ const result=await service.search({query:'MagPi',indexerId:51});assert.deepEqual(args.slice(0,3),['MagPi',51,7010]);assert.deepEqual(args[3],{deadlineMs:20000,fallbackCategory:7000});assert.equal(result.items[0].indexerId,51);assert.equal(service.indexerId,null);
  time+=6000;await assert.rejects(service.search({query:'MagPi',indexerId:999}),/not enabled/);
  time+=6000;await assert.rejects(service.search({query:'MagPi',indexerId:'51'}),/Invalid tracker/);
 });
 
 test('tracker-specific broad category changes discovery without relaxing eligibility',async()=>{
  let args;const service=new SearchService({metadata,profiles,indexerId:50,category:7000,client:{search:async(...a)=>{args=a;return [{...release,title:'Linux Format - Master Linux Now - Standalone - pdf'}];}}});
- const result=await service.search({query:'Linux Format'});assert.deepEqual(args,['Linux Format',50,7000]);assert.equal(result.items[0].eligible,false);
+ const result=await service.search({query:'Linux Format'});assert.deepEqual(args.slice(0,3),['Linux Format',50,7000]);assert.deepEqual(args[3],{deadlineMs:20000});assert.equal(result.items[0].eligible,false);
 });
 test('Usenet search uses its own provider and does not infer missing language',async()=>{
  const service=new SearchService({metadata,profiles,client:{search:()=>{throw new Error('wrong provider');}},usenetClient:{search:async()=>[{...release,title:'The.MagPi-Issue.137.[Jan.2024].TruePDF'}]}});
@@ -71,7 +71,7 @@ test('Usenet search uses its own provider and does not infer missing language',a
 test('search uses current catalogue and profile while withholding private release links',async()=>{
   let args;const service=new SearchService({metadata,profiles,client:{search:async(...a)=>{args=a;return [release,{...release,title:release.title+' [VIP]'}];}}});
   const result=await service.search({query:'MagPi 137',issueId:'137'});
-  assert.deepEqual(args,['MagPi 137',null,7010]);assert.equal(result.items[0].eligible,true);assert.equal(result.items[1].eligible,false);
+  assert.deepEqual(args.slice(0,3),['MagPi 137',null,7010]);assert.equal(result.items[0].eligible,true);assert.equal(result.items[1].eligible,false);
   assert.ok(!JSON.stringify(result).includes('secret'));assert.equal(service.results.get(result.items[0].id).release.downloadUrl,release.downloadUrl);
   await assert.rejects(service.search({query:'MagPi'}),/rate_limited/);
 });

@@ -51,6 +51,10 @@ Open **Settings → Indexers**.
 
 Choose **Save changes** and restart Magarr. **Check connections** asks the services whether they answer.
 
+A search asks every indexer at once and waits 10 seconds for them (20 seconds when you chose one indexer, and for searches Magarr runs by itself). An indexer that has not answered by then is listed above the results as timed out. Its answer is kept when it comes: search the same words again to see it. An indexer that was too slow is given 2.5 seconds the next time, and one that keeps failing is left alone for 1 minute, then 5, 15 and 30 minutes, up to a day. **Indexer Statistics** under **Settings → Indexers** shows the searches, failures and average answer time of each indexer.
+
+When an indexer has nothing in the magazine category (`7010`), Magarr asks it once for all books (`7000`), because many trackers file magazines there. Categories you choose for an indexer are used as they are.
+
 ## Telegram
 
 1. Tick **Install Telegram runtime** in Windows Setup. It is unticked by default.

@@ -46,8 +46,13 @@ export function publicationFrequency(document){
  const unit=document?.cadence?.unit;
  return {day:'daily',week:'weekly',month:'monthly',year:'yearly'}[unit];
 }
+// How long a search waits for its indexers, in milliseconds: for each wording (round) and in all (total). One that has
+// not answered by then is named in the result as timed out. With a single indexer there is nothing else to show, so
+// it is given longer. A search nobody is waiting for (automatic, RSS) is given longer too. slow is how long an
+// indexer is waited for when its last answer took longer than a round.
+export const searchDeadlines={interactive:{round:10000,total:20000,slow:2500},single:{round:20000,total:30000},background:{round:20000,total:45000}};
 export class SearchService {
-  constructor({metadata,profiles,client,usenetClient=null,indexerId=null,category=7010,clock=Date.now,statistics=null,blocklist=null,sourcePolicy={},jobs=null,delayPolicy=null,indexerSettings=null,supportedFormats=['pdf','epub','cbz'],assumeUntaggedLanguage=false}){this.assumeUntaggedLanguage=assumeUntaggedLanguage===true;this.indexerSettings=indexerSettings;this.supportedFormats=supportedFormats;this.jobs=jobs;this.delayPolicy=delayPolicy;this.sourcePolicy=indexerPolicy(sourcePolicy);Object.assign(this,{metadata,profiles,client,usenetClient,indexerId,category,clock,statistics,blocklist});this.results=new Map();this.lastSearch=-Infinity;this.busy=false;}
+  constructor({metadata,profiles,client,usenetClient=null,indexerId=null,category=7010,clock=Date.now,statistics=null,blocklist=null,sourcePolicy={},jobs=null,delayPolicy=null,indexerSettings=null,supportedFormats=['pdf','epub','cbz'],assumeUntaggedLanguage=false,deadlines=searchDeadlines}){this.deadlines={...searchDeadlines,...deadlines};this.assumeUntaggedLanguage=assumeUntaggedLanguage===true;this.indexerSettings=indexerSettings;this.supportedFormats=supportedFormats;this.jobs=jobs;this.delayPolicy=delayPolicy;this.sourcePolicy=indexerPolicy(sourcePolicy);Object.assign(this,{metadata,profiles,client,usenetClient,indexerId,category,clock,statistics,blocklist});this.results=new Map();this.lastSearch=-Infinity;this.busy=false;}
   catalogue(){
     const editions=new Map(this.metadata.list('edition').map(record=>[record.id,record]));
     const publications=new Map(this.metadata.list('publication').map(record=>[record.id,record]));
@@ -93,7 +98,7 @@ export class SearchService {
     if(!combined)this.busy=true;this.lastSearch=this.clock();
     try{
       let selectedId=protocol==='torrent'?this.indexerId:null,category=this.category;
-      let selections=null,inventoryFailed=false;
+      let selections=null,inventoryFailed=false,selectedName;
       const mode=rss?'rss':automatic?'automatic':'interactive',context={issueId,issueIds},policy=this.indexerSettings,sourceId=id=>id===null?'newznab':'prowlarr-'+id;
       // "All" on Usenet also asks the directly configured Newznab indexer.
       const includeDirect=indexerId==='all'&&protocol==='usenet'&&typeof this.usenetClient?.search==='function'&&(!policy||policy.allows('newznab',mode,context));
@@ -105,7 +110,7 @@ export class SearchService {
         if(!Number.isSafeInteger(indexerId)||indexerId<1)throw new Error('Invalid tracker selection');
         const selected=(await this.indexers(protocol)).items.find(item=>item.id===indexerId);
         if(!selected)throw new Error('Indexer is not enabled for the selected protocol');
-        selectedId=selected.id;category=selectedId===this.indexerId?this.category:selected.category;
+        selectedId=selected.id;selectedName=selected.name;category=selectedId===this.indexerId?this.category:selected.category;
       }
       // No indexer named: the indexers set up in Magarr itself, with the default Prowlarr tracker when one is chosen.
       if(indexerId===null&&typeof this.ownIndexers==='function'){
@@ -122,20 +127,30 @@ export class SearchService {
       // The next wording is asked only when the one before found no release of the wanted issue.
       // Both settings are read for each search, so a change in Settings applies without a restart.
       const assume=this.assumeUntaggedLanguage||typeof policy?.settings==='function'&&policy.settings().assumeUntaggedLanguage===true;
-      const categoriesFor=(id,fallback)=>(typeof policy?.categories==='function'?policy.categories(sourceId(id)):null)||fallback,directOptions=()=>{const own=categoriesFor(null,null);return own?[{categories:own}]:[];};
+      const chosenCategories=id=>typeof policy?.categories==='function'?policy.categories(sourceId(id)):null,categoriesFor=(id,fallback)=>chosenCategories(id)||fallback,directOptions=()=>{const own=categoriesFor(null,null);return own?[{categories:own}]:[];};
       const queries=rss?['']:issueQueries(query,target),preference={...(target?{publicationId:target.publicationId,edition:target.edition,language:target.language}:{}),assumeUntaggedLanguage:assume},outcomes=[];let asked=0;
+      const single=!includeDirect&&(!selections||selections.length===1),patience=mode!=='interactive'?this.deadlines.background:single?this.deadlines.single:this.deadlines.interactive,waited=performance.now();
+      // Magarr asks an indexer for magazines (7010) unless categories were chosen for it. When that finds nothing, the
+      // indexer is asked once for all books (7000): many trackers file magazines there.
+      const magazinesOnly=value=>value===7010||Array.isArray(value)&&value.length===1&&value[0]===7010,widen=(id,value)=>!chosenCategories(id)&&magazinesOnly(value);
       for(const text of queries){
+        // Another wording is asked only while enough of the time is left to hear an answer.
+        const left=patience.total-(performance.now()-waited);if(asked&&left<patience.round/4)break;
+        const deadlineMs=Math.max(1,Math.round(Math.min(patience.round,left))),limits=wider=>({deadlineMs,...(patience.slow?{slowDeadlineMs:Math.min(patience.slow,deadlineMs)}:{}),...(wider?{fallbackCategory:7000}:{})});
         const tasks=[];
         if(selections){
-          const groups=new Map();for(const item of selections){const value=categoriesFor(item.id,item.id===this.indexerId?this.category:item.category),key=String(value);if(!groups.has(key))groups.set(key,{value,ids:[]});groups.get(key).ids.push(item.id);}
-          for(const {value,ids}of groups.values())for(let offset=0;offset<ids.length;offset+=20){const batch=ids.slice(offset,offset+20);tasks.push({ids:batch,run:()=>this.client.search(text,batch,value)});}
+          const groups=new Map();for(const item of selections){const value=categoriesFor(item.id,item.id===this.indexerId?this.category:item.category),wider=widen(item.id,value),key=String(value)+(wider?'+':'');if(!groups.has(key))groups.set(key,{value,wider,ids:[]});groups.get(key).ids.push(item.id);}
+          for(const {value,wider,ids}of groups.values())for(let offset=0;offset<ids.length;offset+=20){const batch=ids.slice(offset,offset+20);tasks.push({ids:batch,run:()=>this.client.search(text,batch,value,limits(wider))});}
           if(includeDirect)tasks.push({direct:true,optional:true,run:()=>this.usenetClient.search(text,...directOptions())});
-        }else if(viaProwlarr)tasks.push({run:()=>this.client.search(text,selectedId,categoriesFor(selectedId,category))});
+        }else if(viaProwlarr){const value=categoriesFor(selectedId,category);tasks.push({run:()=>this.client.search(text,selectedId,value,limits(widen(selectedId,value)))});}
         else tasks.push({direct:true,run:()=>this.usenetClient.search(text,...directOptions())});
       // Every indexer is asked at once. One that fails or times out is reported and the rest are kept.
       const round=new Array(tasks.length),attempt=async task=>{
+        let timer;
         try{
-          const rows=await task.run();
+          // The clients keep to the deadline themselves. This is the guard for one that does not: nothing holds a search past it.
+          const pending=Promise.resolve(task.run());pending.catch(()=>{});
+          const rows=await Promise.race([pending,new Promise((resolve,reject)=>{timer=setTimeout(()=>reject(Object.assign(Error('indexer_timeout'),{code:'indexer_timeout',sources:(task.ids||[task.direct?null:selectedId]).map(id=>({id,...(task.direct?{name:'Newznab'}:{}),status:'timeout',code:'indexer_timeout',returned:0}))})),deadlineMs+1500);})]);
           if(!Array.isArray(rows))return {status:'invalid',sources:[]};
           const inspected=rows.slice(0,MAX_EVALUATED),value=inspected.filter(row=>!task.ids||row&&task.ids.includes(row.indexerId)).map(boundedRelease).filter(Boolean);
           if(task.direct)for(const release of value)direct.add(release);
@@ -144,7 +159,7 @@ export class SearchService {
         }catch(error){
           if(notConfigured(error))return {status:'skipped',sources:[]};
           return {status:'rejected',sources:Array.isArray(error?.sources)?error.sources:task.direct?[{id:null,name:'Newznab',status:'error',code:typeof error?.code==='string'?error.code:'indexer_unavailable',returned:0}]:[]};
-        }
+        }finally{clearTimeout(timer);}
       };
       // Prowlarr batches run two at a time (each batch fans out inside the indexer pool); the direct Newznab request runs beside them.
       const paired=task=>task.direct&&!!selections;let next=0;
@@ -164,9 +179,11 @@ export class SearchService {
       }
       const sourceReports=[...reports.values()];
       if(inventoryFailed)sourceReports.push({id:null,name:'Prowlarr',status:'error',code:'indexer_inventory_failed',returned:0});
+      // Each indexer that was asked is counted on its own, so a slow or failing one shows in the statistics.
+      if(selections&&this.statistics)for(const outcome of attempted)for(const report of outcome.sources)if(Number.isSafeInteger(report.id)&&report.id>0&&Number.isFinite(report.durationMs)&&report.cached!==true)this.statistics.record({protocol,indexerId:report.id,name:report.name??selections.find(item=>item.id===report.id)?.name,success:report.status==='responded',count:report.status==='responded'?report.returned||0:0,durationMs:report.durationMs});
       if(!successful.length){
         if(!attempted.length&&!inventoryFailed)throw unconfigured();
-        this.statistics?.record({protocol,indexerId:selectedId,success:false,durationMs:this.clock()-started});
+        this.statistics?.record({protocol,indexerId:selectedId,name:selectedName,success:false,durationMs:this.clock()-started});
         const invalid=!selections&&attempted.length>0&&attempted.every(outcome=>outcome.status==='invalid');
         throw Object.assign(new Error(invalid?'invalid_indexer_response':'indexer_search_failed'),{status:502,code:invalid?'invalid_indexer_response':'indexer_search_failed',sources:sourceReports});
       }
@@ -177,7 +194,7 @@ export class SearchService {
         if(asked>1){const key=(direct.has(release)?'direct':release.indexerId??'')+'|'+(release.guid||release.downloadUrl||release.magnetUrl||release.title);if(seen.has(key))continue;seen.add(key);}
         releases.push(release);
       }
-      this.statistics?.record({protocol,indexerId:selectedId,success:true,count:releases.length,durationMs:this.clock()-started});
+      this.statistics?.record({protocol,indexerId:selectedId,name:selectedName,success:true,count:releases.length,durationMs:this.clock()-started});
       for(const [id,value] of this.results)if(value.expiresAt<=this.clock())this.results.delete(id);
       if(releases.length>MAX_EVALUATED){releases=releases.slice(0,MAX_EVALUATED);limited=true;}
       const bounded=releases.filter(release=>direct.has(release)||!viaProwlarr||selectedId===null||!release.indexerId||release.indexerId===selectedId).map(release=>{if(direct.has(release)||!viaProwlarr||selectedId===null)return release;const own={...release,indexerId:selectedId};return own;});

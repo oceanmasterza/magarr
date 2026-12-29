@@ -23,10 +23,11 @@ export class ProwlarrClient {
     const has=(rows,id,depth=0)=>Array.isArray(rows)&&depth<8&&rows.some(row=>row.id===id||has(row.subCategories,id,depth+1));
     return rows.filter(row=>row.enable===true&&row.protocol===protocol&&Number.isSafeInteger(row.id)&&row.id>0&&(has(row.capabilities?.categories,7010)||has(row.capabilities?.categories,7000))).map(row=>({id:row.id,name:typeof row.name==='string'?row.name.slice(0,120):'Torrent tracker',category:has(row.capabilities?.categories,7010)?7010:7000}));
   }
-  async search(query, indexerId, category = 7010) {
+  // options: {deadlineMs,fallbackCategory}, as IndexerSearchPool.search.
+  async search(query, indexerId, category = 7010, options) {
     const ids=Array.isArray(indexerId)?indexerId:[indexerId];
     if(!ids.length||ids.length>20||new Set(ids).size!==ids.length||ids.some(id=>!Number.isSafeInteger(id)||id<1))throw new Error('Select configured torrent indexers');
-    return pooledIndexerSearch(this.config,query,ids,category,this.fetcher);
+    return pooledIndexerSearch(this.config,query,ids,category,this.fetcher,options);
   }
   async fetchTorrent(release) {
     // A magnet-only release has a magnet link, or a download link that redirects to one. Redirects are never followed.

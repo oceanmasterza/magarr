@@ -1102,7 +1102,7 @@ async function indexerStatistics(){
  const pageHost=$('content'),pageSequence=renderSequence;
  const panel=card('Indexer Statistics','Search totals since statistics collection began.'),table=el('table',undefined,'arr-table'),head=el('thead'),row=el('tr'),body=el('tbody');
  for(const title of ['Source','Searches','Failures','Results','Average response','Last search'])row.append(el('th',title));head.append(row);table.append(head,body);
- const {items}=await api('search-statistics');for(const item of items){const tr=el('tr');for(const value of [item.source,item.searches,item.failures,item.results,item.averageDurationMs+' ms',displayTime(item.lastSearchAt)])tr.append(el('td',String(value)));body.append(tr);}panel.append(items.length?table:el('p','No searches recorded yet.'));pageHost.append(panel);
+ const {items}=await api('search-statistics');for(const item of items){const tr=el('tr');for(const value of [item.name||item.source,item.searches,item.failures,item.results,item.averageDurationMs+' ms',displayTime(item.lastSearchAt)])tr.append(el('td',String(value)));body.append(tr);}panel.append(items.length?table:el('p','No searches recorded yet.'));pageHost.append(panel);
 }
 async function libraryScanControls(pageHost){
  const pageSequence=renderSequence;

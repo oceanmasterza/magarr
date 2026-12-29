@@ -127,5 +127,16 @@ export class ClientRegistry{
   }catch(error){if(error?.status&&error.code!=='download_client_test_failed')throw error;const reason=testFailureReason(error);throw Object.assign(fail(502,'download_client_test_failed'),reason);}
   finally{clearTimeout(timer);}
  }
+ // The scheduled check of one saved client: the request Test makes, and the answer is kept for System > Status.
+ // It uses its own client object and signs in once, so a slow or refused check never disturbs the one downloads use.
+ async check(id,{deadlineMs=this.testDeadlineMs??testDeadlineMs}={}){
+  const entry=this.entries().find(e=>e.id===id);if(!entry)throw fail(400,'unknown_download_client');if(entry.legacy&&this.pendingLegacy.has(entry.kind))throw fail(409,'restart_required');
+  let timer;
+  try{
+   await Promise.race([this.probe(entry,this.create(entry)),new Promise((resolve,reject)=>{timer=setTimeout(()=>reject(Object.assign(Error('Connection test timed out'),{name:'TimeoutError'})),deadlineMs);})]);
+   this.health?.succeeded('client:'+id);return {id,ok:true};
+  }catch(error){if(error?.status)throw error;const why=testFailureReason(error);this.health?.failed('client:'+id,why);return {id,ok:false,...why};}
+  finally{clearTimeout(timer);}
+ }
  groups(jobs){const groups=new Map();for(const job of jobs){const entry=this.entryForJob(job);if(!groups.has(entry.id))groups.set(entry.id,{downloadClientId:entry.id,kind:entry.kind,jobs:[]});groups.get(entry.id).jobs.push(job);}return [...groups.values()];}
 }

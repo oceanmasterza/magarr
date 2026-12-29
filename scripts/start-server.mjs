@@ -6,6 +6,7 @@ import {PackAcquisition} from '../src/pack-acquisition.mjs';
 import {ClientRegistry} from '../src/client-registry.mjs';
 import {IndexerRegistry,combinedIndexers,indexerSettings} from '../src/indexer-registry.mjs';
 import {SourceHealth} from '../src/source-health.mjs';
+import {ConnectionChecks,checkIntervalMs} from '../src/connection-checks.mjs';
 import {indexerPolicy} from '../src/indexer-policy.mjs';
 import {failedDownloadSettings} from '../src/failed-downloads.mjs';
 import {createTorrentRouter} from '../src/client-routing.mjs';
@@ -177,6 +178,8 @@ const downloadClients=await ClientRegistry.fromRoot(applicationRoot,{jobs,health
 // qBittorrent and SABnzbd connections of an older build become ordinary download clients, and leave the old file.
 try{await downloadClients.adoptLegacy();const moved=[...(downloadClients.record.adopted||[]),...(legacyNewznab?[]:['newznab'])];if(await stripAdoptedConnections(applicationRoot,moved))connections.apply(await loadConnections(applicationRoot));}catch{console.error('Saved connections could not be moved to their settings pages; they are used as before.');}
 indexerRegistry.clients=downloadClients;indexerRegistry.prowlarrConfig=()=>connections.prowlarr();
+// Without a download or a search nothing asks a client or indexer, so this task does (System > Tasks).
+const connectionChecks=new ConnectionChecks({downloadClients,indexerRegistry,health:{clients:clientHealth,indexers:indexerHealth},prowlarrConfigured:()=>connections.configured.includes('prowlarr')});
 const routedQbit=createTorrentRouter({registry:downloadClients,jobs}),publicationTags=issueId=>{const issue=metadata.get('issue',issueId),edition=issue&&metadata.get('edition',issue.document.editionId);return new TagStore(metadata).get().items.filter(tag=>tag.publicationIds.includes(edition?.document.publicationId)).map(tag=>tag.id);};
 const torrentAcquisition=new AcquisitionService({downloadClients,publicationTags,rootFolders,search,jobs,client,qbit:routedQbit,root:applicationRoot,downloadRoot:settings.downloadRoot,libraryRoot:settings.libraryRoot});
 const sabSubmit={ensurePilotCategory:async dir=>new SabClient(await connections.sab()).ensurePilotCategory(dir),submit:async(bytes,name)=>new SabClient(await connections.sab()).submit(bytes,name)};
@@ -235,7 +238,7 @@ rootFolders.libraryReorganize=libraryReorganize;
 const libraryFiles=new LibraryFiles({jobs,metadata,monitors,profiles,rootFolders,downloadRoot:settings.downloadRoot,mediaManagement:settings.mediaManagement,namingTemplate:settings.namingTemplate}),libraryRename=new LibraryRename({files:libraryFiles,jobs,metadata,rootFolders});
 jobs.onImported=job=>{libraryFiles.imported(job);};libraryScan.afterScan=result=>libraryFiles.afterScan(result);libraryFiles.start();
 const packs=new PackAcquisition({search,jobs,client,downloadClients,qbit:routedQbit,metadata,rootFolders,downloadRoot:settings.downloadRoot,libraryRoot:settings.libraryRoot,inspect:file=>inspectDocument(file,settings.pdfinfo,settings.rarInspector),sourceMappings:settings.sourceMappings,minimumFreeSpaceMiB:importSpaceMiB,namingTemplate:settings.namingTemplate,metadataSidecars:settings.metadataSidecars,extraFiles:settings.extraFiles});
-const apiOptions={libraryFiles,libraryRename,indexerRegistry,sourceHealth:{clients:clientHealth,indexers:indexerHealth},metadataServer,plugins,coverRecognition,packs,downloadClients,sourcePolicy,libraryReorganize,acquisitionHistory,taskCommands,downloadProgress,rootFolders,magazineAdd,magazineAddWorkflow,metadata,jobs,profiles,search,acquisition,monitors,manualImporter,publisherRefresh,connectionCheck,telegram,connect,rss,importLists,systemLog,libraryScan,delayProfiles,outboundProxy,metadataReconciliation,discoveryProviders,catalogueService,publicationDiscovery,addTitleSearch,publicationIssues,magazineIdentity,magazineMetadata,metadataCache,directDownloads,directFeeds,ircDownloads,relayDownloads,opds,updates,passwordAuth,shutdown:stop,restart,sessions,settings,uiSettings,covers,logFiles:new LogFiles({directory:path.join(applicationRoot,'runtime')}),token,tokenStore};
+const apiOptions={libraryFiles,libraryRename,indexerRegistry,sourceHealth:{clients:clientHealth,indexers:indexerHealth},connectionChecks,metadataServer,plugins,coverRecognition,packs,downloadClients,sourcePolicy,libraryReorganize,acquisitionHistory,taskCommands,downloadProgress,rootFolders,magazineAdd,magazineAddWorkflow,metadata,jobs,profiles,search,acquisition,monitors,manualImporter,publisherRefresh,connectionCheck,telegram,connect,rss,importLists,systemLog,libraryScan,delayProfiles,outboundProxy,metadataReconciliation,discoveryProviders,catalogueService,publicationDiscovery,addTitleSearch,publicationIssues,magazineIdentity,magazineMetadata,metadataCache,directDownloads,directFeeds,ircDownloads,relayDownloads,opds,updates,passwordAuth,shutdown:stop,restart,sessions,settings,uiSettings,covers,logFiles:new LogFiles({directory:path.join(applicationRoot,'runtime')}),token,tokenStore};
 const server=createApi(apiOptions),secureServer=settings.sslEnabled?createApi({...apiOptions,tlsOptions:await loadTlsOptions(settings)}):null;
 const worker=new TorrentWorker({health:clientHealth,jobs,metadata,monitors,qbit:routedQbit,pdfinfo:settings.pdfinfo,rarInspector:settings.rarInspector,minimumFreeSpaceMiB:importSpaceMiB,metadataSidecars:settings.metadataSidecars,namingTemplate:settings.namingTemplate,sourceMappings:settings.sourceMappings,extraFiles:settings.extraFiles});
 const sab={queue:async()=>new SabClient(await connections.sab()).queue(),history:async()=>new SabClient(await connections.sab()).history()};
@@ -258,6 +261,7 @@ taskCommands.instrument(rss,'tick',{id:'rss-sync',name:'RSS synchronization',int
  taskCommands.instrument(worker,'tick',{id:'torrent-reconciliation',name:'Reconcile torrent downloads',intervalSeconds:30});
  taskCommands.instrument(sabWorker,'tick',{id:'usenet-reconciliation',name:'Reconcile Usenet downloads',intervalSeconds:30});
  taskCommands.instrument(catalogueService,'tick',{id:'catalogue-refresh',name:'Refresh magazine catalogue',intervalSeconds:60,resultStatus:r=>r?.refreshed?'succeeded':'skipped'});
+ taskCommands.instrument(connectionChecks,'tick',{id:'connection-check',name:'Check download clients and indexers',intervalSeconds:checkIntervalMs.client/1000,enabled:()=>connectionChecks.sources().length>0,nextRunAt:()=>connectionChecks.nextDueAt(),resultStatus:r=>r?.checked?'succeeded':'skipped'});
  const port=settings.port;
 if(!Number.isInteger(port)||port<1024||port>65535)throw new Error('Invalid MAGARR_PORT');
 if(secureServer)await new Promise((resolve,reject)=>{secureServer.once('error',reject);secureServer.listen(settings.sslPort,settings.bindAddress,resolve);});
@@ -267,7 +271,7 @@ server.listen(port,settings.bindAddress,async()=>{
  console.log(`Magarr API listening at http://127.0.0.1:${port}; local token file: runtime/api-token`);
  // One feature that cannot start must not keep the others from starting.
  for(const [name,start] of [['system log',()=>systemLog.record('info','startup')],['direct downloads',()=>directDownloads.start()],['direct feeds',()=>directFeeds.start()],['IRC downloads',()=>ircDownloads.start()],['plugins',()=>plugins.start()],['issue metadata',()=>magazineMetadata.start()],['catalogue',()=>catalogueService.start()],
-  ['updates',()=>updates.start()],['backups',()=>backupScheduler.start()],['cover checks',()=>coverCheck.start()],['torrent packs',()=>packs.start()],['notifications',()=>connect.start()],['RSS',()=>historyLost||rss.start()],['import lists',()=>importLists.start()]])
+  ['updates',()=>updates.start()],['backups',()=>backupScheduler.start()],['cover checks',()=>coverCheck.start()],['torrent packs',()=>packs.start()],['notifications',()=>connect.start()],['RSS',()=>historyLost||rss.start()],['import lists',()=>importLists.start()],['connection checks',()=>connectionChecks.start()]])
   try{start();}catch(error){console.error('Could not start '+name+' ('+(error?.code||error?.name||'error')+').');}
  // An interrupted addition may wait for a library folder on a share that is not up yet, so it does not hold up the start.
  magazineAddWorkflow.resume().catch(()=>console.error('Interrupted magazine additions could not be resumed.'));
@@ -282,7 +286,7 @@ async function stop(){
  if(closing)return;closing=true;
  try{systemLog.record('info','shutdown');}catch{}
  await Promise.all([closeServer(server),closeServer(secureServer)]);
- const late=await stopAll([['catalogue',()=>catalogueService.stop()],['metadata server',()=>metadataServer.close()],['cover checks',()=>coverCheck.stop()],['magazine additions',()=>magazineAddWorkflow.stop()],...Object.entries({'issue metadata':magazineMetadata,Relay:relayDownloads,'IRC downloads':ircDownloads,'direct feeds':directFeeds,'direct downloads':directDownloads,'torrent packs':packs,'library scan':libraryScan,'import lists':importLists,RSS:rss,notifications:connect,backups:backupScheduler,updates,Telegram:telegram,'monitored searches':monitorWorker,'torrent downloads':worker,'Usenet downloads':sabWorker}).map(([name,part])=>[name,()=>part.stop()])]);
+ const late=await stopAll([['catalogue',()=>catalogueService.stop()],['metadata server',()=>metadataServer.close()],['cover checks',()=>coverCheck.stop()],['connection checks',()=>connectionChecks.stop()],['magazine additions',()=>magazineAddWorkflow.stop()],...Object.entries({'issue metadata':magazineMetadata,Relay:relayDownloads,'IRC downloads':ircDownloads,'direct feeds':directFeeds,'direct downloads':directDownloads,'torrent packs':packs,'library scan':libraryScan,'import lists':importLists,RSS:rss,notifications:connect,backups:backupScheduler,updates,Telegram:telegram,'monitored searches':monitorWorker,'torrent downloads':worker,'Usenet downloads':sabWorker}).map(([name,part])=>[name,()=>part.stop()])]);
  if(!late.length)late.push(...await stopAll([['running tasks',()=>taskCommands.drain()]],{deadlineMs:10000}));
  // Stopping twice would wait again for work that is already known to hang. SQLite recovers an open database at the next start.
  if(!late.length)await stopAll([['issue metadata',()=>magazineMetadata.close()],...[catalogueService,magazineAddWorkflow,metadataCache,sessions,telegramStore,monitors,metadata,jobs,profiles].map(store=>['database',()=>store.close()])],{deadlineMs:5000});

@@ -140,6 +140,8 @@ const messages={
  irc_document_format_required:'Only PDF, EPUB, CBZ, and CBR documents are accepted.',
  dcc_size_mismatch:'The download size did not match the DCC offer.',
  invalid_irc_state:'This IRC job cannot be cancelled, retried, or imported in its current state.',
+ irc_job_not_removable:'Only a transfer that is finished, failed or cancelled can be removed. Cancel it first.',
+ relay_job_not_removable:'Only a download that is finished, failed or cancelled can be removed. Cancel it first, or wait until its import has finished.',
  irc_import_review_required:'Select a verified catalogue issue and confirm its identity before import.',
  irc_download_changed:'The downloaded file changed on disk. Refresh and review again.',
  irc_import_busy:'Another IRC import is running. Wait a moment and retry.',

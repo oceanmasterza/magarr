@@ -140,6 +140,7 @@ export async function renderIrcDownloads(root,token,onUnauthorized=()=>{},initia
       const review=el('div',undefined,'irc-review');review.append(select,confirmLabel);actions.className='cell-actions irc-review-cell';actions.append(review);
       act(copy,async()=>{if(!select.value){select.focus();throw Error(issues.length?'choose the issue this file belongs to.':'there are no issues to import into yet. Add a magazine first under Magazines → Add New.');}if(!confirm.checked){confirm.focus();throw Error('tick the box to confirm that this file is that issue.');}await api('/'+job.id+'/import','POST',{issueId:select.value,confirmed:true});choices.delete(job.id);},'imported as a verified copy.');
      }
+     if(['completed','failed','cancelled','awaiting-review'].includes(job.state)){const remove=button('Remove','small');remove.title='Remove '+job.title+' from this list. Downloaded files are kept.';act(remove,()=>api('/'+job.id+'/remove','POST',{}),'removed from the list. Downloaded files are kept.');}
      const progress=progressCell(job.receivedBytes,job.totalBytes);progressCells.set(job.id,progress);row.append(name,stateCell,progress,actions);jobs.body.append(row);
     }
     jobs.wrap.hidden=!record.items.length;jobsEmpty.hidden=!!record.items.length;

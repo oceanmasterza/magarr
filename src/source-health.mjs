@@ -5,7 +5,7 @@ const steps=[0,30,60,120,300];
 const plain={unreachable:'It did not answer. Check the address and port, and that it is running.',tls:'The secure connection was refused. Check the certificate, or use http:// if it has no HTTPS.',unauthorized:'It refused the username, password or API key.',not_found:'Nothing answered at that address. Check the URL base.',redirect:'The address sends Magarr on to another address. Enter the address it answers on, with https:// if it uses HTTPS.',unsupported_version:'Its version is too old.',missing_plugin:'A required plugin is not enabled.',limit_reached:'The request limit of the account is used up.',unexpected_response:'It gave an answer Magarr did not expect.'};
 export const failureText=reason=>plain[reason]||plain.unexpected_response;
 export class SourceHealth{
- constructor({clock=Date.now,waitSeconds=steps}={}){Object.assign(this,{clock,waitSeconds});this.rows=new Map();}
+ constructor({clock=Date.now,waitSeconds=steps}={}){Object.assign(this,{clock,waitSeconds});this.rows=new Map();this.answers=new Map();}
  // reason is one of the fixed words above; detail a short fixed phrase such as "HTTP 503". Never a URL or a secret.
  failed(id,{reason='unreachable',detail=''}={}){
   const now=this.clock(),row=this.rows.get(id)||{id,failures:0,firstFailureAt:now};
@@ -14,13 +14,15 @@ export class SourceHealth{
   if(this.rows.size>500)this.rows.delete(this.rows.keys().next().value);
   return {...row};
  }
- succeeded(id){return this.rows.delete(id);}
+ succeeded(id){this.answers.delete(id);this.answers.set(id,this.clock());if(this.answers.size>500)this.answers.delete(this.answers.keys().next().value);return this.rows.delete(id);}
+ // When it last answered, whoever asked: a poll, a search or a scheduled check. 0 when it has not answered since the start.
+ answeredAt(id){return this.answers.get(id)??0;}
  // True while Magarr is waiting before it asks this client or indexer again.
  waiting(id){const row=this.rows.get(id);return !!row&&row.retryAt>this.clock();}
  retryAt(id){return this.rows.get(id)?.retryAt??0;}
  get(id){const row=this.rows.get(id);return row?{...row}:null;}
  // Rows of clients or indexers that no longer exist are dropped.
- keep(prefix,ids){const wanted=new Set(ids.map(id=>prefix+id));for(const id of this.rows.keys())if(id.startsWith(prefix)&&!wanted.has(id))this.rows.delete(id);}
+ keep(prefix,ids){const wanted=new Set(ids.map(id=>prefix+id));for(const map of [this.rows,this.answers])for(const id of map.keys())if(id.startsWith(prefix)&&!wanted.has(id))map.delete(id);}
  list(prefix=''){return [...this.rows.values()].filter(row=>row.id.startsWith(prefix)).map(row=>({...row}));}
 }
 // Wraps a client or indexer object: every call that reaches the network reports whether it was answered.

@@ -125,3 +125,18 @@ test('Relay progress changes in place, waits while the tab is hidden and slows d
   assert.ok(attempts>=4&&attempts<=5,String(attempts));
  });
 });
+
+test('Remove takes a stopped IRC transfer and a stopped Relay download off their lists, and a running one has no Remove',async t=>{
+ const all=(node,match,found=[])=>{if(typeof node==='string')return found;if(match(node))found.push(node);for(const child of node.children)all(child,match,found);return found;},removes=root=>all(root,node=>node.tag==='button'&&node.textContent==='Remove');
+ for(const [name,render,list] of [['irc-downloads',renderIrcDownloads,{settings:{revision:1,channel:'#books'},transport:'TLS',limitations:[]}],['relay-downloads',renderRelayDownloads,{settings:{revision:1,mode:'integrated',enabled:true}}]]){
+  const status={...list,items:[{id:'a',title:'A.pdf',state:'failed',workerError:'irc_transfer_timeout'},{id:'b',title:'B.pdf',state:'downloading',receivedBytes:1024,totalBytes:4096},{id:'c',title:'C.pdf',state:'cancelled'}]};
+  await page(t,route=>{if(route===name+'/a/remove'){status.items=status.items.filter(job=>job.id!=='a');return json({id:'a',removed:true});}return json(route===name?status:route==='issues'?issues:name==='irc-downloads'?{}:route==='plugins'?{relay:true}:{items:[],networks:[]});},async(root,asked)=>{
+   await render(root,'');
+   const buttons=removes(root);assert.deepEqual(buttons.map(node=>node.title),['Remove A.pdf from this list. Downloaded files are kept.','Remove C.pdf from this list. Downloaded files are kept.'],name);
+   asked();await buttons[0].onclick();await settle();
+   assert.equal(asked(name+'/a/remove'),1,name);assert.match(root.textContent,/A\.pdf: removed from the list\. Downloaded files are kept\./);
+   assert.deepEqual(removes(root).map(node=>node.title),['Remove C.pdf from this list. Downloaded files are kept.'],name);assert.equal(named(root,'Retry A.pdf'),undefined);assert.ok(named(root,'Cancel B.pdf'));
+  });
+  t.mock.timers.reset();
+ }
+});

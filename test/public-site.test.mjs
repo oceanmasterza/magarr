@@ -142,7 +142,8 @@ test('API page lists install routes that the application implements', async () =
     /^\/api\/v1\/profiles\/([a-z0-9-]{1,64})$/,
     /^\/api\/v1\/jobs\/([a-zA-Z0-9-]{1,128})\/(history|retry|fail|import)$/,
     /^\/api\/v1\/(publications|editions|issues)(?:\/([a-zA-Z0-9][a-zA-Z0-9._-]{0,127}))?(?:\/(overrides|clear-overrides))?$/,
-    /^\/api\/v1\/irc-downloads\/(irc-[a-f0-9-]{36})\/(cancel|retry|import)$/,
+    /^\/api\/v1\/irc-downloads\/(irc-[a-f0-9-]{36})\/(cancel|retry|import|remove)$/,
+    /^\/api\/v1\/relay-downloads\/(relay-[a-f0-9-]{36})\/remove$/,
     /^\/api\/v1\/direct-feeds\/([a-zA-Z0-9-]{1,64})\/preview$/,
     /^\/api\/v1\/direct-downloads\/(direct-[a-f0-9-]{36})\/(cancel|retry|import|resume|remove)$/
   ];
@@ -151,7 +152,8 @@ test('API page lists install routes that the application implements', async () =
     String.raw`/^\/api\/v1\/profiles\/([a-z0-9-]{1,64})$/`,
     String.raw`/^\/api\/v1\/jobs\/([a-zA-Z0-9-]{1,128})\/(history|retry|fail|import)$/`,
     String.raw`/^\/api\/v1\/(publications|editions|issues)(?:\/([a-zA-Z0-9][a-zA-Z0-9._-]{0,127}))?(?:\/(overrides|clear-overrides))?$/`,
-    String.raw`/^\/api\/v1\/irc-downloads\/(irc-[a-f0-9-]{36})\/(cancel|retry|import)$/`,
+    String.raw`/^\/api\/v1\/irc-downloads\/(irc-[a-f0-9-]{36})\/(cancel|retry|import|remove)$/`,
+    String.raw`/^(relay-[a-f0-9-]{36})\/(pause|resume|cancel|retry|remove)$/`,
     String.raw`/^\/api\/v1\/direct-feeds\/([a-zA-Z0-9-]{1,64})\/preview$/`,
     String.raw`/^\/api\/v1\/direct-downloads\/(direct-[a-f0-9-]{36})\/(cancel|retry|import|resume|remove)$/`
   ]) assert.ok(api.includes(source), source);
@@ -162,6 +164,7 @@ test('API page lists install routes that the application implements', async () =
     .replace('/api/v1/jobs/{id}/', '/api/v1/jobs/job-id/')
     .replace(/\/api\/v1\/(publications|editions|issues)\/\{id\}/g, '/api/v1/$1/record-id')
     .replace('/api/v1/irc-downloads/{id}/', '/api/v1/irc-downloads/irc-00000000-0000-4000-8000-000000000000/')
+    .replace('/api/v1/relay-downloads/{id}/', '/api/v1/relay-downloads/relay-00000000-0000-4000-8000-000000000000/')
     .replace('/api/v1/direct-downloads/{id}/', '/api/v1/direct-downloads/direct-00000000-0000-4000-8000-000000000000/')
     .replace('/api/v1/direct-feeds/{id}/preview', '/api/v1/direct-feeds/feed-id/preview');
 

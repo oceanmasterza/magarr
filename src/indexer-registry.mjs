@@ -130,11 +130,11 @@ export class IndexerRegistry{
   }
  }
  // Tests a saved indexer by id, or the values of an open form ({item}) before they are saved.
- async test(target){
+ async test(target,{timeoutMs=20000}={}){
   let item;
   if(target&&typeof target==='object')item=this.normalize(target.item);
   else{item=this.record.items.find(entry=>entry.id===target);if(!item)throw fail(400,'unknown_indexer');}
-  const signal=AbortSignal.timeout(Math.min(this.timeoutMs,20000));
+  const signal=AbortSignal.timeout(Math.min(this.timeoutMs,timeoutMs));
   try{
    const caps=await this.read(item,new URLSearchParams({t:'caps'}),signal);
    if(/<error\b/i.test(caps)&&!/<caps\b/i.test(caps))throw apiError(caps);
@@ -146,16 +146,23 @@ export class IndexerRegistry{
   }catch(error){if(error?.status)throw error;throw fail(502,'indexer_test_failed',indexerFailure(error));}
  }
  // The connection to Prowlarr, tested with the typed values. A blank key is the saved one, and only for the saved address.
- async testProwlarr(input={}){
+ async testProwlarr(input={},{timeoutMs=20000}={}){
   const saved=await Promise.resolve().then(()=>this.prowlarrConfig?.()).catch(()=>null),baseUrl=endpoint(input?.baseUrl??saved?.baseUrl),typed=typeof input?.apiKey==='string'&&input.apiKey?input.apiKey:null,apiKey=typed??(saved&&endpoint(saved.baseUrl)===baseUrl?saved.apiKey:null);
   if(typeof apiKey!=='string'||!apiKey||apiKey.length>4096||/[\r\n\0]/.test(apiKey))throw fail(400,'invalid_indexer_credentials');
   try{
-   const response=await this.fetcher(baseUrl+'/api/v1/indexer',{headers:{'X-Api-Key':apiKey},redirect:'error',signal:AbortSignal.timeout(Math.min(this.timeoutMs,20000))});
+   const response=await this.fetcher(baseUrl+'/api/v1/indexer',{headers:{'X-Api-Key':apiKey},redirect:'error',signal:AbortSignal.timeout(Math.min(this.timeoutMs,timeoutMs))});
    if(!response.ok){await response.body?.cancel();throw reasonError(httpReason(response.status),'HTTP '+response.status);}
    const text=(await readBoundedResponse(response,4194304)).toString('utf8');let rows;try{rows=JSON.parse(text);}catch{throw reasonError('unexpected_response','not Prowlarr');}
    if(!Array.isArray(rows))throw reasonError('unexpected_response','not Prowlarr');
    return {id:'prowlarr',ok:true,indexers:rows.length};
   }catch(error){if(error?.status)throw error;throw fail(502,'indexer_test_failed',indexerFailure(error));}
+ }
+ // The scheduled check of one saved indexer, or of the saved Prowlarr connection ('prowlarr'): the requests Test
+ // makes, and the answer is kept for System > Status.
+ async check(id,options){
+  const key='indexer:'+id;
+  try{if(id==='prowlarr'){await this.testProwlarr({},options);this.health?.succeeded(key);}else await this.test(id,options);return {id,ok:true};}
+  catch(error){if(error?.code!=='indexer_test_failed')throw error;const why={reason:error.reason,detail:error.detail};this.health?.failed(key,why);return {id,ok:false,...why};}
  }
  trusted(item,link){let url;try{url=new URL(link);}catch{throw Error('Untrusted download endpoint');}if(url.origin!==new URL(item.baseUrl).origin||url.username||url.password)throw Error('Untrusted download endpoint');return url;}
  // A magnet link, a link that redirects to one, or the torrent file itself. Any other redirect is refused.

@@ -19,7 +19,8 @@ export function buildBacklog({issues,editions,publications,jobs,monitors,publica
     const monitored=monitor?.enabled===true&&(!monitor.parentEditionId||inheritedEnabled);
     const imported=acquisitions.filter(j=>j.state==='imported'&&j.import?.sha256);
     const pending=acquisitions.some(j=>['prepared','submitting','downloading','importing'].includes(j.state));
-    const attention=acquisitions.some(j=>['attention','failed','awaiting-review'].includes(j.state));
+    // A download the user removed from its list no longer asks for attention.
+    const attention=acquisitions.some(j=>!j.removedFromList&&['attention','failed','awaiting-review'].includes(j.state));
     const verified=['publisher-verified','user-verified'].includes(issue.document.status);
     // A forecast issue is wanted like a verified one; metadataStatus still says it is a forecast.
     const status=imported.length?'available':pending?'in-progress':attention?'attention':verified||issue.document.status==='forecast'?'missing':'metadata-review';

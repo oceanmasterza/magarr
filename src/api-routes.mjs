@@ -179,7 +179,7 @@ const table=[
  ['PUT','/api/v1/irc-downloads/settings'],
  ['POST','/api/v1/irc-downloads/search'],
  ['POST','/api/v1/irc-downloads/queue'],
- ['POST',/^\/api\/v1\/irc-downloads\/irc-[a-f0-9-]{36}\/(?:cancel|retry|import)$/,'/api/v1/irc-downloads/irc-00000000-0000-4000-8000-000000000000/cancel'],
+ ['POST',/^\/api\/v1\/irc-downloads\/irc-[a-f0-9-]{36}\/(?:cancel|retry|import|remove)$/,'/api/v1/irc-downloads/irc-00000000-0000-4000-8000-000000000000/cancel'],
  ['GET','/api/v1/relay-downloads'],
  ['POST','/api/v1/relay-downloads/network'],
  ['POST','/api/v1/relay-downloads/connect'],
@@ -187,7 +187,7 @@ const table=[
  ['PUT','/api/v1/relay-downloads/settings'],
  ['POST','/api/v1/relay-downloads/queue'],
  ['POST','/api/v1/relay-downloads/test'],
- ['POST',/^\/api\/v1\/relay-downloads\/relay-[a-f0-9-]{36}\/(?:pause|resume|cancel|retry)$/,'/api/v1/relay-downloads/relay-00000000-0000-4000-8000-000000000000/pause'],
+ ['POST',/^\/api\/v1\/relay-downloads\/relay-[a-f0-9-]{36}\/(?:pause|resume|cancel|retry|remove)$/,'/api/v1/relay-downloads/relay-00000000-0000-4000-8000-000000000000/pause'],
 
  ['GET','/api/v1/telegram/matches'],
  ['GET','/api/v1/telegram/status'],

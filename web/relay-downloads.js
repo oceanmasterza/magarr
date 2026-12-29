@@ -139,6 +139,8 @@ export function queueProblem({networkId,bot,pack,filename,issueId,priority,trigg
 }
 const jobStates={submitting:['Sending request','info'],downloading:['Downloading','info'],paused:['Paused','warning'],attention:['Needs attention','warning'],importing:['Copying to library','info'],completed:['Imported','good'],failed:['Failed','danger'],cancelled:['Cancelled','']};
 const jobActions={paused:['resume','cancel'],attention:['retry','cancel'],failed:['retry'],cancelled:['retry'],downloading:['pause','cancel'],submitting:['cancel']};
+// A job that is not running can be taken off the list; its files stay.
+const removableStates=['completed','failed','cancelled','attention'];
 const actionIcons={pause:['❚❚','Pause','paused.'],resume:['▶','Resume','resumed.'],cancel:['✕','Cancel','cancelled. Anything already downloaded is kept.'],retry:['↻','Retry','trying again.']};
 const remoteStates={queued:'Waiting to start',waiting:'Waiting for the bot',connecting:'Connecting',requested:'Requested from the bot',resuming:'Resuming',verifying:'Verifying'};
 const networkStates={connected:['Connected','good'],connecting:['Connecting','info'],error:['Connection failed','danger'],idle:['Not connected','']};
@@ -279,6 +281,7 @@ export async function renderRelayDownloads(root,token,options={}){
     const row=el('tr'),name=el('td',job.title,'cell-truncate'),waiting=job.state==='downloading'&&remoteStates[job.relayState],state=waiting?[waiting,'info']:jobStates[job.state]||[job.state,''],stateCell=el('td'),actions=el('td',undefined,'cell-actions');name.title=job.title||'';stateCell.append(pill(state[0],state[1]));
     const detail=job.workerError?say(/^[a-z0-9_]+$/i.test(job.workerError)?job.workerError:job.workerMessage||job.workerError):job.state==='downloading'?job.remoteStatus:'';if(detail)stateCell.append(el('p',detail,'help-text'));
     for(const action of jobActions[job.state]||[]){const [glyph,title,done]=actionIcons[action],act=iconButton(glyph,title+' '+job.title);act.onclick=async()=>{act.disabled=true;try{await api('/'+job.id+'/'+action,'POST',{});tell(job.title+': '+done,'success');await draw(true);}catch(error){tell(job.title+': '+error.message,'danger');act.disabled=false;}};actions.append(act);}
+    if(removableStates.includes(job.state)){const remove=button('Remove','small');remove.title='Remove '+job.title+' from this list. Downloaded files are kept.';remove.onclick=async()=>{remove.disabled=true;try{await api('/'+job.id+'/remove','POST',{});tell(job.title+': removed from the list. Downloaded files are kept.','success');await draw(true);}catch(error){tell(job.title+': '+error.message,'danger');remove.disabled=false;}};actions.append(remove);}
     const numbers=cellsFor(job);liveCells.set(job.id,numbers);row.append(name,stateCell,...numbers,actions);jobs.body.append(row);
    }
    jobs.wrap.hidden=!status.items.length;jobsEmpty.hidden=!!status.items.length;

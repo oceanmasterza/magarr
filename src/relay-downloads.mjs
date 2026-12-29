@@ -22,7 +22,7 @@ export class RelayDownloads {
  get running(){return this.polling||this.copies.size>0;}
  async exclusive(id,work){const previous=this.locks.get(id)||Promise.resolve();const pending=previous.catch(()=>{}).then(work);this.locks.set(id,pending);try{return await pending;}finally{if(this.locks.get(id)===pending)this.locks.delete(id);}}
  owns(job){return job?.protocol==='relay' && job.relayUrl===this.identity;}
- status(){const {apiKey,...settings}=this.record;return {settings:{...settings,hasApiKey:!!apiKey},items:this.jobs.all().filter(j=>this.owns(j))};}
+ status(){const {apiKey,...settings}=this.record;return {settings:{...settings,hasApiKey:!!apiKey},items:this.jobs.all().filter(j=>this.owns(j)&&!j.removedFromList)};}
  get identity(){return this.record.mode==='integrated'?'integrated':this.record.url;}
  integrated(){
   if(!this.embedded)throw fail('relay_integrated_unavailable',409);
@@ -71,11 +71,19 @@ export class RelayDownloads {
   if(!this.metadata.get('issue',input.issueId))throw fail('relay_issue_required');
   const maxBytes=input.maxBytes??512*1048576,priority=input.priority??0;if(!Number.isSafeInteger(maxBytes)||maxBytes<1||maxBytes>2*1024**3||!Number.isInteger(priority)||priority<0||priority>100)throw fail('invalid_relay_limits');
   const spec=trigger?{networkId:input.networkId,bot,filename:input.filename,maxBytes,priority,category:'magarr',trigger}:{networkId:input.networkId,bot,pack:input.pack,filename:input.filename,maxBytes,priority,category:'magarr'};
-  const fingerprint=createHash('sha256').update(JSON.stringify([this.identity,input.issueId,spec])).digest('hex');const existing=this.jobs.all().find(j=>j.protocol==='relay'&&j.fingerprint===fingerprint);if(existing)return existing;
+  const fingerprint=createHash('sha256').update(JSON.stringify([this.identity,input.issueId,spec])).digest('hex');const existing=this.jobs.all().find(j=>j.protocol==='relay'&&j.fingerprint===fingerprint&&!j.removedFromList);if(existing)return existing;
   const job={id:'relay-'+randomUUID(),protocol:'relay',title:input.filename,filename:input.filename,issueId:input.issueId,spec,fingerprint,relayUrl:this.identity,state:'submitting',receivedBytes:0,createdAt:new Date().toISOString()};this.jobs.save(job,'Queued for Relay; automatic verified copy import to the selected issue');return job;
  }
  async action(id,action){return this.exclusive(id,()=>this.performAction(id,action));}
- async performAction(id,action){const job=this.jobs.get(id);if(!this.owns(job)||!['pause','resume','cancel','retry'].includes(action))throw fail('invalid_relay_action');if(['completed','importing'].includes(job.state))throw fail('invalid_relay_state',409);if(!job.relayId)return this.actUnsent(job,action);if(job.relayUrl!==this.identity)throw fail('relay_server_changed',409);
+ // Takes a download that is not running off the list, also one of a Relay server that is no longer the saved one.
+ // Nothing is asked of Relay and no file is touched: the job record, its history, Relay's original and any copy stay.
+ // An import that needed attention is dismissed, so its issue is searched for again.
+ async remove(id){return this.exclusive(id,()=>{
+  const job=this.jobs.get(id);if(job?.protocol!=='relay'||job.removedFromList||!['completed','failed','cancelled','attention'].includes(job.state)||this.copies.has(id))throw fail('relay_job_not_removable',409);
+  if(job.state==='attention'){job.state='cancelled';delete job.workerError;delete job.workerMessage;}
+  job.removedFromList=true;this.jobs.save(job,'Removed from the Relay download list by user; Relay original and downloaded files retained');return {id,removed:true};
+ });}
+ async performAction(id,action){const job=this.jobs.get(id);if(!this.owns(job)||job.removedFromList||!['pause','resume','cancel','retry'].includes(action))throw fail('invalid_relay_action');if(['completed','importing'].includes(job.state))throw fail('invalid_relay_state',409);if(!job.relayId)return this.actUnsent(job,action);if(job.relayUrl!==this.identity)throw fail('relay_server_changed',409);
   // Relay has finished its part and refuses to cancel a completed file, so dismissing a failed import is local.
   if(job.state==='attention'&&action==='cancel'){job.state='cancelled';delete job.workerError;delete job.workerMessage;this.jobs.save(job,'Import dismissed in Magarr; Relay original retained');return job;}
   try{

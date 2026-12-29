@@ -76,3 +76,10 @@ export function renderQueueProgress(host, item, document) {
   root.append(line);
   host.replaceChildren(root);
 }
+
+// The address that takes a stopped direct, IRC or Relay download off the list, or null when the queue offers no
+// Remove for this job. The server says which jobs can go (removable): never a torrent or a Usenet job.
+export function queueRemoveRoute(item) {
+  const base = {direct: 'direct-downloads', irc: 'irc-downloads', relay: 'relay-downloads'}[item?.protocol];
+  return base && item.removable === true ? `${base}/${encodeURIComponent(item.id)}/remove` : null;
+}

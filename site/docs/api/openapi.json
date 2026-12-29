@@ -3400,12 +3400,12 @@
         "operationId": "get_api_v1_jobs",
         "responses": {
           "200": {
-            "description": "JSON items. Each item is a fixed projection: id, pack, packFileCount, downloadClientId, parentTorrentId, issueId, protocol, state, title, attempts, error, diagnostics, nextAttemptAt, inspectionOnly, inspectionResolution, inspection, and import.",
+            "description": "JSON items. Each item is a fixed projection: id, pack, packFileCount, downloadClientId, parentTorrentId, issueId, protocol, state, title, attempts, error, diagnostics, removable, nextAttemptAt, inspectionOnly, inspectionResolution, inspection, and import.",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "description": "JSON items. Each item is a fixed projection: id, pack, packFileCount, downloadClientId, parentTorrentId, issueId, protocol, state, title, attempts, error, diagnostics, nextAttemptAt, inspectionOnly, inspectionResolution, inspection, and import."
+                  "description": "JSON items. Each item is a fixed projection: id, pack, packFileCount, downloadClientId, parentTorrentId, issueId, protocol, state, title, attempts, error, diagnostics, removable, nextAttemptAt, inspectionOnly, inspectionResolution, inspection, and import."
                 }
               }
             }
@@ -8646,6 +8646,124 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/irc-downloads/{id}/remove": {
+      "post": {
+        "tags": [
+          "IRC"
+        ],
+        "summary": "Removes one finished, failed or cancelled IRC download from the list. Files on disk are kept.",
+        "operationId": "post_api_v1_irc_downloads_id_remove",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Response body."
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "A JSON object is required. Its fields are not read for this action.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "IRC download id with the irc- prefix and a 36-character id.",
+            "schema": {
+              "type": "string",
+              "description": "IRC download id with the irc- prefix and a 36-character id.",
+              "example": "irc-00000000-0000-4000-8000-000000000000"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "example": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/relay-downloads/{id}/remove": {
+      "post": {
+        "tags": [
+          "IRC"
+        ],
+        "summary": "Removes one finished, failed or cancelled Relay download, or one whose import needs attention, from the list. Relay is not asked and files on disk are kept.",
+        "operationId": "post_api_v1_relay_downloads_id_remove",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Response body."
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "No request body is read.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Relay download id with the relay- prefix and a 36-character id.",
+            "schema": {
+              "type": "string",
+              "description": "Relay download id with the relay- prefix and a 36-character id.",
+              "example": "relay-00000000-0000-4000-8000-000000000000"
+            }
+          }
+        ]
       }
     },
     "/api/v1/opds/settings": {

@@ -43,7 +43,7 @@
     <h2 id="download-folder-unavailable">The download folder is unavailable</h2>
     <p>Magarr cannot open the download folder. Check that the drive is connected, then check the folder under <strong>Settings → Media Management</strong>.</p>
     <h2 id="downloads-need-attention">Downloads need attention</h2>
-    <p>A download failed, or its file could not be matched to one issue. Open <strong>Activity → Queue</strong> and retry it, choose the issue, or mark it as failed to search for another release.</p>
+    <p>A download failed, or its file could not be matched to one issue. Open <strong>Activity → Queue</strong> and retry it, choose the issue, or mark it as failed to search for another release. A direct, IRC or Relay download that failed has a <strong>Remove</strong> button there and on its own page: it takes the download off the list and keeps the files.</p>
     <h2 id="download-client-restart">Download client changes need a restart</h2>
     <p>A download client was added or changed. Restart Magarr to use it.</p>
     <h2 id="damaged-records">Saved magazine records are damaged and hidden</h2>
@@ -55,11 +55,11 @@
     <h2 id="no-download-client">No download client is available</h2>
     <p>Magarr has no download client that is switched on, so nothing it finds can be downloaded. Add one under <strong>Settings → Download Clients</strong>.</p>
     <h2 id="download-client-unavailable">A download client is unavailable</h2>
-    <p>The client did not answer twice in a row. Its downloads wait and continue by themselves when it answers again. Open the client under <strong>Settings → Download Clients</strong> and press <strong>Test</strong>: it says why.</p>
+    <p>The client did not answer twice in a row. Magarr asks every enabled client every 15 minutes, also when nothing is downloading, and every 5 minutes while it does not answer. Its downloads wait and continue by themselves when it answers again. Open the client under <strong>Settings → Download Clients</strong> and press <strong>Test</strong>: it says why. <strong>System → Tasks → Check download clients and indexers</strong> asks all of them now.</p>
     <h2 id="no-indexer">No indexer is available</h2>
     <p>Magarr has no indexer to search for issues. Add one under <strong>Settings → Indexers</strong>.</p>
     <h2 id="indexer-unavailable">An indexer is unavailable</h2>
-    <p>The indexer did not answer twice in a row. Searches use the other indexers meanwhile. Open it under <strong>Settings → Indexers</strong> and press <strong>Test</strong>: it says why.</p>
+    <p>The indexer did not answer twice in a row. Magarr asks an indexer that has not been searched for 6 hours, and Prowlarr every 15 minutes. Searches use the other indexers meanwhile. Open it under <strong>Settings → Indexers</strong> and press <strong>Test</strong>: it says why.</p>
     <h2 id="notifications-failing">Notifications unavailable due to failures</h2>
     <p>A connection under <strong>Settings → Connect</strong> could not be reached after several attempts. Open the connection and press <strong>Test</strong>: it says why. Other connections and downloads are not held up.</p>
     <h2 id="title-server">The Magarr title server is not answering</h2>

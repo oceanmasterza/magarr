@@ -29,6 +29,9 @@ const help={
  'sab-download-failed':['SABnzbd reports a failed download','Inspect the existing SABnzbd job. After resolving it in the client, retry reconciliation without submitting another NZB.']
 };
 export function sabFailureCode(message){const text=String(message||'').slice(0,16000).toLowerCase();return /password|encrypted/.test(text)?'sab-password-required':/repair|par2|missing.*block|not enough.*block/.test(text)?'sab-repair-failed':'sab-download-failed';}
+// A direct, IRC or Relay download that stopped can be taken off the list in the queue (POST .../<id>/remove of its own
+// address). Never a torrent or a Usenet job: those stay in their download client.
+export const removableJob=job=>['direct','irc','relay'].includes(job?.protocol)&&!job.removedFromList&&(job.state==='failed'||job.protocol==='relay'&&job.state==='attention');
 export function jobDiagnostics(job){
  const code=Object.hasOwn(help,job.workerError||'')?job.workerError:job.state==='failed'&&job.protocol==='usenet'?sabFailureCode(job.failure?.message):job.workerError?'client-or-import-error':null;
  if(!code)return null;const [title,action]=help[code];

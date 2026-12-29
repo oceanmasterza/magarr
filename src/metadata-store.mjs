@@ -59,7 +59,7 @@ export function childRecords(metadata,kind,parentIds){
 export class MetadataStore {
   constructor(filename) {
     this.db=new DatabaseSync(filename);
-    this.db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;');
+    this.db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;');
     const version=this.db.prepare('PRAGMA user_version').get().user_version;
     if(version>1){this.db.close();throw new Error('Unsupported future metadata schema');}
     if(version===0)this.db.exec(`BEGIN IMMEDIATE;

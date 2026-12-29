@@ -28,7 +28,7 @@ export class TelegramStore{
   this.defaultRoot=defaultRoot;this.forbiddenRoots=forbiddenRoots;this.db=new DatabaseSync(filename);
 
   if(this.db.prepare('PRAGMA user_version').get().user_version>2){this.db.close();throw new Error('Unsupported Telegram schema');}
-  this.db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE;');
+  this.db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE;');
   try{this.db.exec(`
    CREATE TABLE IF NOT EXISTS telegram_settings(id INTEGER PRIMARY KEY CHECK(id=1),document TEXT NOT NULL);
    CREATE TABLE IF NOT EXISTS telegram_channels(id TEXT PRIMARY KEY,document TEXT NOT NULL);

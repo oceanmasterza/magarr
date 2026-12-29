@@ -16,7 +16,7 @@ export class MagazineMetadata{
   try{this.load();}catch(error){try{this.db.close();}catch{/* already closed */}throw error;}
  }
  load(){
-  this.db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS magazine_state (id INTEGER PRIMARY KEY CHECK(id=1), document TEXT NOT NULL)');
+  this.db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; CREATE TABLE IF NOT EXISTS magazine_state (id INTEGER PRIMARY KEY CHECK(id=1), document TEXT NOT NULL)');
   const row=this.db.prepare('SELECT document FROM magazine_state WHERE id=1').get();this.record=row?JSON.parse(row.document):{revision:0,settings:{enabled:false,intervalHours:24},mappings:[]};
   // Reuse a recent retained preview on first upgrade to the persistent cache.
   // Archive pages must not be mistaken for a current-issue response.

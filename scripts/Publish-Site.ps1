@@ -56,8 +56,32 @@ try {
     $relative = $file.FullName.Substring($site.Length).TrimStart('\', '/').Replace('\', '/')
     $remote = if ($remoteRoot) { "$remoteRoot/$relative" } else { "/$relative" }
     $url = 'ftp://{0}:{1}{2}' -f $config.host, $port, $remote
-    & $curl --config $curlConfig --silent --show-error --fail --ssl-reqd --ftp-pasv --ftp-create-dirs --upload-file $file.FullName $url
-    if ($LASTEXITCODE -ne 0) { throw "Upload failed for $relative (curl exit $LASTEXITCODE)." }
+    $upload = $file.FullName
+    $scratch = @()
+    if ($relative -eq '.htaccess') {
+      # The host writes its own settings into this file (cPanel keeps PHP settings there).
+      # Only the lines between the two Magarr markers are replaced; every other line on the server stays.
+      $live = Join-Path ([System.IO.Path]::GetTempPath()) ('magarr-htaccess-' + [guid]::NewGuid().ToString('n') + '.txt')
+      $upload = $live + '.new'
+      $scratch = @($live, $upload)
+      & $curl --config $curlConfig --silent --fail --ssl-reqd --ftp-pasv --output $live $url
+      $existing = ''
+      if ($LASTEXITCODE -eq 0) { $existing = [System.IO.File]::ReadAllText($live) }
+      elseif ($LASTEXITCODE -ne 78) { throw "The server's .htaccess could not be read (curl exit $LASTEXITCODE), so it was not replaced." }
+      $block = "# BEGIN Magarr`n" + ([System.IO.File]::ReadAllText($file.FullName)).Trim() + "`n# END Magarr"
+      $markers = '(?s)# BEGIN Magarr.*?# END Magarr'
+      if ($existing -match $markers) { $text = [regex]::Replace($existing, $markers, $block.Replace('$', '$$')) }
+      elseif ($existing.Trim()) { $text = $block + "`n" + $existing }
+      else { $text = $block + "`n" }
+      [System.IO.File]::WriteAllText($upload, $text, [System.Text.UTF8Encoding]::new($false))
+    }
+    try {
+      & $curl --config $curlConfig --silent --show-error --fail --ssl-reqd --ftp-pasv --ftp-create-dirs --upload-file $upload $url
+      if ($LASTEXITCODE -ne 0) { throw "Upload failed for $relative (curl exit $LASTEXITCODE)." }
+    }
+    finally {
+      foreach ($path in $scratch) { Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue }
+    }
     Write-Output "uploaded $relative"
   }
 }

@@ -49,7 +49,7 @@ node scripts/check-site-layout.mjs --live --screenshots
 ## Pages
 
 - Every page in `site/` except `404.html` is listed in `site/sitemap.xml` and has a title, a description, a canonical address and Open Graph tags. `test/docs-links.test.mjs` fails when one is missing.
-- `site/404.html` is the page for an address that does not exist. `site/.htaccess` tells the web server to send it (`ErrorDocument 404 /404.html`). Its links start at the site root because it is served for any path. After the next publish, open an address that does not exist and confirm the Magarr page appears; this has not been checked on the live host.
+- `site/404.html` is the page for an address that does not exist. `site/.htaccess` tells the web server to send it (`ErrorDocument 404 /404.html`). The host keeps its own settings in the server's `.htaccess` (cPanel writes PHP settings there), so `Publish-Site.ps1` reads that file first and replaces only the lines between `# BEGIN Magarr` and `# END Magarr`. Its links start at the site root because it is served for any path. After the next publish, open an address that does not exist and confirm the Magarr page appears; this has not been checked on the live host.
 - The wiki pages under `site/wiki/` are the user guides. `docs/user-guide.md` repeats them for readers on GitHub. Each message on System → Status links to its own heading on `site/wiki/health-checks.html`; keep the `id` of each heading when editing that page.
 - The four `site/img/ui-*.png` screenshots show an older sidebar and need retaking from the current app with sample catalogue data.
 

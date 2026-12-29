@@ -21,7 +21,7 @@ const log=fileLog(path.join(directory,'server.log'),{echo:text=>process.stdout.w
 const stop=(error,step)=>{log('Metadata server could not start. '+startProblem(error,step));process.exit(1);};
 if(settingsError)stop(settingsError,'settings');
 
-const {createMetadataServer,ClientStore,CoverJobs,TitleSource,TITLE_DATABASE_FILE}=await import('../src/metadata-server.mjs');
+const {createMetadataServer,ClientStore,CoverJobs,TitleSource,TITLE_DATABASE_FILE,keptAnswer}=await import('../src/metadata-server.mjs');
 const {TitleDatabase}=await import('../src/mainstream-database.mjs');
 const {readHubCover,testGpuHub}=await import('../src/gpu-hub.mjs');
 const {readConnectionSecrets}=await import('../src/connection-secrets.mjs');
@@ -32,16 +32,16 @@ const source=new TitleSource({file:path.join(root,settings.titleDatabase||TITLE_
 try{await source.refresh();}catch(error){stop(error,'titles');}
 setInterval(()=>source.refresh().catch(error=>log('The title database file could not be read ('+(error.code||error.message)+'); the titles already loaded stay in use.')),60000).unref();
 
-let hub={at:0,status:'not-configured'};
-async function coverStatus(){
- if(Date.now()-hub.at<60000)return hub.status;
- hub={at:Date.now(),status:hub.status};
+// GPU Hub can take seconds to answer. A health check never waits for it: it gets the last known
+// state, and a state older than a minute is checked again in the background.
+let hubStatus='not-configured';
+const coverStatus=keptAnswer(async()=>{
  try{
-  if(!settings.gpuHubUrl||!(await readConnectionSecrets(root)).GPU_HUB_KEY)hub.status='not-configured';
-  else{await testGpuHub(root);if(hub.status==='unavailable')log('Cover checks are available again.');hub.status='ready';}
- }catch(error){if(hub.status!=='unavailable')log('Cover checks unavailable: '+error.message);hub.status='unavailable';}
- return hub.status;
-}
+  if(!settings.gpuHubUrl||!(await readConnectionSecrets(root)).GPU_HUB_KEY)hubStatus='not-configured';
+  else{await testGpuHub(root);if(hubStatus==='unavailable')log('Cover checks are available again.');hubStatus='ready';}
+ }catch(error){if(hubStatus!=='unavailable')log('Cover checks unavailable: '+error.message);hubStatus='unavailable';}
+ return hubStatus;
+});
 
 let key,cert;
 try{key=await readFile(path.join(directory,'server-key.pem'));cert=await readFile(path.join(directory,'server-cert.pem'));}catch(error){stop(error,'certificate');}

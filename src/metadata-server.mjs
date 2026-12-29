@@ -272,6 +272,20 @@ export class TitleSource{
 
 // The server's own log file. It runs without a window, so this file is the only place its lines are kept.
 // One older file is kept beside it; together they stay under twice `maximumBytes`.
+// The last answer of a slow check, given at once. When it is older than maximumAgeMs the next caller
+// starts a new check in the background and still gets the last answer. Only callers that arrive
+// before the first check has finished wait for it.
+export function keptAnswer(check,{maximumAgeMs=60000,clock=Date.now}={}){
+ let at=-Infinity,value,known=false,running=null;
+ return ()=>{
+  if(!running&&clock()-at>=maximumAgeMs){
+   at=clock();
+   running=Promise.resolve().then(check).then(answer=>{value=answer;},()=>{}).finally(()=>{known=true;running=null;});
+  }
+  return known||!running?value:running.then(()=>value);
+ };
+}
+
 export function fileLog(filename,{maximumBytes=1024**2,clock=Date.now,echo=()=>{}}={}){
  return line=>{
   const text=new Date(clock()).toISOString()+' '+String(line).replace(/[\r\n]+/g,' ').slice(0,1000)+'\n';

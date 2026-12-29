@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {keptAnswer} from '../src/metadata-server.mjs';
 import {once} from 'node:events';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
@@ -197,4 +198,29 @@ test('a misspelt search lists close matches above titles a shop only calls relat
   const found=await new AddTitleSearch({...from,publicationDiscovery:shop}).search({query:'gardners world'});
   assert.deepEqual(found.items.map(item=>item.title),["Gardeners' World",'Aquila']);
  }
+});
+
+test('a slow check is answered from the last known state and refreshed in the background',async()=>{
+ let now=0,calls=0,release;
+ const status=keptAnswer(()=>{calls++;return new Promise(resolve=>{release=()=>resolve('state '+calls);});},{maximumAgeMs:60000,clock:()=>now});
+ const first=status(),second=status();
+ assert.ok(first instanceof Promise&&second instanceof Promise,'callers before the first answer wait for it');
+ await new Promise(setImmediate);assert.equal(calls,1);release();
+ assert.deepEqual(await Promise.all([first,second]),['state 1','state 1']);
+ now=59000;assert.equal(status(),'state 1');assert.equal(calls,1);
+ now=61000;
+ assert.equal(status(),'state 1','an old state is still given at once');
+ await new Promise(setImmediate);assert.equal(calls,2);
+ assert.equal(status(),'state 1','while the new check runs');
+ release();await new Promise(setImmediate);await new Promise(setImmediate);
+ assert.equal(status(),'state 2');
+});
+
+test('a check that fails keeps the last known state',async()=>{
+ let now=0,fail=false;
+ const status=keptAnswer(async()=>{if(fail)throw Error('down');return 'ready';},{maximumAgeMs:1000,clock:()=>now});
+ assert.equal(await status(),'ready');
+ fail=true;now=2000;assert.equal(status(),'ready');
+ await new Promise(setImmediate);await new Promise(setImmediate);
+ assert.equal(status(),'ready');
 });

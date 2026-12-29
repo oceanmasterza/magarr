@@ -1,5 +1,5 @@
 // The scheduled check of download clients, indexers and Prowlarr. Everything it talks to is a fake HTTP
-// server on 127.0.0.1 (ports 19530 to 19539), or a port nothing listens on.
+// server on 127.0.0.1 (ten ports that Windows hands out as free), or a port nothing listens on.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -15,6 +15,9 @@ import {QbitClient} from '../src/clients.mjs';
 import {SabClient} from '../src/usenet.mjs';
 
 const minute=60000,hour=60*minute,start=1000*hour;
+// Free ports chosen by the system: a fixed number can already be taken by another test that runs beside this one.
+const freePort=()=>new Promise((resolve,reject)=>{const probe=http.createServer();probe.once('error',reject);probe.listen(0,'127.0.0.1',()=>{const {port}=probe.address();probe.close(()=>resolve(port));});});
+const P=[];while(P.length<10){const port=await freePort();if(!P.includes(port))P.push(port);}
 const listen=(port,handler)=>new Promise((resolve,reject)=>{const server=http.createServer(handler);server.once('error',reject);server.listen(port,'127.0.0.1',()=>resolve(server));});
 const close=server=>new Promise(resolve=>{server.closeAllConnections?.();server.close(resolve);});
 const factories={qbittorrent:config=>new QbitClient(config),sabnzbd:config=>new SabClient(config)};
@@ -35,7 +38,7 @@ async function run(checks,minutes){for(let n=0;n<minutes;n++){if(checks.anyDue()
 test('a download client that is not running is named after two checks in a row, and the message goes when it answers',async()=>{
  let now=1_000_000;const health={clients:new SourceHealth({clock:()=>now}),indexers:new SourceHealth({clock:()=>now})};
  const clients=new ClientRegistry({jobs:{all:()=>[]},health:health.clients,factories});
- await clients.save({expectedRevision:0,items:[client('qb','qBittorrent',19530),client('off','Switched off',19531,{enabled:false})]});
+ await clients.save({expectedRevision:0,items:[client('qb','qBittorrent',P[0]),client('off','Switched off',P[1],{enabled:false})]});
  const checks=new ConnectionChecks({downloadClients:clients,health,clock:()=>now,timeoutMs:{client:3000}});
  // Nothing is downloading and nothing listens on the port: only the scheduled check can notice.
  assert.deepEqual(await checks.tick({due:true}),{checked:1,failed:1});
@@ -46,7 +49,7 @@ test('a download client that is not running is named after two checks in a row, 
  assert.deepEqual(down.items.map(item=>[item.id,item.severity,item.message,item.target]),[['client:qb','error','Download client qBittorrent is unavailable. It did not answer. Check the address and port, and that it is running.','#settings/clients']]);
  assert.equal(health.clients.get('client:off'),null,'a client that is switched off is not asked');
  // The client is started.
- const server=await listen(19530,(req,res)=>{res.end(req.url.startsWith('/api/v2/app/version')?'v5.0.4':'');});
+ const server=await listen(P[0],(req,res)=>{res.end(req.url.startsWith('/api/v2/app/version')?'v5.0.4':'');});
  try{
   now+=minute;assert.equal(checks.anyDue(),false,'while it is down it is asked every five minutes');
   now+=4*minute;assert.deepEqual(await checks.tick({due:true}),{checked:1,failed:0});
@@ -55,11 +58,11 @@ test('a download client that is not running is named after two checks in a row, 
 });
 
 test('a client that does not answer in time is a failed check, and the other checks are not held up',async()=>{
- const open=[];const slow=await listen(19532,(req,res)=>{open.push(res);}),fast=await listen(19533,(req,res)=>{res.end('v5.0.4');});
+ const open=[];const slow=await listen(P[2],(req,res)=>{open.push(res);}),fast=await listen(P[3],(req,res)=>{res.end('v5.0.4');});
  try{
   const health={clients:new SourceHealth(),indexers:new SourceHealth()};
   const clients=new ClientRegistry({jobs:{all:()=>[]},health:health.clients,factories});
-  await clients.save({expectedRevision:0,items:[client('slow','Slow',19532),client('fast','Fast',19533)]});
+  await clients.save({expectedRevision:0,items:[client('slow','Slow',P[2]),client('fast','Fast',P[3])]});
   const checks=new ConnectionChecks({downloadClients:clients,health,timeoutMs:{client:300}});
   const started=Date.now(),result=await checks.tick();
   assert.deepEqual(result,{checked:2,failed:1});assert.ok(Date.now()-started<2500,'took '+(Date.now()-started)+' ms');
@@ -69,31 +72,31 @@ test('a client that does not answer in time is a failed check, and the other che
 });
 
 test('a refused password is tried once per check and then an hour, three, six, twelve and twenty-four hours apart',async()=>{
- let logins=0;const server=await listen(19534,(req,res)=>{if(req.url.startsWith('/api/v2/auth/login')){logins++;res.end('Fails.');}else{res.statusCode=403;res.end();}});
+ let logins=0;const server=await listen(P[4],(req,res)=>{if(req.url.startsWith('/api/v2/auth/login')){logins++;res.end('Fails.');}else{res.statusCode=403;res.end();}});
  try{
   let now=50_000_000;const health={clients:new SourceHealth({clock:()=>now}),indexers:new SourceHealth({clock:()=>now})};
   const clients=new ClientRegistry({jobs:{all:()=>[]},health:health.clients,factories});
-  await clients.save({expectedRevision:0,items:[client('qb','qBittorrent',19534,{username:'admin',password:'wrong-for-this-test'})]});
+  await clients.save({expectedRevision:0,items:[client('qb','qBittorrent',P[4],{username:'admin',password:'wrong-for-this-test'})]});
   const checks=new ConnectionChecks({downloadClients:clients,health,clock:()=>now});
   const at=[];
   for(let n=0;n<72*60;n++){if(checks.anyDue()){const before=logins;await checks.tick({due:true});assert.equal(logins,before+1,'one sign-in per check');at.push(n);}now+=minute;}
   assert.deepEqual(at,[0,1,61,241,601,1321,2761,4201],'minutes after the start');
   assert.equal(report({clients,health}).items[0].message,'Download client qBittorrent is unavailable. It refused the username, password or API key.');
   // Saving the client's settings asks it again at once, back-off or not.
-  const saved=clients.status();await clients.save({expectedRevision:saved.revision,items:[client('qb','qBittorrent',19534,{username:'admin',password:'another-wrong-one'})]});
+  const saved=clients.status();await clients.save({expectedRevision:saved.revision,items:[client('qb','qBittorrent',P[4],{username:'admin',password:'another-wrong-one'})]});
   assert.equal(checks.anyDue(),true);await checks.tick({due:true});assert.equal(logins,at.length+1);assert.equal(checks.anyDue(),false);
  }finally{await close(server);}
 });
 
 test('an indexer and Prowlarr that stop answering are named, with the reason, and cleared by the next answer',async()=>{
  let up=false,limit=false,hits=0;
- const indexer=await listen(19535,(req,res)=>{hits++;if(!up){res.statusCode=503;return res.end();}if(limit){res.setHeader('Content-Type','application/xml');return res.end('<?xml version="1.0"?><error code="500" description="Request limit reached"/>');}res.setHeader('Content-Type','application/xml');res.end(req.url.includes('t=caps')?'<?xml version="1.0"?><caps><server title="mock"/></caps>':feed);});
- const prowlarr=await listen(19536,(req,res)=>{if(!up){req.socket.destroy();return;}res.setHeader('Content-Type','application/json');res.end(req.headers['x-api-key']==='prowlarr-test-key'?'[]':'{}');});
+ const indexer=await listen(P[5],(req,res)=>{hits++;if(!up){res.statusCode=503;return res.end();}if(limit){res.setHeader('Content-Type','application/xml');return res.end('<?xml version="1.0"?><error code="500" description="Request limit reached"/>');}res.setHeader('Content-Type','application/xml');res.end(req.url.includes('t=caps')?'<?xml version="1.0"?><caps><server title="mock"/></caps>':feed);});
+ const prowlarr=await listen(P[6],(req,res)=>{if(!up){req.socket.destroy();return;}res.setHeader('Content-Type','application/json');res.end(req.headers['x-api-key']==='prowlarr-test-key'?'[]':'{}');});
  try{
   let now=9_000_000;const health={clients:new SourceHealth({clock:()=>now}),indexers:new SourceHealth({clock:()=>now,waitSeconds:[0,60,300,900,1800,3600]})};
   const indexers=new IndexerRegistry({health:health.indexers,clock:()=>now});
-  indexers.prowlarrConfig=()=>({baseUrl:'http://127.0.0.1:19536',apiKey:'prowlarr-test-key'});
-  await indexers.save({expectedRevision:0,items:[{id:'nz',name:'My indexer',type:'newznab',baseUrl:'http://127.0.0.1:19535',apiKey:'k'},{id:'unused',name:'Unused',type:'newznab',baseUrl:'http://127.0.0.1:19537',enableRss:false,enableAutomaticSearch:false,enableInteractiveSearch:false}]});
+  indexers.prowlarrConfig=()=>({baseUrl:'http://127.0.0.1:'+P[6],apiKey:'prowlarr-test-key'});
+  await indexers.save({expectedRevision:0,items:[{id:'nz',name:'My indexer',type:'newznab',baseUrl:'http://127.0.0.1:'+P[5],apiKey:'k'},{id:'unused',name:'Unused',type:'newznab',baseUrl:'http://127.0.0.1:'+P[7],enableRss:false,enableAutomaticSearch:false,enableInteractiveSearch:false}]});
   let prowlarrSaved=true;const checks=new ConnectionChecks({indexerRegistry:indexers,health,prowlarrConfigured:()=>prowlarrSaved,clock:()=>now});
   assert.deepEqual(checks.sources().map(source=>source.key),['indexer:nz','indexer:prowlarr'],'an indexer with RSS and both searches off is not asked');
   assert.deepEqual(await checks.tick({due:true}),{checked:2,failed:2});assert.equal(report({health,indexers}).status,'healthy');
@@ -200,7 +203,7 @@ test('over HTTP: the task is listed and run from System > Tasks, the health page
  const {createApi}=await import('../src/api.mjs');
  let now=start;const health={clients:new SourceHealth({clock:()=>now}),indexers:new SourceHealth({clock:()=>now})},db=new DatabaseSync(':memory:');
  const clients=new ClientRegistry({jobs:{all:()=>[]},health:health.clients,factories});
- await clients.save({expectedRevision:0,items:[client('qb','qBittorrent',19538),client('other','Second client',19539)]});
+ await clients.save({expectedRevision:0,items:[client('qb','qBittorrent',P[8]),client('other','Second client',P[9])]});
  const checks=new ConnectionChecks({downloadClients:clients,health,clock:()=>now,timeoutMs:{client:4000}}),tasks=new TaskCommands({db,clock:()=>now});
  tasks.instrument(checks,'tick',{id:'connection-check',name:'Check download clients and indexers',intervalSeconds:checkIntervalMs.client/1000,enabled:()=>checks.sources().length>0,nextRunAt:()=>checks.nextDueAt(),resultStatus:result=>result?.checked?'succeeded':'skipped'});
  const token='connection-check-test-'.repeat(3),api=createApi({token,uiSettings:{system:async()=>({disks:[]})},profiles:{list:()=>[{}]},jobs:{all:()=>[]},downloadClients:clients,sourceHealth:health,connectionChecks:checks,taskCommands:tasks});
@@ -209,7 +212,7 @@ test('over HTTP: the task is listed and run from System > Tasks, the health page
  const get=async route=>(await fetch(base+'/api/v1/'+route,{headers})).json(),runTask=async()=>(await fetch(base+'/api/v1/tasks/run',{method:'POST',headers,body:JSON.stringify({id:'connection-check'})})).json();
  const messages=async()=>(await get('health')).items.filter(item=>item.id.startsWith('client:')).map(item=>item.severity+': '+item.message);
  // The second client answers; the first one is not running.
- const open=[];let hang=false;const other=await listen(19539,(req,res)=>{res.end('v5.0.4');});let qbit=null;
+ const open=[];let hang=false;const other=await listen(P[9],(req,res)=>{res.end('v5.0.4');});let qbit=null;
  try{
   const listed=(await get('tasks')).items.find(item=>item.id==='connection-check');
   assert.deepEqual([listed.name,listed.enabled,listed.intervalSeconds,listed.state],['Check download clients and indexers',true,900,'never-run']);
@@ -219,7 +222,7 @@ test('over HTTP: the task is listed and run from System > Tasks, the health page
   assert.deepEqual(await messages(),['warning: Download client qBittorrent is unavailable. It did not answer. Check the address and port, and that it is running.']);
   assert.equal((await get('tasks')).runs.filter(run=>run.taskId==='connection-check'&&run.trigger==='manual').length,2);
   // The client is started but answers slowly: reading the health page starts a check and does not wait for it.
-  hang=true;qbit=await listen(19538,(req,res)=>{if(hang)open.push(res);else res.end('v5.0.4');});
+  hang=true;qbit=await listen(P[8],(req,res)=>{if(hang)open.push(res);else res.end('v5.0.4');});
   now+=minute;const asked=Date.now();assert.equal((await messages()).length,1);assert.ok(Date.now()-asked<2000,'health answered in '+(Date.now()-asked)+' ms');
   assert.equal(checks.running.size,1,'the check runs in the background');
   hang=false;for(const res of open)res.end('v5.0.4');await Promise.all([...checks.running.values()]);

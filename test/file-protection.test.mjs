@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,readFile,rm,writeFile} from 'node:fs/promises';
+import {mkdtemp,mkdir,readFile,readdir,rm,writeFile} from 'node:fs/promises';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {permissionFingerprints,verifiedProtection} from '../src/file-protection.mjs';
+import {looksPrivate,permissionFingerprints,sddlIsPrivate,serviceSid,verifiedProtection} from '../src/file-protection.mjs';
 
 async function folder(t){const root=await mkdtemp(path.join(tmpdir(),'magarr-protection-'));t.after(()=>rm(root,{recursive:true,force:true}));await mkdir(path.join(root,'runtime'));return root;}
 const files=['runtime/api-token','runtime/sessions.sqlite'];
@@ -46,4 +48,69 @@ test('the fingerprint is taken from what icacls prints for each file',async()=>{
  assert.deepEqual(asked,[['icacls.exe','C:/a/api-token'],['icacls.exe','C:/a/sessions.sqlite']]);
  assert.match(prints['C:/a/api-token'],/^[a-f0-9]{64}$/);assert.notEqual(prints['C:/a/api-token'],prints['C:/a/sessions.sqlite']);
  await assert.rejects(permissionFingerprints(['C:/a/x'],{run:async()=>({stdout:'x: The system cannot find the file specified.'}),systemRoot:'C:/Windows'}),/no permissions/);
+});
+
+test('the service account number is the one Windows gives the Magarr service',()=>{
+ // What "sc showsid Magarr" prints.
+ assert.equal(serviceSid('Magarr'),'S-1-5-80-476357063-1866875559-66838595-710859432-1731476997');
+ assert.equal(serviceSid('magarr'),serviceSid('MAGARR'));
+});
+
+test('a permission list counts as private only when it is closed and names nobody else',()=>{
+ const me='S-1-5-21-1-2-3-1001',allowed=[me,'S-1-5-18','S-1-5-32-544',serviceSid('Magarr')];
+ assert.equal(sddlIsPrivate(`D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${me})`,allowed),true);
+ assert.equal(sddlIsPrivate(`D:P(A;;FA;;;SY)(A;;FA;;;${serviceSid('Magarr')})(D;;FA;;;WD)`,allowed),true,'an entry that denies access harms nothing');
+ assert.equal(sddlIsPrivate(`D:AI(A;OICI;FA;;;SY)(A;OICI;FA;;;${me})`,allowed),false,'open to inheritance');
+ assert.equal(sddlIsPrivate(`D:PAI(A;OICI;FA;;;SY)(A;;0x1200a9;;;BU)`,allowed),false,'Users may read');
+ assert.equal(sddlIsPrivate(`D:PAI(A;OICI;FA;;;SY)(A;;FR;;;WD)`,allowed),false,'Everyone may read');
+ assert.equal(sddlIsPrivate(`D:PAI(A;OICI;FA;;;SY)(A;;FA;;;S-1-5-21-1-2-3-1002)`,allowed),false,'another account');
+ assert.equal(sddlIsPrivate(`D:PAI(XA;;FA;;;SY;(Member_of {SID(BA)}))`,allowed),false,'an entry of an unknown kind');
+ assert.equal(sddlIsPrivate('D:PAI',allowed),false);assert.equal(sddlIsPrivate('',allowed),false);
+ assert.equal(sddlIsPrivate(`O:BAD:PAI(A;;FA;;;SY)`,allowed),false,'a list in another layout goes to PowerShell');
+});
+
+test('PowerShell is not started when the files are already private, and is when anything is in doubt',async t=>{
+ const root=await folder(t);let repairs=0,answer=true;
+ const fingerprints=async list=>Object.fromEntries(list.map(file=>[file,'same']));
+ const start=()=>verifiedProtection({root,files,repair:async()=>{repairs++;},fingerprints,native:async()=>answer,user:'owner'});
+ assert.equal(await start(),'verified');assert.equal(repairs,0);
+ assert.equal(await start(),'unchanged','and the answer is remembered');
+ await rm(path.join(root,'runtime','protection-verified.json'));
+ answer=false;assert.equal(await start(),'checked');assert.equal(repairs,1);
+ await rm(path.join(root,'runtime','protection-verified.json'));
+ answer='yes';assert.equal(await start(),'checked','only a plain true counts');
+ await rm(path.join(root,'runtime','protection-verified.json'));
+ assert.equal(await verifiedProtection({root,files,repair:async()=>{repairs++;},fingerprints,native:async()=>{throw Error('whoami missing');},user:'owner'}),'checked');
+ assert.equal(repairs,3);
+});
+
+test('the check without PowerShell reads account numbers from whoami and icacls',async t=>{
+ const root=await folder(t),me='S-1-5-21-1-2-3-1001';let sddl=`D:PAI(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;${me})`,who=`"pc\\\\owner","${me}"\r\n`;
+ const run=async(tool,args)=>{
+  if(path.basename(tool)==='whoami.exe')return {stdout:who};
+  assert.equal(path.basename(tool),'icacls.exe');assert.equal(args[1],'/save');
+  await writeFile(args[2],Buffer.from('\uFEFFapi-token\r\n'+sddl+'\r\n','utf16le'));return {stdout:''};
+ };
+ const ask=()=>looksPrivate([path.join(root,'runtime','api-token')],{root,run,systemRoot:'C:/Windows'});
+ assert.equal(await ask(),true);
+ assert.deepEqual((await readdir(path.join(root,'runtime'))).filter(name=>name.endsWith('.tmp')),[],'the listing is deleted');
+ sddl=`D:PAI(A;;FA;;;SY)(A;;FR;;;BU)`;assert.equal(await ask(),false);
+ sddl=`D:PAI(A;;FA;;;SY)(A;;FA;;;${serviceSid('Magarr-test')})`;assert.equal(await ask(),false,'the service of another installation');
+ await writeFile(path.join(root,'runtime','service-registration.json'),JSON.stringify({name:'Magarr-test'}));assert.equal(await ask(),true);
+ await writeFile(path.join(root,'runtime','service-registration.json'),JSON.stringify({name:'Other'}));assert.equal(await ask(),false);
+ await writeFile(path.join(root,'runtime','service-registration.json'),'{damaged');assert.equal(await ask(),false);
+ await rm(path.join(root,'runtime','service-registration.json'));
+ who='ERROR: no such user\r\n';sddl=`D:PAI(A;;FA;;;SY)`;assert.equal(await ask(),false);
+});
+
+test('on Windows a folder closed with icacls is seen as private and an ordinary one is not',{skip:process.platform!=='win32'&&'Windows only'},async t=>{
+ const root=await folder(t),run=promisify(execFile),icacls=path.join(process.env.SystemRoot,'System32','icacls.exe');
+ const target=path.join(root,'runtime','connection-secrets');await mkdir(target);
+ assert.equal(await looksPrivate([target],{root}),false,'a new folder inherits its permissions');
+ const {stdout}=await run(path.join(process.env.SystemRoot,'System32','whoami.exe'),['/user','/fo','csv','/nh'],{windowsHide:true});
+ const me=/"(S-1-[0-9-]+)"\s*$/.exec(stdout.trim())[1];
+ await run(icacls,[target,'/inheritance:r','/grant:r','*S-1-5-18:(OI)(CI)F','*S-1-5-32-544:(OI)(CI)F','*'+me+':(OI)(CI)F'],{windowsHide:true});
+ assert.equal(await looksPrivate([target],{root}),true);
+ await run(icacls,[target,'/grant','*S-1-5-32-545:(OI)(CI)R'],{windowsHide:true});
+ assert.equal(await looksPrivate([target],{root}),false,'Users may read');
 });

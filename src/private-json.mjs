@@ -1,4 +1,5 @@
 import {readFile,rename} from 'node:fs/promises';
+import {verifiedProtection} from './file-protection.mjs';
 import {closeSync,fsyncSync,lstatSync,mkdirSync,openSync,renameSync,unlinkSync,writeFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';
@@ -30,7 +31,10 @@ export async function patientExecFile(file,args,{timeouts=[60000,180000],run=pro
   catch(error){if(!(error?.killed||error?.signal==='SIGTERM')||index===timeouts.length-1)throw error;}
  }
 }
-const protect=root=>patientExecFile(path.join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe'),['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',path.join(root,'scripts/Protect-ConnectionSecrets.ps1')],{windowsHide:true});
+const checkedByPowerShell=root=>patientExecFile(path.join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe'),['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',path.join(root,'scripts/Protect-ConnectionSecrets.ps1')],{windowsHide:true});
+// The folder's permissions as PowerShell last approved them are remembered (see file-protection.mjs), so the
+// first save after a start does not wait for PowerShell either unless something changed them.
+const protect=root=>verifiedProtection({root,files:['runtime/connection-secrets'],repair:()=>checkedByPowerShell(root),stateFile:path.join(root,'runtime','protection-verified-secrets.json')});
 const folders=new Map();
 // Checking who may open the private folder starts PowerShell, which takes one to three seconds. Windows changes the
 // folder's ctime with every change of its permissions or its entries, so the check is only repeated when something
